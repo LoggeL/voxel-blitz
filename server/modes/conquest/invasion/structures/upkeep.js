@@ -104,7 +104,9 @@ export class Upkeep {
   remember(s) {
     // Spent mines and map presets are not worth a plan.
     if (s.by === null || s.kind === 'mines' || this.plans.size >= UPKEEP.plans) return;
-    this.plans.set(planKey(s.kind, s.x, s.y, s.z, s.facing), { kind: s.kind, x: s.x, y: s.y, z: s.z, facing: s.facing, line: s.line, by: s.by, mod: s.data.mod ?? 0,
+    this.plans.set(planKey(s.kind, s.x, s.y, s.z, s.facing), { kind: s.kind, x: s.x, y: s.y, z: s.z, facing: s.facing, line: s.line, by: s.by,
+      // A module the doctrine gave comes with the next tower as well: nobody pays for it.
+      mod: s.data.modGift ? 0 : s.data.mod ?? 0,
       cells: buildFootprint(s.kind, s, s.facing) });
     this.revision++;
   }

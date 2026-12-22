@@ -1,10 +1,10 @@
 // The extra `encore` on the client: the panel for the doctrine vote and for GO HOME or ENCORE (model.js), under the
 // top panel and only between waves; the effects of GLASS CANNONS and SCORCHED EARTH; the record line of the final screen.
 //
-// Keys: left, down, right for the cards, up for the plain game. Touch: tap. Controller: R3 walks along the cards,
+// Keys: left, down, right for the cards, up for the plain game (model.js voteKeys: not for those who walk with them). Touch: tap. Controller: R3 walks along the cards,
 // held it votes (in build mode R3 sells, so build mode has to be closed).
 import { DOCTRINES, DOCTRINE_IDS, SCORCH, encoreOf } from '../../../../../shared/invasion/extras/encore.js';
-import { isTypingTarget } from '../../../keybindings.js';
+import { isTypingTarget, readKeybindings, subscribeKeybindings } from '../../../keybindings.js';
 import { recordModel, voteModel } from './model.js';
 
 const PAD_HOLD_MS = 600;
@@ -47,6 +47,8 @@ export function create(ctx) {
     return { node, key, label, up, down, who, option: null };
   };
   let cards = [], model = null, shownId = null, opened = false, folded = false, focus = -1, padSince = null, padDone = false, ticked = 0, pickedAt = -Infinity;
+  let bindings = readKeybindings();
+  const forget = subscribeKeybindings(next => { bindings = next; });
 
   /** The panel hangs in the column of the top panel, under the READY row. */
   function attach() {
@@ -196,7 +198,7 @@ export function create(ctx) {
     update(dt, frame) {
       drawRecord();
       model = frame.state?.phase === 'build' && frame.match?.phase !== 'post'
-        ? voteModel(frame.state, { selfId: ctx.selfId, players: ctx.players, nowMs: frame.serverTime ?? ctx.snapshot?.serverNow ?? null }) : null;
+        ? voteModel(frame.state, { selfId: ctx.selfId, players: ctx.players, nowMs: frame.serverTime ?? ctx.snapshot?.serverNow ?? null, bindings }) : null;
       const show = !!model && attach();
       if (root.hidden === show) root.hidden = !show;
       if (show) draw(frame.now);
@@ -238,6 +240,7 @@ export function create(ctx) {
     },
 
     dispose() {
+      forget();
       root.remove();
       strip?.remove();
       link.remove();

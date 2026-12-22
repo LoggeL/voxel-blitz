@@ -2,10 +2,14 @@
 // first build phase and GO HOME or ENCORE after wave 12, out of `match.conquest.invasion.x.encore`.
 import { DOCTRINES, NO_DOCTRINE, encoreOf, recordKey, recordLabel } from '../../../../../shared/invasion/extras/encore.js';
 
-const ARROWS = Object.freeze(['\u2190', '\u2193', '\u2192']);
-/** Key code of every place on the panel: the cards from left to right, then the plain answer. */
-const CODES = Object.freeze(['ArrowLeft', 'ArrowDown', 'ArrowRight']);
-const NONE = Object.freeze({ key: '\u2191', code: 'ArrowUp' });
+/**
+ * The key of every place on the panel: the cards from left to right, then the plain answer. Whoever walks with the
+ * arrows votes with the block above them (on small keyboards the same arrows with fn), or a step would be a vote.
+ */
+const ARROWS = Object.freeze([['\u2190', 'ArrowLeft'], ['\u2193', 'ArrowDown'], ['\u2192', 'ArrowRight'], ['\u2191', 'ArrowUp']]);
+const BLOCK = Object.freeze([['HOME', 'Home'], ['PG DN', 'PageDown'], ['END', 'End'], ['PG UP', 'PageUp']]);
+export const voteKeys = bindings => (Object.entries(bindings ?? {}).some(([action, codes]) => !action.startsWith('spectate') && codes.some(code => code.startsWith('Arrow'))) ? BLOCK : ARROWS)
+  .map(([key, code]) => ({ key, code }));
 
 const rowsOf = players => (players instanceof Map ? [...players.values()] : Array.isArray(players) ? players : []);
 const isHuman = p => p && p.id != null && p.bot !== true && !p.npcRole && !String(p.id).startsWith('bot');
@@ -14,9 +18,10 @@ const isHuman = p => p && p.id != null && p.bot !== true && !p.npcRole && !Strin
  * { id, kind, title, sub, seconds, urgent, cards, none, mine, given, of }, or null without a vote.
  * A card is { option, index, key, code, name, up, down, votes, who, mine }; `none` is the answer that keeps the game as it is.
  */
-export function voteModel(state, { selfId = null, players = null, nowMs = null } = {}) {
+export function voteModel(state, { selfId = null, players = null, nowMs = null, bindings = null } = {}) {
   const vote = encoreOf(state)?.vote;
   if (!vote || !Array.isArray(vote.options)) return null;
+  const keys = voteKeys(bindings);
   const people = rowsOf(players).filter(isHuman), votes = Array.isArray(vote.votes) ? vote.votes : [];
   const nameOf = id => (String(id) === String(selfId) ? 'YOU' : String(people.find(p => String(p.id) === String(id))?.name ?? 'SOMEBODY').toUpperCase());
   const answer = (option, extra) => {
@@ -28,11 +33,11 @@ export function voteModel(state, { selfId = null, players = null, nowMs = null }
   const seconds = left === null ? null : Math.ceil(left / 1000);
   const encore = vote.kind === 'encore';
   const cards = encore ? [
-    answer('home', { key: ARROWS[0], code: CODES[0], name: 'GO HOME', up: 'THE TRUCKS ARE RUNNING', down: 'NOBODY WILL SAY A WORD' }),
-    answer('encore', { key: ARROWS[2], code: CODES[2], name: 'ENCORE', up: vote.next ? `WAVE ${(state.wave | 0) + 1}: ${vote.next}` : `WAVE ${(state.wave | 0) + 1}`, down: 'IT GOES ON UNTIL THE LAST LINE FALLS' }),
+    answer('home', { ...keys[0], name: 'GO HOME', up: 'THE TRUCKS ARE RUNNING', down: 'NOBODY WILL SAY A WORD' }),
+    answer('encore', { ...keys[2], name: 'ENCORE', up: vote.next ? `WAVE ${(state.wave | 0) + 1}: ${vote.next}` : `WAVE ${(state.wave | 0) + 1}`, down: 'IT GOES ON UNTIL THE LAST LINE FALLS' }),
   ] : vote.options.filter(id => id !== NO_DOCTRINE && DOCTRINES[id]).map((id, i) => (
-    answer(id, { key: ARROWS[i], code: CODES[i], name: DOCTRINES[id].name, up: DOCTRINES[id].up, down: DOCTRINES[id].down })));
-  const none = encore ? null : answer(NO_DOCTRINE, { ...NONE, name: 'BY THE BOOK', up: 'THE GAME AS IT IS', down: '' });
+    answer(id, { ...keys[i], name: DOCTRINES[id].name, up: DOCTRINES[id].up, down: DOCTRINES[id].down })));
+  const none = encore ? null : answer(NO_DOCTRINE, { ...keys[3], name: 'BY THE BOOK', up: 'THE GAME AS IT IS', down: '' });
   const mine = [...cards, ...(none ? [none] : [])].find(card => card.mine) ?? null;
   return {
     id: `${vote.kind}:${vote.options.join()}`, kind: vote.kind,

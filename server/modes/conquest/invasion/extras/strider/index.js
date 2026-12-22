@@ -165,7 +165,8 @@ export function create(policy) {
     /** The director's plan of a wave (director.js): one of them gets the REFECTORY. */
     onPlan(plan) {
       if (plan.wave !== waveOf()) return;
-      const index = plan.pushes.findLastIndex(push => push.sides.includes('center'));
+      // Down the middle, or with the last push wherever that goes: PROCESSION and the fallen bridge close the middle.
+      const middle = plan.pushes.findLastIndex(push => push.sides.includes('center')), index = middle < 0 ? plan.pushes.length - 1 : middle;
       if (index < 0) return;
       const all = plan.pushes.flatMap(push => push.units);
       let left = all.reduce((n, id) => n + costOf(id), 0) * WORTH;

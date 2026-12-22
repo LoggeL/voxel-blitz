@@ -13,6 +13,7 @@
 //   team  most humans of this match (records), won  the victory is booked, on  the match is past wave 12
 import { DEFENDER_TEAM } from '../../../../../../shared/invasion/rules.js';
 import { DOCTRINES, DOCTRINE_IDS, ENCORE, NO_DOCTRINE, doctrineTerms, drawDoctrines, encoreWave } from '../../../../../../shared/invasion/extras/encore.js';
+import { litaniesFor } from '../../../../../../shared/invasion/extras/litany.js';
 import { mulberry32 } from '../../../../../../shared/noise.js';
 import { createDoctrines } from './doctrines.js';
 
@@ -59,9 +60,9 @@ export function create(policy) {
   function litany(wave) {
     const book = policy.extras?.get('litany');
     if (!book || book.current?.()) return;
-    const drawn = book.draw?.(wave), id = drawn?.id ?? drawn;
+    const { character } = encoreWave(wave, waves.seed), drawn = book.draw?.(wave, character), id = drawn?.id ?? drawn;
     if (book.current?.()) return;
-    const list = (Array.isArray(book.list) ? book.list : Object.keys(book.list ?? {})).map(row => row?.id ?? row);
+    const list = litaniesFor(character).map(def => def.id);
     const pick = typeof id === 'string' ? id : list[Math.floor(mulberry32(waves.seed + wave * 31)() * list.length)];
     if (pick) book.force?.(pick);
   }
@@ -96,6 +97,11 @@ export function create(policy) {
       // The first build clock waits for a soldier on the ground, and so do the cards.
       if (!waves.deployed) vote.endsAt = now + ENCORE.doctrineMs;
     } else if (!waves.held) { vote = null; return; }
+    // The last one who had not voted may have left.
+    if (vote.settleAt === Infinity) {
+      const { given, humans } = count();
+      if (humans && given >= humans) vote.settleAt = now + ENCORE.settleMs;
+    }
     if (now >= vote.endsAt || now >= vote.settleAt) decide();
   }
 

@@ -398,6 +398,7 @@ export class StructureSystem {
     if (s.data.mod === slot) return { ok: false, reason: 'fitted' };
     if (!this.policy.economy.spend(mod.cost)) return { ok: false, reason: 'supply' };
     s.data.mod = slot;
+    s.data.modGift = false;
     this.policy.fx.push(['tower_mod', s.id, slot]);
     this.revision++;
     return { ok: true, reason: null };

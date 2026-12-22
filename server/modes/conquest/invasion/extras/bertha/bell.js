@@ -12,6 +12,10 @@ export const BELL = Object.freeze({
 });
 /** These have no gun to turn on their neighbour: they go for him. */
 const HANDS = new Set(['mite', 'scythe', 'hound', 'bellringer', 'sexton', 'plowshare', 'mason']);
+/** Motions the bell leaves alone: somebody aboard something, or going down with the finale. */
+const ABOARD = new Set(['crash', 'powerdown', 'crew', 'pod', 'ramp', 'tray']);
+/** Motions it ends. Whatever else moves a machine (a leap, a throw, a rope) is in the air: that comes down first. */
+const AFOOT = new Set(['march', 'kneel']);
 const STYLE = { stilt: 'shell', plowshare: 'shell', organist: 'rocket', cantor: 'rocket', censer: 'flame', templar: 'bolt', deacon: 'arc' };
 
 export function createBell(policy) {
@@ -64,7 +68,7 @@ export function createBell(policy) {
       const now = engine.now;
       by = owner; kills = 0; done = onDone;
       for (const u of policy.units.list()) {
-        if (!u.alive || u.def.static || u.data._emp || u.motion?.kind === 'crash' || Math.hypot(u.x - x, u.z - z) > radius) continue;
+        if (!u.alive || u.def.static || u.data._emp || ABOARD.has(u.motion?.kind) || Math.hypot(u.x - x, u.z - z) > radius) continue;
         if (isBoss(u)) { policy.units.api.stagger(u, BELL.bossStunMs); continue; }
         const inner = u.behavior, rec = { bell: true, since: now, until: now + ms, inner, held: null, vy: 0, top: u.y, foe: null, lookAt: 0, blowAt: now + 300 + policy.units.rand() * 700 };
         const mad = Object.create(inner ?? null);
@@ -72,8 +76,8 @@ export function createBell(policy) {
         mad.whileMotion = () => {};
         u.data._emp = rec;
         u.behavior = rec.held = mad;
-        u.motion = null;
-        if (u.state !== UNIT_STATE.IDLE && u.state !== UNIT_STATE.MOVE) policy.units.api.setState(u, UNIT_STATE.IDLE);
+        if (AFOOT.has(u.motion?.kind)) u.motion = null;
+        if (!u.motion && u.state !== UNIT_STATE.IDLE && u.state !== UNIT_STATE.MOVE) policy.units.api.setState(u, UNIT_STATE.IDLE);
         held.push({ u, rec });
       }
       return held.map(h => h.u.n);

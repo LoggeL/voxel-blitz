@@ -27,7 +27,7 @@
 .inv-x-encore-card[data-mine="true"] { --edge: var(--inv-cyan); background: linear-gradient(180deg, #0f3448e6, #0a2030e6); box-shadow: 0 0 14px #5ad2ff40; }
 .inv-x-encore-name { display: flex; align-items: center; gap: 7px; font-size: 16px; line-height: 1.1; font-weight: 700; letter-spacing: 1.6px; }
 .inv-x-encore-name kbd {
-  flex: none; display: grid; place-items: center; width: 20px; height: 20px; font: inherit; font-size: 13px; letter-spacing: 0;
+  flex: none; display: grid; place-items: center; box-sizing: border-box; min-width: 20px; padding: 0 4px; height: 20px; white-space: nowrap; font: inherit; font-size: 13px; letter-spacing: 0;
   background: #0b1520; border: 1px solid #ffffff30; border-radius: 4px;
 }
 .inv-x-encore-up, .inv-x-encore-down { position: relative; padding-left: 14px; font-size: 12px; line-height: 1.22; font-weight: 600; letter-spacing: 0.7px; }

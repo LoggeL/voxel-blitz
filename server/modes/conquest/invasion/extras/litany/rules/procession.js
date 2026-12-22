@@ -11,6 +11,9 @@ const AHEAD = 2.6, WIDE = 0.8;
 /** Columns that are on the march or forming. */
 const COLUMNS = 3;
 
+/** Motions of units that did not come down the lane. */
+const ELSEWHERE = new Set(['rope', 'crew', 'tray', 'pod', 'ramp']);
+
 export function create({ policy, units, api, act, common, loner, fx }, def) {
   let columns = [];
   const joins = u => common(u) && !loner(u) && u.def.nav !== 'air' && u.def.nav !== 'giant' && u.type !== INVASION_RULES.director.miniboss;
@@ -133,7 +136,14 @@ export function create({ policy, units, api, act, common, loner, fx }, def) {
         api.moveToward(unit, step, x, z, { speed: def.pace * def.catchUp });
         if (!unit.alive) return false;
         unit.motion = m;
-      } else unit.vx = unit.vz = 0;
+      } else {
+        // In its place, and the ground under it may have gone.
+        unit.motion = null;
+        api.moveToward(unit, step, unit.x, unit.z);
+        if (!unit.alive) return false;
+        unit.motion = m;
+        unit.vx = unit.vz = 0;
+      }
       if (off < 1.2) api.face(unit, unit.x + hx * 4, unit.z + hz * 4, 6, step);
       // A place on a ledge or in a wall: closer to the middle for a while. No way there at all: on its own.
       place.off = off > 2.2 ? place.off + step : 0;
@@ -144,6 +154,11 @@ export function create({ policy, units, api, act, common, loner, fx }, def) {
   }
 
   function step(c, now, dt) {
+    // Whoever joined the wave out on the field (a cable, a tray, a roof) fights there and does not walk back to the lane.
+    if (c.units.some(u => ELSEWHERE.has(u.motion?.kind))) {
+      for (const u of c.units) if (ELSEWHERE.has(u.motion?.kind)) release(u);
+      order(c);
+    }
     if (now >= c.orderAt && c.units.some(u => !u.alive)) order(c);
     if (!c.path) {
       const first = c.units.find(u => u.alive);
@@ -170,7 +185,7 @@ export function create({ policy, units, api, act, common, loner, fx }, def) {
       if (!c.bearer) raise(c);
       c.s += def.pace * dt;
     }
-    for (const u of c.units) if (u.alive && !u.motion && u.data._column === c && u.state !== UNIT_STATE.STAGGER) march(u, c);
+    for (const u of c.units) if (u.alive && !u.motion && !u.data._emp && u.data._column === c && u.state !== UNIT_STATE.STAGGER) march(u, c);
     if (c.phase !== 'march' || now < c.checkAt) return;
     c.checkAt = now + 200;
     const goal = api.objective(), head = point(c.path, c.s + 1.6);
@@ -194,6 +209,9 @@ export function create({ policy, units, api, act, common, loner, fx }, def) {
     },
     spawn(u) {
       if (!joins(u)) return;
+      // Too near the post for a column already: that one is where it wants to be.
+      const goal = api.objective();
+      if (Math.hypot(u.x - goal.x, u.z - goal.z) <= def.breakAt) return;
       const now = policy.now;
       let c = columns.find(o => o.phase === 'gather' || (o.phase === 'march' && o.s < o.depth + 12 && o.units.length < 60));
       if (!c) {

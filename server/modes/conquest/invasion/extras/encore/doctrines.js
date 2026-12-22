@@ -82,6 +82,7 @@ export function createDoctrines(policy) {
     } else if (id === 'laststand' && !s.data.mod && TOWER_MODS[s.kind]) {
       if (s.building) return false;
       s.data.mod = 1;
+      s.data.modGift = true;
       policy.fx.push(['tower_mod', s.id, 1]);
     }
     structures.revision++;

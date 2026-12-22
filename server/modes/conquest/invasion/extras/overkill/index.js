@@ -11,6 +11,8 @@ const R = OVERKILL;
 export function create(policy) {
   let meters = new Map(), wounds = new WeakMap(), kills = [], extra = [];
   let tuttiUntil = 0, tuttiRest = 0, handsAt = 0, waveBest = null, matchBest = null, bestRank = null, hold = false;
+  /** Supply paid in this wave, and the most soldiers at once: coming back as somebody new opens no new purse. */
+  let purse = 0, crowd = 0;
 
   const now = () => policy.now;
   const human = who => !!who && !who.bot && !who.npcRole && !who.unitBody && who.id !== undefined && policy._entities?.get(String(who.id)) === who;
@@ -25,6 +27,7 @@ export function create(policy) {
         stopsUntil: 0, restUntil: 0, paid: 0, last: [], done: new Map(), runs: new Map(), tools: new Map(), domino: null });
     }
     m.name = String(entity.name ?? entity.id);
+    crowd = Math.max(crowd, policy.humanCount());
     return m;
   }
 
@@ -63,9 +66,10 @@ export function create(policy) {
     done.at = at;
     const size = t.points + t.per * Math.max(0, n - (t.steps?.[0] ?? n)), points = Math.round((more ? size - t.points * 0.5 : size) * worn);
     shine(m, points);
-    const due = Math.min(t.supply * worn, worth === undefined ? t.supply : worth * R.supply.share, R.supply.perWave - m.paid);
+    const due = Math.min(t.supply * worn, worth === undefined ? t.supply : worth * R.supply.share, R.supply.perWave - m.paid, R.supply.perWave * crowd - purse);
     const paid = due >= 1 ? policy.economy.income(due) : 0;
     m.paid += paid;
+    purse += paid;
     policy.fx.push(['x_overkill_trick', m.id, index, points, n, paid]);
     const show = { id: m.id, name: m.name, trick: index, n, size };
     if (!waveBest || size > waveBest.size) waveBest = show;
@@ -143,6 +147,7 @@ export function create(policy) {
       m.done.clear(); m.runs.clear(); m.tools.clear();
     }
     kills = []; extra = []; waveBest = null; hold = false;
+    purse = crowd = 0;
     tuttiUntil = tuttiRest = 0;
     hands();
   }

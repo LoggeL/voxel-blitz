@@ -34,7 +34,7 @@ export function stepOnDeck(p, dt, ctx, deck) {
     local(space, mapMeta, yaw) {
       if (inp) p.input = { ...inp, yaw: inp.yaw - yaw, ...(Number.isFinite(inp.viewYaw) ? { viewYaw: inp.viewYaw - yaw } : {}) };
       const done = stepMovement(p, dt, { solidAt: space.solidAt, mapMeta, fluidAt: noFluid, vehicles: [], now: ctx.now,
-        movementLocked: ctx.movementLocked, airRules: ctx.airRules, chuteDrift: null, pilotRules: false, onLand: ctx.onLand, onFall: ctx.onFall });
+        movementLocked: ctx.movementLocked, airRules: ctx.airRules, bodyRules: ctx.bodyRules, chuteDrift: null, pilotRules: false, onLand: ctx.onLand, onFall: ctx.onFall });
       p.input = inp;
       if (inp) p.yaw = inp.yaw;
       return done;
