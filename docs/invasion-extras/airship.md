@@ -78,7 +78,7 @@ Die Zeiten gelten für typische Spielwerte und schließen den Ausklang ein.
 | --- | --- | --- | --- | --- |
 | `airshipVerse(n, leck)` | drei Orgelstrophen im Wechsel, mit jedem Leck tiefer und dunkler | 7,6 s + 0,1 s Ausklang | feierlich, d-Moll, langsam | `airship-pedal`, `airship-manual`, `airship-solo` |
 | `airshipPostlude` | Abflug ohne Gegenwehr | 6,9 s | heiter, frech, ein falscher Ton vor dem Schlussakkord | `airship-pedal`, `airship-manual`, `airship-solo` |
-| `airshipDying(s)` | Sterbeakkord über den ganzen Fall | Fallzeit, meist 10 s | alle Tasten zugleich, Luft geht aus | `airship-dying` |
+| `airshipDying(s)` | Sterbeakkord über den ganzen Fall | Fallzeit, meist 10 s | Pfeifen sacken einzeln ab, sechs kurze Luftstöße | `airship-dying` |
 | `airshipFall(s)` | Pfeifen der fallenden Glocke | Fallzeit, meist 2,5 s | fallend, warnend | `airship-fall` |
 | `airshipDong(n)` | Aufschlag einer Glocke, acht Tonhöhen | 3,1 bis 4,65 s | Erde, Eisen, tiefer Glockenton | `airship-dong` |
 | `airshipInside` | dieselbe Glocke von innen (nur für den darin) | 5,24 s | dumpf, überwältigend, danach Ohrenpfeifen | `airship-inside` |

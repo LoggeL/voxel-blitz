@@ -377,7 +377,7 @@ Credits for every source, including CC0 (also served at `/assets/audio/titan/CRE
 
 ## Invasion sound bank
 
-The 287 mono Opus files in `invasion/` combine original synthesis with recordings
+The 282 mono Opus files in `invasion/` combine original synthesis with recordings
 dedicated to the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 The builders in `tools/invasion/sounds/` cut, filter, pitch, layer and mix the recordings.
 They use the recorded church bell alongside modelled bells, brass, voices, pressure waves
@@ -494,7 +494,6 @@ maps each take to the inputs and their hashes. [Plain text credits](invasion/CRE
 | [Tanks Shooting.flac](https://freesound.org/people/qubodup/sounds/189344/) | qubodup | `vehicles/tank-cannon-near-1`, `vehicles/tank-cannon-near-2`, `vehicles/tank-cannon-near-3` |
 | [metal_collision.wav](https://freesound.org/people/RichieMcMullen/sounds/386798/) | RichieMcMullen | `386798` |
 | [Tesla ascending-m.wav](https://freesound.org/people/Rmutt/sounds/145506/) | Rmutt | `145506` |
-| [Minigun Burst Audio](https://freesound.org/people/rob762x51/sounds/165042/) | rob762x51 | `vehicles/door-minigun-loop` |
 | [Sharp Explosion 4 (of 5)](https://freesound.org/people/Rudmer_Rotteveel/sounds/336011/) | Rudmer_Rotteveel | `explosions/rocket-airburst-2` |
 | [20260420_23h30 Church bell half hour mark](https://freesound.org/people/Sadiquecat/sounds/852491/) | Sadiquecat | `atmosphere/church-bell-toll` |
 | [Scrap metal dropping / crashing](https://freesound.org/people/SamsterBirdies/sounds/587443/) | SamsterBirdies | `explosions/debris-metal-2` |

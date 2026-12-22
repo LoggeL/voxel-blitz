@@ -187,7 +187,6 @@ export const callsHive = () => k => {
 };
 /** One second of a pack of small, angry motors; overlapped by the next. */
 export const callsBuzz = () => k => {
-  if (k.sample?.('calls-buzz')) return;
   const out = k.filter('bandpass', 950, 0.8);
   for (let i = 0; i < 3; i++) {
     const f = k.rnd(205, 290), o = k.tone({ dest: out, type: 'sawtooth', f, f1: f * k.rnd(0.86, 1.2), glide: 1.1, peak: 0.24, attack: 0.25, hold: 0.45, decay: 0.45 });

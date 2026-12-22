@@ -55,7 +55,7 @@ Test: `node tools/invasion/x-calls-test.mjs` (Server und Client-Darstellung zusa
 ## Klänge
 
 Alle 19 [Rezepte](../../public/js/invasion/audio/extras/calls.js) wurden mit Spielwerten gerendert und abgehört.
-15 nutzen die [Klangbank](../audio/invasion-sounds.md#calls). Fehlt eine Aufnahme, spielt das vollständige Syntheserezept.
+14 nutzen die [Klangbank](../audio/invasion-sounds.md#calls). Fehlt eine Aufnahme, spielt das vollständige Syntheserezept.
 Bei `Synthese` erzeugt das Spiel den Klang immer selbst.
 Die Zeiten gelten für typische Spielwerte und schließen den Ausklang ein.
 
@@ -77,7 +77,7 @@ Die Zeiten gelten für typische Spielwerte und schließen den Ausklang ein.
 | `callsFuse` | Panzer bläht sich | 1,13 s | Gummi unter viel zu viel Druck, Piepen | Synthese |
 | `callsSag` | Dienstschluss | 3,08 s | ein langer Seufzer | Synthese |
 | `callsHive` | Kiste springt auf | 1,21 s | Klappen, Anlaufen der Motoren | `calls-hive` |
-| `callsBuzz` | Schwarm, überlappt sich | 1,12 s | klein und wütend | `calls-buzz` |
+| `callsBuzz` | Schwarm, überlappt sich | 1,18 s | drei kleine Motoren schwirren gegeneinander | Synthese |
 | `callsSting` | Stich | 0,08 s | trockenes Ticken | Synthese |
 | `callsHivePops` | Rest geht hoch | 0,79 s | Knallfrösche | `calls-hive-pops` |
 

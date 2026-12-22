@@ -59,9 +59,8 @@ export const relicsFar = (far = 0.5) => k => { [1, 1.5, 2 + far].forEach((ratio,
 
 // ---------------------------------------------------------------- THE CLAPPER
 export const relicsSwing = () => k => {
-  if (k.sample?.('contraptions-swoosh', { rate: 1.69, gain: 0.69, length: 0.38, release: 0.093 })) return;
-  k.noise({ type: 'bandpass', f: 260, f1: 1100, q: 1.3, glide: 0.13, peak: 0.55, attack: 0.09, decay: 0.2 });
-  k.noise({ at: 0.03, type: 'lowpass', f: 300, peak: 0.4, attack: 0.08, decay: 0.16 });
+  k.noise({ type: 'bandpass', f: 260, f1: 1100, q: 1.3, glide: 0.13, peak: 1.21, attack: 0.09, decay: 0.2 });
+  k.noise({ at: 0.03, type: 'lowpass', f: 300, peak: 0.88, attack: 0.08, decay: 0.16 });
   for (let i = 0; i < 3; i++) k.noise({ at: 0.02 + i * 0.05, type: 'bandpass', f: k.rnd(2600, 3800), q: 7, peak: 0.1, decay: 0.03 });
 };
 export const relicsHeave = () => k => {
@@ -120,18 +119,13 @@ export const relicsNote = (ratio = 1, i = 0) => k => {
   if (i >= 5) { pipe(k, ROOT, 0.09, 0.5, 0.6, 0.04); pipe(k, ROOT * 1.5, 0.08, 0.5, 0.6, 0.04); }
 };
 export const relicsVolley = (notes = 6) => k => {
-  if (k.sample?.([
-    { name: 'contraptions-swoosh', rate: 1.31, gain: 0.61 + notes * 0.04 },
-    ...[1, 1.25, 1.5, 1.6818, 2, 2.5].slice(0, notes).map((rate, i) => ({
-      name: 'relics-note', rate, delay: i * 0.022, gain: 0.24, length: 0.41, release: 0.26,
-    })),
-  ])) return;
-  k.tone({ f: 140, f1: 38, peak: 0.6 + notes * 0.05, attack: 0.002, decay: 0.3 });
+  // Leave headroom where the launch thump and the first pipe attack coincide.
+  k.tone({ f: 140, f1: 38, peak: 0.32 + notes * 0.03, attack: 0.002, decay: 0.3 });
   for (let i = 0; i < notes; i++) {
     k.noise({ at: i * 0.022, type: 'bandpass', f: 520, f1: 2700, q: 0.9, peak: 0.24, attack: 0.02, hold: 0.06, decay: 0.42 });
     k.tone({ at: i * 0.022, type: 'triangle', f: ROOT * [1, 1.25, 1.5, 1.6818, 2, 2.5][i], f1: ROOT * 3.2, glide: 0.5, peak: 0.07, attack: 0.02, decay: 0.45 });
   }
-  k.noise({ type: 'lowpass', f: 1800, f1: 200, peak: 0.6, decay: 0.3 });
+  k.noise({ type: 'lowpass', f: 1800, f1: 200, peak: 0.26, decay: 0.3 });
 };
 /** A rocket comes down, on its note. */
 export const relicsPop = (ratio = 1) => k => {

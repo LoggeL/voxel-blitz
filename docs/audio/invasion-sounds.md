@@ -8,14 +8,15 @@ and low horns. The victory call leaves the fifth open.
 
 ## Loading and timing
 
-[The bank](../../public/js/invasion/audio/bank.js) contains 287 mono 48 kHz Ogg Opus takes
-in 181 groups. The audio occupies 5,665,338 bytes, or 5,857,241 with the source index and credits.
-The 545.70 seconds of mono float PCM take 99.92 MiB at 48 kHz. The limits are
+[The bank](../../public/js/invasion/audio/bank.js) contains 282 mono 48 kHz Ogg Opus takes
+in 177 groups. The audio occupies 5,557,926 bytes, or 5,745,410 with the source index and credits.
+The 535.70 seconds of mono float PCM take 98.09 MiB at 48 kHz. The limits are
 6,500,000 bytes for the directory and 100 MiB for that PCM. Only Invasion loads the bank.
 
 On the first running context the mixer starts four workers using the game's
-`LocalSampleBank`. The 180 base takes finish loading or failing before any of the 107 extra
-takes are requested. Within each batch first takes precede alternates. Voices rotate
+`LocalSampleBank`. Touch devices load only the 180 base takes (61.42 MiB decoded).
+With `whole: true`, the bank waits for every base take to load or fail before requesting
+the 102 extra takes. Within each batch first takes precede alternates. Voices rotate
 among decoded takes unless the score requires a particular key, rank or body.
 A compound cue checks every part before it starts. If one is missing, the original
 [synth recipe](../../public/js/invasion/audio/synth.js) or
@@ -53,6 +54,8 @@ Set `TITAN_SFX_DL` to an existing copy if necessary. The scripts do no downloadi
 python3 -IB tools/invasion/sounds/build.py
 node tools/invasion/audio-test.mjs
 node tools/invasion/client-test.mjs
+node tools/audio-contract-test.mjs
+node tools/static-server-test.mjs
 for suite in tools/invasion/x-*-test.mjs; do node "$suite" || exit 1; done
 ```
 
@@ -80,8 +83,10 @@ uses mean K-weighted power over the whole clip. I also listened to an 18-second 
 render and a second 18-second sequence of tower assembly, rifle fire and the boss entrance.
 Both used the game's master compressor and safety curve in Chromium's `OfflineAudioContext`.
 
-I rendered all 149 original extra recipes with gameplay arguments and listened to the
-107 new decoded takes. A separate 19-second offline mix used the game's master bus
+I rendered all 149 extra recipes with gameplay arguments. For the final listening pass
+I compared both versions of seven base groups and fifteen extra recipes at matched
+loudness, then checked the final renders and the joins of both revised loops.
+A separate 19-second offline mix used the game's master bus
 with the rifle, railway gun, shell pass, ground burst, falling earth and the Refectory's
 steps, boiler and crockery. The rifle remains clear while the shot (-16.02 LUFS)
 and high explosive (-15.36 LUFS) carry the low end. The whistle and rivets stay
@@ -135,18 +140,18 @@ maps them to authors and input files. The source index gives the exact subset pe
 | `rumbleUp`<br>Weight shifting before a slam | [rumble-up-1.ogg](../../public/assets/audio/invasion/rumble-up-1.ogg)<br>[rumble-up-2.ogg](../../public/assets/audio/invasion/rumble-up-2.ogg) | 1.480 | 475780, 489442, 567701, 568787 | The air gets denser and the ground starts moving. More felt than heard under a rifle burst. |
 | `bellTicks`<br>Bellringer arming | [bell-ticks-1.ogg](../../public/assets/audio/invasion/bell-ticks-1.ogg) | 1.620 | 108793, 122103, 275441, 386798, 407323, 489442, 513351, 568787, 852491 | A dark bronze toll thickens into a roll of iron catches. The last taps merge under pressure. |
 | `stompBoom`<br>Damaging landing | [stomp-boom-1.ogg](../../public/assets/audio/invasion/stomp-boom-1.ogg)<br>[stomp-boom-2.ogg](../../public/assets/audio/invasion/stomp-boom-2.ogg)<br>[stomp-boom-3.ogg](../../public/assets/audio/invasion/stomp-boom-3.ogg) | 2.040 | 151076, 319222, 406197, 475780, 567249, 567251, 567701, 843339 | A heavy flat slap gives way to clods falling back. This has a rougher, earthier tail than the boss stride. |
-| `outpostCharge`<br>Fabricator overload | [outpost-charge-1.ogg](../../public/assets/audio/invasion/outpost-charge-1.ogg) | 1.700 | 108793, 122103, 163458, 260555, 405504, 406197, 450837, 453462, 455816, 513351, 542582, 572294, 737219, 755495 | Cookoffs cut into the chord with progressively shorter gaps. The last valve lets go just before the collapse. |
+| `outpostCharge`<br>Fabricator overload | [outpost-charge-1.ogg](../../public/assets/audio/invasion/outpost-charge-1.ogg) | 1.700 | 125401, 159710, 233044, 415962, 475780, 710084, 723532 | The whine climbs faster with each heavy pulse and cuts off just before the collapse. |
 | `outpostCollapse`<br>Kiln burst and falling pipework | [outpost-collapse-1.ogg](../../public/assets/audio/invasion/outpost-collapse-1.ogg) | 4.920 | 151076, 159710, 164572, 182263, 205126, 210102, 233044, 406197, 475780, 489442, 492177, 516914, 567945, 568787, 587443, 614062, 680841, 710084, 723532 | The sharp secondary blasts make it sound enormous. A bent pipe keeps ringing when the fire dies back. |
 | `jetApproach`<br>Airstrike or napalm run | [jet-approach-1.ogg](../../public/assets/audio/invasion/jet-approach-1.ogg) | 3.370 | 205581, 324370, 413312, 542582, 572294, 851222 | The pass starts far back. The engines acquire a hard edge and the last rush lands right on the strike. |
-| `chute`<br>Supply canopy | [chute-1.ogg](../../public/assets/audio/invasion/chute-1.ogg) | 2.840 | 407323, 451044, 616623, 620310, 811077 | The fabric snaps taut and tugs against the lines. I hear the weight best in the first half. |
+| `chute`<br>Supply canopy | [chute-1.ogg](../../public/assets/audio/invasion/chute-1.ogg) | 2.530 | 620310, 811077 | A sharp snap opens the canopy. Short flaps of canvas break up the rush of air. |
 
 ### Bodies and movement
 
 | Recipe and role | Takes | Seconds | Sources | Listening verdict |
 | --- | --- | ---: | --- | --- |
 | `footstep`<br>Crawling feet | [step-mite-1.ogg](../../public/assets/audio/invasion/step-mite-1.ogg)<br>[step-mite-2.ogg](../../public/assets/audio/invasion/step-mite-2.ogg)<br>[step-mite-3.ogg](../../public/assets/audio/invasion/step-mite-3.ogg) | 0.320 | 108793, 144444, 251662, 319222, 319229, 386798, 489924, 567251, 567701 | The feet patter in pairs or threes. There is a little dirt under the fast ceramic ticks. |
-| `footstep`<br>Soldier-sized machine | [step-walk-1.ogg](../../public/assets/audio/invasion/step-walk-1.ogg)<br>[step-walk-2.ogg](../../public/assets/audio/invasion/step-walk-2.ogg)<br>[step-walk-3.ogg](../../public/assets/audio/invasion/step-walk-3.ogg)<br>[step-walk-4.ogg](../../public/assets/audio/invasion/step-walk-4.ogg) | 0.550 | 108793, 144444, 251662, 275441, 319222, 319229, 370344, 386798, 406197, 407323, 451044, 455816, 489924, 567249, 567251, 567701, 680841, 737219, 843339 | I can separate the heel, the loose grit and the joint returning. The fourth stride has a heavier scuff. |
-| `footstep`<br>Hound stride | [step-gallop-1.ogg](../../public/assets/audio/invasion/step-gallop-1.ogg)<br>[step-gallop-2.ogg](../../public/assets/audio/invasion/step-gallop-2.ogg)<br>[step-gallop-3.ogg](../../public/assets/audio/invasion/step-gallop-3.ogg) | 0.650 | 108793, 144444, 251662, 275441, 319222, 319229, 370344, 386798, 406197, 407323, 451044, 455816, 489924, 567249, 567251, 567701, 680841, 737219, 843339 | The Hound lands on two feet in quick succession. Shifting the stronger hit between front and back helps in a run. |
+| `footstep`<br>Soldier-sized machine | [step-walk-1.ogg](../../public/assets/audio/invasion/step-walk-1.ogg)<br>[step-walk-2.ogg](../../public/assets/audio/invasion/step-walk-2.ogg)<br>[step-walk-3.ogg](../../public/assets/audio/invasion/step-walk-3.ogg)<br>[step-walk-4.ogg](../../public/assets/audio/invasion/step-walk-4.ogg) | 0.310 | 122103, 319222, 319229, 386798, 567251, 725401, 755495 | A short metal clack follows the boot. Each step clears before the next one lands. |
+| `footstep`<br>Hound stride | [step-gallop-1.ogg](../../public/assets/audio/invasion/step-gallop-1.ogg)<br>[step-gallop-2.ogg](../../public/assets/audio/invasion/step-gallop-2.ogg)<br>[step-gallop-3.ogg](../../public/assets/audio/invasion/step-gallop-3.ogg) | 0.370 | 319222, 319229, 370344, 386798, 567251, 725401, 755495 | Two close metal taps make one stride. The second foot lands harder and clears quickly. |
 | `footstep`<br>Large walker | [step-heavy-1.ogg](../../public/assets/audio/invasion/step-heavy-1.ogg)<br>[step-heavy-2.ogg](../../public/assets/audio/invasion/step-heavy-2.ogg)<br>[step-heavy-3.ogg](../../public/assets/audio/invasion/step-heavy-3.ogg) | 0.780 | 122103, 319222, 319229, 386798, 406197, 492177, 567251, 755495, 813054 | The first hit is almost explosive. A second clamp and a breath make it read as a moving joint. |
 | `footstep`<br>Cathedral stride | [step-boss-1.ogg](../../public/assets/audio/invasion/step-boss-1.ogg)<br>[step-boss-2.ogg](../../public/assets/audio/invasion/step-boss-2.ogg)<br>[step-boss-3.ogg](../../public/assets/audio/invasion/step-boss-3.ogg) | 2.290 | 164572, 182263, 205126, 210102, 406197, 475780, 492177, 567249, 567251, 680841, 813054, 843339 | The ground moves before the bell. The late ring and long exhale give the foot time to lift again. |
 | `death`<br>Small frame breaking | [death-1.ogg](../../public/assets/audio/invasion/death-1.ogg)<br>[death-2.ogg](../../public/assets/audio/invasion/death-2.ogg)<br>[death-3.ogg](../../public/assets/audio/invasion/death-3.ogg) | 1.340 | 109359, 144444, 164572, 205126, 221528, 275441, 318964, 371092, 386798, 396240, 406197, 407323, 489924, 536777, 567249, 567251, 737219, 742356, 843339 | The casing cracks and the empty frame drops after it. I can still hear small fragments after the body stops. |
@@ -186,7 +191,7 @@ maps them to authors and input files. The source index gives the exact subset pe
 | `wallMend`<br>Plate repair | [wall-mend-steel-1.ogg](../../public/assets/audio/invasion/wall-mend-steel-1.ogg)<br>[wall-mend-steel-2.ogg](../../public/assets/audio/invasion/wall-mend-steel-2.ogg) | 1.250 | 182263, 370344, 386798, 406197, 492177, 542582, 547979, 572294, 607310, 737219 | There is a clear difference between the two rivet blows and the ratchet pulling a clamp shut. |
 | `crush`<br>Hedge underfoot | [crush-hedge-1.ogg](../../public/assets/audio/invasion/crush-hedge-1.ogg)<br>[crush-hedge-2.ogg](../../public/assets/audio/invasion/crush-hedge-2.ogg) | 0.580 | 109359, 584941, 669457, 742356 | Branches snap against a papery rush. The leaves are the weakest illusion here, especially in isolation. |
 | `crush`<br>Fence or tree underfoot | [crush-wood-1.ogg](../../public/assets/audio/invasion/crush-wood-1.ogg)<br>[crush-wood-2.ogg](../../public/assets/audio/invasion/crush-wood-2.ogg) | 0.710 | 109359, 536777, 584941, 669457, 742356 | A short splintering double hit. The second take is particularly solid. |
-| `crush`<br>Masonry underfoot | [crush-stone-1.ogg](../../public/assets/audio/invasion/crush-stone-1.ogg)<br>[crush-stone-2.ogg](../../public/assets/audio/invasion/crush-stone-2.ogg) | 1.220 | 275441, 319222, 319229, 386798, 407323, 489924, 567249, 567251, 567701, 637161, 843339 | A sharp edge breaks under a much lower footfall. The second boot slides on the loose pieces. |
+| `crush`<br>Masonry underfoot | [crush-stone-1.ogg](../../public/assets/audio/invasion/crush-stone-1.ogg)<br>[crush-stone-2.ogg](../../public/assets/audio/invasion/crush-stone-2.ogg) | 0.950 | 567249, 567251, 567701, 843339 | A low thump breaks the masonry underfoot. A few chips scatter close to the impact. |
 | `buildingCollapse`<br>House or tower destroyed | [building-collapse-1.ogg](../../public/assets/audio/invasion/building-collapse-1.ogg)<br>[building-collapse-2.ogg](../../public/assets/audio/invasion/building-collapse-2.ogg) | 3.610 | 109359, 221528, 319222, 319229, 406197, 475780, 536777, 567249, 567251, 567701, 567945, 584941, 669457, 742356, 843339 | The glass breaks just ahead of a deep second fall. The last pieces scatter well beyond the main crash. |
 | `warRumble`<br>Part of a floor or wall giving way | [war-cut-1.ogg](../../public/assets/audio/invasion/war-cut-1.ogg)<br>[war-cut-2.ogg](../../public/assets/audio/invasion/war-cut-2.ogg) | 1.890 | 319222, 319229, 406197, 475780, 567249, 567251, 567701, 567945, 584941, 669457, 843339 | Several fast cracks pile up and fall away. There is only a brief wash of dust. |
 | `warRumble`<br>Full war damage collapse | [war-collapse-1.ogg](../../public/assets/audio/invasion/war-collapse-1.ogg)<br>[war-collapse-2.ogg](../../public/assets/audio/invasion/war-collapse-2.ogg) | 3.480 | 319222, 319229, 406197, 475780, 567249, 567251, 567701, 567945, 840628, 843339 | A deeper sustained roll follows the broken masonry. The late bits of debris help convey distance. |
@@ -217,18 +222,18 @@ maps them to authors and input files. The source index gives the exact subset pe
 | `UnitSounds`<br>Ark or pod engines | [loop-turbine-1.ogg](../../public/assets/audio/invasion/loop-turbine-1.ogg) | 4.985 | 125401, 162242, 205581, 542582, 572294 | A broad bass pulse holds the engine together while a hollow pipe comes and goes above it. |
 | `UnitSounds`<br>Seraph rotors | [loop-rotor-1.ogg](../../public/assets/audio/invasion/loop-rotor-1.ogg) | 4.666 | 451044, 454092, 645371, 702748 | Each blade pushes a distinct pocket of air past the low pipe. The uneven engine bed keeps moving under it. |
 | `UnitSounds`<br>Tracked armour | [loop-treads-1.ogg](../../public/assets/audio/invasion/loop-treads-1.ogg) | 4.488 | 108793, 122103, 251662, 319222, 319229, 370344, 386798, 451044, 513351, 542582, 567251, 572294, 607310, 680841, 755495 | The drivetrain stays low while the links catch unevenly and grind over stones. The individual catches remain clear at low level. |
-| `FLIGHT`<br>Guided rocket in flight | [loop-flight-1.ogg](../../public/assets/audio/invasion/loop-flight-1.ogg) | 3.627 | 162242, 182794, 515122, 542582, 563765, 572294 | The motor has a steady, chesty roar with small bursts of burning fuel above it. The whistle no longer dominates. |
+| `FLIGHT`<br>Guided rocket in flight | [loop-flight-1.ogg](../../public/assets/audio/invasion/loop-flight-1.ogg) | 2.492 | 125401, 162242, 348767 | The high, rough jet of exhaust cuts through the engines below. |
 | `ChoirDrone`<br>Nearby enemy mass | [loop-choir-1.ogg](../../public/assets/audio/invasion/loop-choir-1.ogg) | 9.181 | 160469, 451044, 453462, 455816, 489442, 568787 | The chord breathes in sections, with metal and air moving between the voices. I hear the crowd without a fixed marching beat. |
 | `ChoirDrone`<br>Cathedral proximity | [loop-pedal-1.ogg](../../public/assets/audio/invasion/loop-pedal-1.ogg) | 6.181 | 453462, 455816, 852491 | The low pipe slowly opens into a broader fifth. A distant bell shimmers above it without another attack at the join. |
-| `WarSounds`<br>Burning structure | [loop-fire-1.ogg](../../public/assets/audio/invasion/loop-fire-1.ogg) | 8.412 | 109359, 244926, 260555, 363093, 489442, 508110, 536777, 563765, 568787, 742356 | Rolling flame pushes through the crackle and a beam strains in the middle. One large pop is still recognisable on repeat. |
+| `WarSounds`<br>Burning structure | [loop-fire-1.ogg](../../public/assets/audio/invasion/loop-fire-1.ogg) | 8.412 | 109359, 244926, 260555, 363093, 489442, 508110, 536777, 563765, 568787, 742356 | A low roar carries through the gaps between cracking beams. One loud pop is still recognisable on repeat. |
 
 ## Extras
 
-Touch devices load the base bank only and play the synthetic recipes below (`InvasionBank({ whole })`): decoded, the
-extras' takes are another 35 MiB.
+Touch devices play the synthetic recipes for all extras. Setting `whole: false`
+in [the mode](../../public/js/invasion/audio.js) saves 36.67 MiB of decoded audio at 48 kHz.
 
-Of the 149 [recipes](../../public/js/invasion/audio/extras/index.js), 117 use recordings
-and 32 stay procedural. Shared materials appear in several rows. Each duration in the
+Of the 149 [recipes](../../public/js/invasion/audio/extras/index.js), 110 use recordings
+and 39 stay procedural. Shared materials appear in several rows. Each duration in the
 Seconds column gives the native length per take of that group, in group order. The tables for individual
 extras give typical playing times. Rows marked Synth show a representative render
 time including the Kit's release margin.
@@ -253,7 +258,7 @@ Each rank has a fixed take. These pitched parts skip random speed changes.
 | `berthaShot`<br>Railway gun | [bertha-shot-1.ogg](../../public/assets/audio/invasion/bertha-shot-1.ogg) | 4.93 | 127845, 177556, 275441, 386798, 407323, 492177, 567945, 854478, 854481, 855608 | A hard report, the carriage running back and four diminishing returns. The low roll carries between rifle shots. |
 | `berthaPass`<br>Closest approach | [bertha-pass-1.ogg](../../public/assets/audio/invasion/bertha-pass-1.ogg) | 4.4 | 160469, 162260, 260555, 324370, 515122 | The pressure front passes under a falling whine. The short approach still has a distinct crossing. |
 | `berthaImpact`<br>High explosive | [bertha-impact-1.ogg](../../public/assets/audio/invasion/bertha-impact-1.ogg) | 5.72 | 244926, 319222, 319229, 386798, 450837, 475780, 516914, 567249, 567251, 567701, 567945, 840628, 843339 | A bright split opens into a long rolling blast. Individual stones are audible after the first second. |
-| `berthaBuried`<br>Buried shell | [bertha-buried-1.ogg](../../public/assets/audio/invasion/bertha-buried-1.ogg) | 4.43 | 177556, 319222, 319229, 386798, 567249, 567251, 567945, 637161, 843339 | A small entry hole, a short wait and a muffled lift. Gravel scrapes back into the hole. |
+| `berthaBuried`<br>Buried shell | [bertha-buried-1.ogg](../../public/assets/audio/invasion/bertha-buried-1.ogg) | 4.43 | 177556, 319222, 319229, 567251, 567945, 637161 | A dull entry hit precedes the pressure wave by 240 ms. Loose earth falls back after the boom. |
 | `berthaBell`<br>Choirmaster's shell | [bertha-bell-1.ogg](../../public/assets/audio/invasion/bertha-bell-1.ogg) | 6.5 | 547979, 567945, 799184, 852491 | The first pressure wave gives way to beating bronze. The voices emerge well after the strike. |
 | `berthaRing`<br>Ringing ears | Synth | 4.61 | Procedural | The thin tone is deliberately intrusive at close range. It tracks exposure continuously. |
 | `berthaClods`<br>Falling earth | [bertha-clods-1.ogg](../../public/assets/audio/invasion/bertha-clods-1.ogg) | 2.6 | 251662, 319222, 319229, 386798, 567251, 567701 | The shower thins around three lower knocks. Some small grains still sound damp. |
@@ -281,7 +286,7 @@ Each rank has a fixed take. These pitched parts skip random speed changes.
 | `callsFuse`<br>Tank overpressure | Synth | 1.13 | Procedural | The squeezed reed tightens at the end of the timer. |
 | `callsSag`<br>Decoys dismissed | Synth | 3.08 | Procedural | The slow sigh lets the whole formation go slack. |
 | `callsHive`<br>Hive opening | [calls-hive-1.ogg](../../public/assets/audio/invasion/calls-hive-1.ogg) | 1.21 | 125401, 275441, 407323, 616623, 737219 | Two catches come free before the motors climb through the gap. |
-| `callsBuzz`<br>Hornet pack | [calls-buzz-1.ogg](../../public/assets/audio/invasion/calls-buzz-1.ogg)<br>[calls-buzz-2.ogg](../../public/assets/audio/invasion/calls-buzz-2.ogg) | 1.16 | 125401, 165042, 616623 | One swarm holds its speed and the other surges. The buzz still leans mechanical. |
+| `callsBuzz`<br>Hornet pack | Synth | 1.18 | Procedural | Three small motors drift apart in pitch. Their uneven beating carries across the overlap. |
 | `callsSting`<br>Hornet sting | Synth | 0.08 | Procedural | A short prick leaves space for the next one. |
 | `callsHivePops`<br>Last hornets | [calls-hive-pops-1.ogg](../../public/assets/audio/invasion/calls-hive-pops-1.ogg) | 0.79 | 144444, 404999 | Uneven reports break up the buzz in a short chain. |
 
@@ -293,7 +298,7 @@ Each rank has a fixed take. These pitched parts skip random speed changes.
 | --- | --- | ---: | --- | --- |
 | `airshipVerse`<br>Three verses in D minor | [airship-pedal-1.ogg](../../public/assets/audio/invasion/airship-pedal-1.ogg)<br>[airship-manual-1.ogg](../../public/assets/audio/invasion/airship-manual-1.ogg)<br>[airship-solo-1.ogg](../../public/assets/audio/invasion/airship-solo-1.ogg) | 2.93<br>3.13<br>2.94 | 370344, 455816 | The tune now clears the pedal. With lost gas the chord gets darker and flatter without slowing the bars. |
 | `airshipPostlude`<br>Departure in major | [airship-pedal-1.ogg](../../public/assets/audio/invasion/airship-pedal-1.ogg)<br>[airship-manual-1.ogg](../../public/assets/audio/invasion/airship-manual-1.ogg)<br>[airship-solo-1.ogg](../../public/assets/audio/invasion/airship-solo-1.ogg) | 2.93<br>3.13<br>2.94 | 370344, 455816 | The nimble tune stops on the wrong key. The pause before the correction makes it work. |
-| `airshipDying`<br>Loss of wind | [airship-dying-1.ogg](../../public/assets/audio/invasion/airship-dying-1.ogg) | 10 | 109485, 455816, 489442, 547979, 568787, 840628 | Low metal twists through the descending cluster. The pipes fail at different times over ten seconds. |
+| `airshipDying`<br>Loss of wind | [airship-dying-1.ogg](../../public/assets/audio/invasion/airship-dying-1.ogg) | 10 | 109485, 455816, 489442, 547979, 568787 | The pipes waver and fall out of tune one by one. Six short breaths come through as the chord dies. |
 | `airshipFall`<br>Falling rack bell | [airship-fall-1.ogg](../../public/assets/audio/invasion/airship-fall-1.ogg) | 2.5 | 160469, 455816, 515122, 852491 | A smaller, brighter fall than the support bell. Air in the mouth swells to the deadline. |
 | `airshipDong`<br>Individual bell landing | [airship-dong-1.ogg](../../public/assets/audio/invasion/airship-dong-1.ogg) | 3.48 | 319222, 386798, 567251, 799184, 843339, 852491 | Stone breaks under the first stroke. The uneven ring follows the rack pitch. |
 | `airshipInside`<br>Inside the casting | [airship-inside-1.ogg](../../public/assets/audio/invasion/airship-inside-1.ogg) | 5.24 | 614062, 852491 | The two near unisons beat heavily against the wall. A fine high thread follows. |
@@ -337,13 +342,13 @@ Each rank has a fixed take. These pitched parts skip random speed changes.
 | `contraptionsDrum`<br>Turning drum | [contraptions-drum-1.ogg](../../public/assets/audio/invasion/contraptions-drum-1.ogg) | 1.39 | 370344, 379914, 386798, 451044, 607310 | Regular chain knocks ride a lower, uneven motor pulse. |
 | `contraptionsGrind`<br>Drum contact | [contraptions-grind-1.ogg](../../public/assets/audio/invasion/contraptions-grind-1.ogg)<br>[contraptions-grind-2.ogg](../../public/assets/audio/invasion/contraptions-grind-2.ogg) | 0.77 | 108793, 122103, 370344, 513351, 536777, 542582, 567701, 572294, 587443, 607310, 737219, 755495, 812592 | One bite splinters wood while the other chews scrap. More bodies lengthen the grind. |
 | `contraptionsChoke`<br>Drum stalled | [contraptions-choke-1.ogg](../../public/assets/audio/invasion/contraptions-choke-1.ogg) | 1.62 | 379914, 406197, 451044, 455816, 562198, 607310, 737219, 840649 | A metal jam stops the drive. After the hiss the motor tries once more. |
-| `contraptionsClear`<br>Restart | [contraptions-clear-1.ogg](../../public/assets/audio/invasion/contraptions-clear-1.ogg) | 1.23 | 370344, 379914, 386798, 451044, 455816, 607310 | The pawl catches faster and faster until the chain runs freely. |
+| `contraptionsClear`<br>Restart | Synth | 1.33 | Procedural | The motor turns over faster with each stroke and catches with a short rush of air. |
 | `contraptionsWinch`<br>Loaded winch | [contraptions-winch-1.ogg](../../public/assets/audio/invasion/contraptions-winch-1.ogg) | 1.5 | 275441, 370344, 386798, 407323, 489442, 513351, 542582, 568787, 572294, 607310 | The drive strains under the ratchet and seats just before release. |
 | `contraptionsSwoosh`<br>Wrecking ball passing | [contraptions-swoosh-1.ogg](../../public/assets/audio/invasion/contraptions-swoosh-1.ogg) | 0.81 | 205126, 260555, 451044, 515122 | The rush has a low centre. Four small metal contacts follow the arc. |
 | `contraptionsBallHit`<br>Wrecking ball impact | [contraptions-ball-hit-1.ogg](../../public/assets/audio/invasion/contraptions-ball-hit-1.ogg)<br>[contraptions-ball-hit-2.ogg](../../public/assets/audio/invasion/contraptions-ball-hit-2.ogg) | 1.22 | 164572, 182263, 205126, 386798, 406197, 492177, 547979, 614062, 680841 | Two body blows dent different panels. Large hits leave a slower steel resonance. |
 | `contraptionsCreak`<br>Timber under load | [contraptions-creak-1.ogg](../../public/assets/audio/invasion/contraptions-creak-1.ogg) | 1.01 | 370344, 386798, 407323, 489442, 536777, 568787 | The strained hinge has a wooden knock beneath the ratchet. |
 | `contraptionsTreb`<br>Trebuchet arm | [contraptions-treb-1.ogg](../../public/assets/audio/invasion/contraptions-treb-1.ogg) | 1.71 | 109359, 260555, 406197, 513351, 536777, 737219, 742356 | The release opens a gap for air before a timber stop and four fading catches. |
-| `contraptionsPick`<br>Scrap pickup | [contraptions-grind-1.ogg](../../public/assets/audio/invasion/contraptions-grind-1.ogg)<br>[contraptions-grind-2.ogg](../../public/assets/audio/invasion/contraptions-grind-2.ogg)<br>[calls-crack-1.ogg](../../public/assets/audio/invasion/calls-crack-1.ogg) | 0.77<br>1.16 | 108793, 122103, 164572, 370344, 513351, 536777, 542582, 547979, 567701, 572294, 587443, 607310, 737219, 755495, 812592 | A rough drag gives way to a sheet rattling against the hook. |
+| `contraptionsPick`<br>Scrap pickup | Synth | 1.63 | Procedural | A string of light metal taps ends in a clear clink as the hook catches. |
 | `contraptionsLand`<br>Payload landing | [contraptions-land-1.ogg](../../public/assets/audio/invasion/contraptions-land-1.ogg)<br>[contraptions-ball-hit-1.ogg](../../public/assets/audio/invasion/contraptions-ball-hit-1.ogg)<br>[contraptions-ball-hit-2.ogg](../../public/assets/audio/invasion/contraptions-ball-hit-2.ogg) | 1.1<br>1.22 | 164572, 182263, 205126, 251662, 319222, 386798, 406197, 492177, 547979, 567251, 567701, 614062, 680841, 843339 | Masonry scatters first. Scrap adds a lighter clang and a machine leaves a lower ring. |
 | `contraptionsThud`<br>Machine falling backwards | [calls-slap-1.ogg](../../public/assets/audio/invasion/calls-slap-1.ogg)<br>[calls-slap-2.ogg](../../public/assets/audio/invasion/calls-slap-2.ogg) | 0.54 | 109359, 182263, 275441, 386798, 407323, 536777, 742356 | A low, short plated thump scales with the body. |
 | `contraptionsSplash`<br>River impact | [contraptions-splash-1.ogg](../../public/assets/audio/invasion/contraptions-splash-1.ogg) | 0.91 | 415962, 520077, 854496 | A heavy splash closes over the electrical ticks. |
@@ -361,16 +366,16 @@ Each rank has a fixed take. These pitched parts skip random speed changes.
 | `relicsGone`<br>Relic gone | Synth | 0.85 | Procedural | The short downward signal clears the space quickly. |
 | `relicsSpent`<br>Relic spent | [contraptions-grind-1.ogg](../../public/assets/audio/invasion/contraptions-grind-1.ogg)<br>[contraptions-grind-2.ogg](../../public/assets/audio/invasion/contraptions-grind-2.ogg)<br>[calls-slap-1.ogg](../../public/assets/audio/invasion/calls-slap-1.ogg)<br>[calls-slap-2.ogg](../../public/assets/audio/invasion/calls-slap-2.ogg) | 0.77<br>0.54 | 108793, 109359, 122103, 182263, 275441, 370344, 386798, 407323, 513351, 536777, 542582, 567701, 572294, 587443, 607310, 737219, 742356, 755495, 812592 | A slow grind dies against one last plated knock. |
 | `relicsFar`<br>Distance cue | Synth | 1.55 | Procedural | The upper note moves clearly with distance. |
-| `relicsSwing`<br>Hammer swing | [contraptions-swoosh-1.ogg](../../public/assets/audio/invasion/contraptions-swoosh-1.ogg) | 0.81 | 205126, 260555, 451044, 515122 | A compressed sweep brings a small chain sound across the stroke. |
+| `relicsSwing`<br>Hammer swing | Synth | 0.32 | Procedural | The low push of air follows the rising sweep closely and leaves the strike clear. |
 | `relicsHeave`<br>Heavy windup | Synth | 0.49 | Procedural | The breath crests early enough to clear the strike. |
 | `relicsStrike`<br>Hammer strike | [relics-strike-1.ogg](../../public/assets/audio/invasion/relics-strike-1.ogg)<br>[relics-strike-2.ogg](../../public/assets/audio/invasion/relics-strike-2.ogg) | 0.79 | 144444, 164572, 205126, 210102, 371092, 492177, 614062, 680841, 812592, 852491 | The bell is bright above two hard attacks. One throws chips and the other throws metal. |
 | `relicsStrikeBig`<br>Heavy hammer strike | [relics-strike-big-1.ogg](../../public/assets/audio/invasion/relics-strike-big-1.ogg) | 1.77 | 144444, 164572, 371092, 547979, 812592, 852491 | The sharp edge cuts through before the lower bell takes over. |
 | `relicsToll`<br>Hammer toll | [airship-dong-1.ogg](../../public/assets/audio/invasion/airship-dong-1.ogg)<br>[calls-ring-1.ogg](../../public/assets/audio/invasion/calls-ring-1.ogg) | 3.48<br>3.42 | 319222, 386798, 567251, 799184, 812592, 843339, 852491 | The 110 Hz bell has a second casting an octave up. The hum outlasts the ground strike. |
 | `relicsClatter`<br>Thrown machine | [calls-slap-1.ogg](../../public/assets/audio/invasion/calls-slap-1.ogg)<br>[calls-slap-2.ogg](../../public/assets/audio/invasion/calls-slap-2.ogg)<br>[calls-crack-1.ogg](../../public/assets/audio/invasion/calls-crack-1.ogg) | 0.54<br>1.16 | 109359, 164572, 182263, 275441, 386798, 407323, 536777, 547979, 587443, 742356 | Hard throws have more body. A broken target leaves a second metallic scrape. |
 | `relicsNote`<br>Organ keys | [relics-note-1.ogg](../../public/assets/audio/invasion/relics-note-1.ogg)<br>[airship-manual-1.ogg](../../public/assets/audio/invasion/airship-manual-1.ogg) | 0.68<br>3.13 | 370344, 455816, 737219 | Each key has a distinct valve attack. The sixth opens a longer fifth underneath. |
-| `relicsVolley`<br>Organ volley | [contraptions-swoosh-1.ogg](../../public/assets/audio/invasion/contraptions-swoosh-1.ogg)<br>[relics-note-1.ogg](../../public/assets/audio/invasion/relics-note-1.ogg) | 0.81<br>0.68 | 205126, 260555, 451044, 455816, 515122, 737219 | A fast succession of valve notes runs through the air burst. |
+| `relicsVolley`<br>Organ volley | Synth | 0.64 | Procedural | A short launch thump leaves room for the pipes to fan out at 22 ms intervals. |
 | `relicsPop`<br>Tuned rocket hit | [relics-pop-1.ogg](../../public/assets/audio/invasion/relics-pop-1.ogg) | 1.03 | 450837, 852491 | The crack is brief enough to expose the pitched ring of each rocket. |
-| `relicsChord`<br>All keys released | [relics-chord-1.ogg](../../public/assets/audio/invasion/relics-chord-1.ogg) | 2.26 | 455816, 737219, 852491 | The six pipes lock together. A lighter layer of bells remains when the valves close. |
+| `relicsChord`<br>Sixth rocket lands | [relics-chord-1.ogg](../../public/assets/audio/invasion/relics-chord-1.ogg) | 2.26 | 108793, 122103, 455816, 513351, 737219, 755495, 812592, 852491 | A deep hit sets off the chord. The keys clatter shut half a second later, leaving the bells to decay. |
 | `relicsThrow`<br>Saw launch | [contraptions-swoosh-1.ogg](../../public/assets/audio/invasion/contraptions-swoosh-1.ogg)<br>[bestiary-snap-1.ogg](../../public/assets/audio/invasion/bestiary-snap-1.ogg) | 0.81<br>0.9 | 182263, 205126, 260555, 450837, 451044, 492177, 515122 | Cable tension breaks through the rush. Higher levels sharpen both layers. |
 | `relicsPing`<br>Saw ricochet | [relics-ping-1.ogg](../../public/assets/audio/invasion/relics-ping-1.ogg) | 0.53 | 144444, 182263, 852491 | The leading nick reads as metal even before the pitch identifies the surface. |
 | `relicsCatch`<br>Clean catch | Synth | 0.74 | Procedural | The fifth rises a step on each successful catch. |
@@ -378,8 +383,8 @@ Each rank has a fixed take. These pitched parts skip random speed changes.
 | `relicsGrind`<br>Saw grinding | [contraptions-grind-1.ogg](../../public/assets/audio/invasion/contraptions-grind-1.ogg)<br>[contraptions-grind-2.ogg](../../public/assets/audio/invasion/contraptions-grind-2.ogg) | 0.77 | 108793, 122103, 370344, 513351, 536777, 542582, 567701, 572294, 587443, 607310, 737219, 755495, 812592 | Short bites change texture across successive contacts. |
 | `relicsSpin`<br>Saw in flight | Synth | 0.56 | Procedural | The glassy whistle is soft enough to repeat. |
 | `relicsLob`<br>Pot throw | [contraptions-swoosh-1.ogg](../../public/assets/audio/invasion/contraptions-swoosh-1.ogg) | 0.81 | 205126, 260555, 451044, 515122 | A quick chain rush ends before the pull starts. |
-| `relicsWell`<br>Gravity well | [relics-well-1.ogg](../../public/assets/audio/invasion/relics-well-1.ogg) | 2.7 | 492177, 515122, 852491 | The low bell gives the rising suction a centre. Loose steel chatters faster toward release. |
-| `relicsCrush`<br>Well closing | [relics-crush-1.ogg](../../public/assets/audio/invasion/relics-crush-1.ogg) | 2.07 | 144444, 164572, 319229, 371092, 386798, 475780, 562198, 567249, 567251, 799184, 843339, 852491 | A crushing body hit traps the high fragments under a low ring. |
+| `relicsWell`<br>Gravity well | [relics-well-1.ogg](../../public/assets/audio/invasion/relics-well-1.ogg) | 2.7 | 515122, 852491 | A low, pulsing tone climbs from 55 to 165 Hz. The air rush builds until the well closes. |
+| `relicsCrush`<br>Well closing | [relics-crush-1.ogg](../../public/assets/audio/invasion/relics-crush-1.ogg) | 1.19 | 475780, 567701 | A hollow thud drops in pitch as the well shuts. Small stones knock against the sides. |
 
 ### Litany
 
@@ -393,12 +398,12 @@ Each rank has a fixed take. These pitched parts skip random speed changes.
 | `litanySwing`<br>Bell swinging | [contraptions-creak-1.ogg](../../public/assets/audio/invasion/contraptions-creak-1.ogg) | 1.01 | 370344, 386798, 407323, 489442, 536777, 568787 | The yoke drags and knocks in time. The repeated hinge is easy to recognise. |
 | `litanyToll`<br>Great bell | [calls-toll-1.ogg](../../public/assets/audio/invasion/calls-toll-1.ogg)<br>[calls-ring-1.ogg](../../public/assets/audio/invasion/calls-ring-1.ogg) | 5.2<br>3.42 | 319229, 386798, 567249, 567251, 567701, 567945, 799184, 812592, 843339, 852491 | The low F carries an answering C. The tail has a slow beat and a shorter decay. |
 | `litanyFlare`<br>Signal flare | Synth | 3.93 | Procedural | The high whistle still has a playful edge. It marks the flare through the long hiss. |
-| `litanyDeflate`<br>Helium escaping | [litany-deflate-1.ogg](../../public/assets/audio/invasion/litany-deflate-1.ogg) | 1.18 | 455816, 811077 | An uneven rising rasp rides a pocket of air. The valve is still conspicuously reedy. |
+| `litanyDeflate`<br>Helium escaping | [litany-deflate-1.ogg](../../public/assets/audio/invasion/litany-deflate-1.ogg) | 1.18 | 455816, 811077 | A high squeal wobbles upward over a thin hiss. The last flutter ends with the flight. |
 | `litanyPop`<br>Helium body popping | [litany-pop-1.ogg](../../public/assets/audio/invasion/litany-pop-1.ogg)<br>[litany-pop-2.ogg](../../public/assets/audio/invasion/litany-pop-2.ogg) | 0.26 | 404999, 620310 | The fabric snaps behind a short report that scales with body size. |
 | `litanySqueak`<br>Small fighter's cry | Synth | 0.15 | Procedural | A quick, eager squeak stands clear of the footsteps. |
 | `litanyStep`<br>Marching column | [litany-step-1.ogg](../../public/assets/audio/invasion/litany-step-1.ogg)<br>[litany-step-2.ogg](../../public/assets/audio/invasion/litany-step-2.ogg) | 0.36 | 251662, 319222, 319229, 386798, 513351, 567251, 737219 | Several feet scuff together. The alternating drum gives the march its pulse. |
 | `litanyHalt`<br>Banner down | Synth | 1.26 | Procedural | The missed beat and the fading horn make the stumble legible. |
-| `litanyBreak`<br>Rout | [litany-break-1.ogg](../../public/assets/audio/invasion/litany-break-1.ogg) | 1.39 | 108793, 122103, 251662, 319222, 319229, 370344, 455816, 513351, 567251, 737219, 755495, 812592 | The brass gives way to a fast scatter of feet and loose fittings. |
+| `litanyBreak`<br>Rout | Synth | 1.36 | Procedural | Two reeds swell together and cut off sharply. The patter under the horn stays quiet. |
 | `litanySlip`<br>Slipping on stone | [calls-slap-1.ogg](../../public/assets/audio/invasion/calls-slap-1.ogg)<br>[calls-slap-2.ogg](../../public/assets/audio/invasion/calls-slap-2.ogg) | 0.54 | 109359, 182263, 275441, 386798, 407323, 536777, 742356 | The weight lands with a low knock and a small metal aftershock. |
 | `litanyFuse`<br>Near fuse | Synth | 0.68 | Procedural | Light crackling makes a clear close warning. |
 | `litanyFloat`<br>Floating past | Synth | 1.80 | Procedural | A continuous glassy glide carries the motion. |
@@ -433,7 +438,7 @@ Each rank has a fixed take. These pitched parts skip random speed changes.
 
 | Recipe and role | Takes | Seconds | Sources | Listening verdict |
 | --- | --- | ---: | --- | --- |
-| `overkillTrick`<br>Trick named | [overkill-trick-1.ogg](../../public/assets/audio/invasion/overkill-trick-1.ogg) | 0.39 | 386798, 455816, 620310 | The stamp holds the quick fourth together. At the top of the scale it is very short. |
+| `overkillTrick`<br>Trick named | Synth | 0.37 | Procedural | A dry stamp and a bright rising fourth. Both notes keep their length at higher scores. |
 | `overkillRank`<br>Rank gained | [overkill-rank-1.ogg](../../public/assets/audio/invasion/overkill-rank-1.ogg)<br>[overkill-rank-2.ogg](../../public/assets/audio/invasion/overkill-rank-2.ogg)<br>[overkill-rank-3.ogg](../../public/assets/audio/invasion/overkill-rank-3.ogg)<br>[overkill-rank-4.ogg](../../public/assets/audio/invasion/overkill-rank-4.ogg)<br>[overkill-rank-5.ogg](../../public/assets/audio/invasion/overkill-rank-5.ogg) | 0.68 | 386798, 455816, 620310 | The first single pipe grows to five distinct ranks with progressively fuller chords. |
 | `overkillDrop`<br>Rank lost | Synth | 0.27 | Procedural | A short droop contrasts clearly with the rising ranks. |
 | `overkillStops`<br>All stops out | [overkill-stops-1.ogg](../../public/assets/audio/invasion/overkill-stops-1.ogg) | 1.21 | 108793, 370344, 455816, 737219, 755495 | Four individual catches lead into a low C minor chord. |

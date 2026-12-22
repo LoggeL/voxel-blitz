@@ -126,7 +126,6 @@ export const litanyHalt = () => k => {
 
 /** They break ranks: a horn, and everybody at once. */
 export const litanyBreak = () => k => {
-  if (k.sample?.('litany-break')) return;
   reed(k, 110, { attack: 0.06, hold: 0.55, decay: 0.7, f1: 146.8, peak: 0.2, vowel: 880 });
   reed(k, 165, { at: 0.12, attack: 0.06, hold: 0.45, decay: 0.7, f1: 220, peak: 0.16, vowel: 980 });
   for (let i = 0; i < 9; i++) k.noise({ at: 0.25 + i * k.rnd(0.05, 0.09), type: 'bandpass', f: k.rnd(260, 800), q: 1.1, peak: 0.16, decay: 0.08 });

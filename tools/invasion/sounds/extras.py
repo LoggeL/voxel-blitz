@@ -75,14 +75,16 @@ def he(m):
 @cue('bertha-buried', 1, 4.43, -15.5)
 def shovel(m):
     m.outdoor(.27, 2.48, .136)
-    m.cut(DIRT+'2', .54, 0, 0, .23, .54)
+    m.cut(DIRT+'2', .35, 0, 0, .23, .54, (75, 920))
     m.kick(0, .34, 103, .23)
-    m.cut(177556, 1, .24, 7.52, 4.12, .68, (32, 438), .028, 1.66)
-    pressure(m, .24, 1.16, 51, 2.84)
-    m.cut('vehicles/jeep-skid-gravel', .66, .72, .07, 3.41, .47, (73, 2910), .6, 1.4)
-    for at, r in [(.51, .42), (1.14, .51), (1.62, .74), (2.59, .87)]:
-        slab(m, at, .55/(at+.55), r, 1 if r < .6 else 2)
-    fragments(m, 1.19, .16, 2.87, 28, 'dirt', .67)
+    # A quarter second underground before the ground lifts. Let the stones land later.
+    t = time(1.9)
+    p = phase(62*(14/62)**(t/1.9))
+    m.put((np.sin(p)+.23*np.sin(2*p))*np.exp(-1.6*t), 1.35, .24, .04, .45)
+    m.cut(177556, 1, .24, 7.52, 4.12, .68, (32, 310), .028, 1.66)
+    pressure(m, .24, 1, 51, 2.84)
+    m.cut('vehicles/jeep-skid-gravel', .41, 1.1, .07, 3.23, .47, (73, 1740), .6, 1.4)
+    fragments(m, 1.12, .21, 2.87, 24, 'dirt', .67)
 
 
 @cue('bertha-bell', 1, 6.5, -16.8)
@@ -276,22 +278,17 @@ def dress(m):
 
 
 @cue('calls-hive', 1, 1.21, -19.6)
-@cue('calls-buzz', 2, 1.16, -24)
 def wasps(m):
-    launch = m.name == 'calls-hive'
-    start = .12 if launch else 0
-    if launch:
-        seat(m, 0, 1, 2, 1.28)
-        pawl(m, .068, .91, 4)
+    start = .12
+    seat(m, 0, 1, 2, 1.28)
+    pawl(m, .068, .91, 4)
     m.cut('atmosphere/birds-scatter', .53, start, .04, 1.07, 1.33, (450, 5650))
-    if m.i:
-        pulse(m, 'vehicles/door-minigun-loop', 0, .66, .05, 1.15, .81, 23, .79, (130, 2700))
-    m.cut(125401, .56, start, 8.19, 1.12, (.43, 1.48) if launch else [(1.38, 1.24), (.94, 1.45)][m.i], (160, 3710))
+    m.cut(125401, .56, start, 8.19, 1.12, (.43, 1.48), (160, 3710))
     for i in range(6):
         dur = 1.05
         t = time(dur)
         f = m.rand(183, 286)*(1+.18*m.noise(dur, 1, 7))
-        p = phase(f*(.39+.95*t) if launch else f)
+        p = phase(f*(.39+.95*t))
         buzz = np.sin(p)+.46*np.sin(2*p)+.31*np.sin(5*p)
         m.put(buzz*(.85+.52*m.noise(dur, 1, 10)), .058, start+i*.009, .18, .34)
 
@@ -324,17 +321,22 @@ def windchest(m):
 @cue('airship-dying', 1, 10, -20.6)
 def falling_organ(m):
     m.outdoor(.23, 1.54, .091)
-    m.cut(CREAK, .69, 0, .048, 5.7, (.61, .32), (55, 1690), .013, 2.12)
-    m.cut('atmosphere/wind-valley-gusty', .84, 0, 1.83, 10, .72, (49, 1940), .28, 1.8, False)
-    m.cut(840628, .58, 3.21, .63, 6.78, .68, (36, 380), 2.37, 1.22)
+    m.cut(CREAK, .26, 0, .048, 5.7, (.61, .32), (55, 1690), .013, 2.12)
+    m.cut('atmosphere/wind-valley-gusty', .18, 0, 1.83, 10, .72, (49, 910), .28, 1.8, False)
+    # Each pipe loses wind on its own clock. Flutter slows to a beat in the bass.
     for i, n in enumerate([-24, -12, 0, 3, 6, 7, 12, 15, 18]):
-        dur = 5.5+.51*((i*4) % 9)
-        m.pipe(i*.024, .67 if i < 2 else .37, 146.8*2**(n/12), dur,
-               'reed' if i in (0, 3, 5) else 'flue', -.58-.02*(i % 4), .12, dur*.38)
+        dur = 5.5+.5*((i*4) % 9)
+        t = time(dur)
+        cents = (28+9*i)*np.sin(TAU*(1.1+i*.37)*t)
+        p = phase(146.8*2**(n/12+cents/1200)*(.42-.02*(i % 4))**(t/dur))
+        reed = np.sin(p)+.19*np.sin(3*p)
+        if i % 3 == 0:
+            reed += .48*np.sin(2*p)+.19*np.sin(4*p)
+        m.put(reed, .54 if i < 2 else .23, i*.013, .08, dur*.29)
     for i in range(6):
         at = 3+i
-        m.cut(STEAM, .53, at, 1.45, 1.36, .86-.076*i, (123, 1940-220*i), .116, .89, False)
-        m.cut(547979, .43, at+.14, m.pick([1.77, 13.41]), 1.62, .41, (65, 1100), release=.85)
+        m.cut(STEAM, .08+.014*i, at, 1.45, .72, .86-.076*i, (123, 1940-220*i), .116, .55, False)
+        m.cut(547979, .09, at+.14, m.pick([1.77, 13.41]), 1.62, .41, (65, 1100), release=.85)
 
 
 @cue('airship-dong', 1, 3.48, -18.3)
@@ -550,10 +552,8 @@ def loading(m):
 
 @cue('contraptions-drum', 1, 1.39, -23.8)
 @cue('contraptions-choke', 1, 1.62, -18.9)
-@cue('contraptions-clear', 1, 1.23, -21.5)
 def drum(m):
     choke = m.name.endswith('choke')
-    start = m.name.endswith('clear')
     dur = .74 if choke else m.dur
     pulse(m, 'vehicles/jeep-engine-drive', 0, .88, .61, dur, .83, 9.1, .74, (45, 1930))
     m.cut(GEAR, .84, 0, .12, dur, (.93, .57) if choke else .96, (76, 1950))
@@ -564,9 +564,7 @@ def drum(m):
         m.cut(STEAM, .58, .77, .98, .81, .74, release=.54)
         m.cut('vehicles/jeep-engine-idle', .49, 1.02, .38, .25, .48)
     else:
-        ratchet(m, 0, .41, [.001]+([.18, .16, .15, .12, .112, .11, .11, .11] if start else [.11]*11))
-        if start:
-            m.cut(STEAM, .71, .02, 1.49, .68, .87, release=.43)
+        ratchet(m, 0, .41, [.001]+[.11]*11)
 
 
 @cue('contraptions-grind', 2, .77, -20.6)
@@ -682,10 +680,14 @@ def carillon(m):
     chord = m.name.endswith('chord')
     pawl(m, 0, .52, 4, .94)
     if chord:
-        m.outdoor(.28, 1.17, .086)
+        m.outdoor(.19, .84, .086)
+        # The last rocket triggers the chord. Close the wind chest early and let only the bells ring.
+        m.kick(0, 1.4, 95, .63, .18)
+        m.puff(0, .84, .38, 90, 2200)
         for i, ratio in enumerate([.5, 1, 1.25, 1.5, 2, 2.5]):
-            key(m, .013+i*.005, .73-i*.054, 196*ratio, 1.82)
-            church_bell(m, .03, .37, 392*ratio, 2.12)
+            key(m, .013+i*.005, .54-i*.041, 196*ratio, .79)
+            church_bell(m, .03, .24, 392*ratio, 2.12)
+            pawl(m, .49+i*.016, .22, i, 1.21)
     else:
         key(m, 0, .92, 196, .62)
 
@@ -707,26 +709,27 @@ def deflect(m):
 
 @cue('relics-well', 1, 2.7, -19.6)
 def well(m):
-    m.kick(0, .82, 61, .44)
-    church_bell(m, 0, .79, 147, 1.82)
-    m.cut(THRUST, .93, .009, .027, 2.68, (.41, 1.54), (64, 3100), .54, .046, False)
-    m.pipe(0, .69, 55, 2.7, 'reed', 2, .32, .063)
-    t = .25
-    while t < 2.67:
-        m.cut(492177, .38, t, 3.64, .19, m.rand(.67, 1.13), (89, 3100))
-        t += .29-.09*t
+    m.kick(0, .54, 61, .44)
+    church_bell(m, 0, .24, 147, 1.82)
+    m.cut(THRUST, .41, .009, .027, 2.68, (.41, 1.54), (170, 1800), 1.2, .046, False)
+    t = time(m.dur)
+    p = phase(55*3**(t/m.dur)+6*np.sin(TAU*7*t))
+    m.put(np.sin(p)-np.sin(3*p)/9, .92, attack=.3, release=.1)
+    m.put(np.sin(phase(110*4**(t/m.dur))), .29, attack=.6, release=.1)
+    m.x *= np.linspace(.62, 1.31, len(t))
     m.tail = .028
 
 
-@cue('relics-crush', 1, 2.07, -17.2)
+@cue('relics-crush', 1, 1.19, -17.2)
 def implosion(m):
-    m.outdoor(.26, .95, .094)
-    m.cut(562198, 1, 0, .018, 1.26, .88)
-    m.cut(475780, .91, .05, 2.23, 1.86, 1.23, release=.92)
-    slab(m, .051, .84, .64, 2)
-    m.kick(.05, .86, 73, .94)
-    bronze(m, .055, .65, 165, 1.96)
-    fragments(m, .18, .43, .69, 9, 'ceramic', .86)
+    m.outdoor(.19, .65, .094)
+    m.puff(0, .48, .09, 500, 2600)
+    t = time(.55)
+    p = phase(120*(25/120)**(t/.55))
+    m.put((np.sin(p)+.23*np.sin(3*p))*np.exp(-11*t), 1.4, .05, .002)
+    m.puff(.05, .83, .23, 160, 2800)
+    m.cut(475780, .54, .05, 2.23, .91, 1.23, (46, 390), release=.77)
+    fragments(m, .18, .29, .46, 6, 'stone', .86)
 
 
 # Litany. The weight alternates, even in a crowd.
@@ -744,11 +747,15 @@ def march(m):
 
 @cue('litany-deflate', 1, 1.18, -22.4)
 def escaping(m):
-    m.cut('vehicles/parachute-descent', .65, 0, .42, 1.17, .95, (130, 3200))
-    pulse(m, STEAM, 0, .84, 1.42, 1.17, .82, 31, .76, (295, 6130))
+    m.cut('vehicles/parachute-descent', .18, 0, .42, 1.17, .95, (690, 3200))
+    m.cut(STEAM, .33, 0, 1.42, 1.17, 1.13, (1900, 6130), .02, .09)
     t = time(1.17)
-    f = (245+291*t)*(1+.15*np.sin(29*t)+.07*np.sin(190*t))
-    m.put(np.tanh(1.8*np.sin(phase(f)))*(.52+.3*np.sin(188*t)), .44, attack=.02, release=.14)
+    # The lips chatter rapidly while the pressure wavers much more slowly.
+    cents = 260*np.tanh(5*np.sin(TAU*31*t))+320*np.sin(TAU*4*t)
+    p = phase(281*2.3**(t/m.dur)*2**(cents/1200))
+    reed = sum(np.sin(h*p)/(1+abs(h-3)) for h in range(1, 7))
+    m.put(reed, .54, attack=.02, release=.09)
+    m.tail = .036
 
 
 @cue('litany-pop', 2, .26, -21)
@@ -756,18 +763,6 @@ def rubber(m):
     m.cut(404999, .79, 0, [.224, 2.34][m.i], .22, 1.42)
     m.cut('vehicles/parachute-open-'+str(m.i+1), .64, .011, .19, .19, 1.61)
     m.kick(0, .76, 158, .185)
-
-
-@cue('litany-break', 1, 1.39, -19.8)
-def scatter(m):
-    m.cut(STEAM, .52, 0, 1.34, .67, .93)
-    brass_note(m, 0, .81, 110, .74)
-    brass_note(m, .117, .67, 165, .73)
-    for i in range(11):
-        t = .224+i*.087
-        m.cut(DIRT+str(m.pick([1, 2, 3, 4])), .51, t, 0, .24, m.rand(.67, 1.34))
-        pawl(m, t+.014, .36, i % 8, .83)
-    skid(m, .36, .69, .97, .68)
 
 
 # Bestiary. The thief has a little whistle and a very full till.
@@ -858,13 +853,6 @@ def ranks(m):
 def muzzle(m):
     pawl(m, 0, .64, 7, 1.36)
     key(m, 0, .96, 130.81, .156)
-
-
-@cue('overkill-trick', 1, .39, -22)
-def trick(m):
-    stamp(m, 0, .74)
-    key(m, .028, .49, 523.25, .143)
-    key(m, .098, .54, 698.46, .275)
 
 
 @cue('overkill-stops', 1, 1.21, -19.6)

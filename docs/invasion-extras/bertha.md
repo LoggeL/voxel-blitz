@@ -62,7 +62,7 @@ Die Zeiten gelten für typische Spielwerte und schließen den Ausklang ein.
 | `berthaShot` | Abschuss, verzögert | 4,93 s | dünner Riss, dann rollt es durch das Tal | `bertha-shot` |
 | `berthaPass` | Granate über dem Kopf, Durchgang zum berechneten Zeitpunkt | Flugrest, z. B. 4,4 s | Güterzug am Himmel | `bertha-pass` |
 | `berthaImpact` | HIGH EXPLOSIVE | 5,72 s | weißer Schlag, Boden sackt weg, Echo | `bertha-impact` |
-| `berthaBuried` | SHOVEL | 4,43 s | dumpf, dann rutscht Erde | `bertha-buried` |
+| `berthaBuried` | SHOVEL | 4,43 s | dumpfer Einschlag, nach 240 ms hebt sich der Boden, Erde rieselt zurück | `bertha-buried` |
 | `berthaBell` | CHOIRMASTER'S OWN | 6,5 s | riesige, leicht verstimmte Glocke | `bertha-bell` |
 | `berthaRing` | zu nah am Einschlag | 2 bis 6 s | Ohrensausen | Synthese |
 | `berthaClods` | Erde kommt herunter | Fallzeit, meist 2,6 s | Brocken ringsum | `bertha-clods` |

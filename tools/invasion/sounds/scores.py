@@ -463,34 +463,45 @@ def whistle(m):
 
 
 @cue('charge', 2, 1.94, -21)
-@cue('outpost-charge', 1, 1.7, -18)
 def charge(m):
     # Pressure builds by opening more stops. Leave the actual impact to the game.
-    post = m.name == 'outpost-charge'
-    k = 2 if post else m.i
+    k = m.i
     m.outdoor(.26, .85)
     m.tail = .026
-    seat(m, 0, .49, [5, 2, 1][k])
+    seat(m, 0, .49, [5, 2][k])
     m.cut(DRONE, .93, 0, 8+3*k, m.dur, .64, (54, 1710), m.dur*.76, .027, False)
     m.cut(STEAM, .72, 0, 1.15, m.dur, .83, (245, 4900), m.dur*.88, .028, False)
     m.cut(ENGINE, .73, .02, .38, m.dur, .75, (40, 371), 1.3, .032, False)
-    stops = [[73, 110, 147, 220], [82, 124, 164, 247], [55, 82, 111, 171]][k]
+    stops = [[73, 110, 147, 220], [82, 124, 164, 247]][k]
     for j, f in enumerate(stops):
         t = [0, .33, .61, .808][j]*m.dur
         m.pipe(t, .5+j*.093, f, m.dur-t, 'flue', 0, (m.dur-t)*.65, .017)
         pawl(m, t, .36 if j else .28, [2, 1, 3, 0][j], .72 if k else .85)
-    if post:
-        for i, at in enumerate([.19, .46, .74, 1.07, 1.28, 1.47, 1.58]):
-            m.cut([450837, 163458, 405504][i%3], .71+i*.096, at, 0, .29, .71, (69, 5100))
-        m.cut(260555, 1.33, 1.38, .13, .32, .63, (39, 3600), .18, .018)
-        seat(m, 1.56, 1, 0)
-    elif m.i:
+    if m.i:
         wheels(m, .09, .36, .68, .47)
         arc(m, 1.22, .67, .72, .49, 3)
     else:
         church_bell(m, .86, .59, 291, 1.08, True)
         ratchet(m, 1.12, .46, [.055, .19, .162, .129, .105, .086], .69)
     m.x *= np.linspace(.59, 1.21, len(m.x))
+
+
+@cue('outpost-charge', 1, 1.7, -18)
+def outpost_charge(m):
+    m.tail = .025
+    t = time(m.dur)
+    u = t/m.dur
+    p = phase((58+319*u**2)*(1+.03*m.noise(m.dur, 4, 18)))
+    rasp = sum(np.sin(p*i)/i for i in [1, 1.031, 2.01, 3, 3.064, 5, 6, 9])
+    m.put(np.tanh(rasp)*(.054+.75*u**2), .66, attack=.002)
+    m.cut(125401, .56, 0, m.rand(2, 6), m.dur, (.135, .63), (160, 3900), 1.5)
+    m.cut(415962, .69, .03, 9.41, m.dur, (.41, 1.16), (87, 7000), 1.36)
+    m.modes(0, .28, 329, .66, 'bell')
+    m.put(m.noise(m.dur, 160, 4500)*u**2.5, .82)
+    for i, at in enumerate([.19, .46, .74, .96, 1.17, 1.36, 1.52]):
+        m.kick(at, .68, 66, .35)
+        report(m, at, .83, .24, .61, i, 4400)
+    m.cut(475780, .8, 0, 2.16, m.dur, .85, (30, 190), 1.01)
 
 
 @cue('bell-ticks', 1, 1.62, -22)
@@ -538,40 +549,14 @@ def boot(m, at, level, r):
     m.modes(at+.013, level*.24, 480*r, .27/r, 'plate')
 
 
-def foot(m, at, level, leg):
-    # Strike and chassis move together. The foot can skid or leave a second toe print.
-    m.cut(DIRT+str(leg+1), level*1.07, at, 0, .39, [.76, .64, .83, .91][leg], (60, 8900))
-    seat(m, at+.003, level*[.67, .89, .72, .46][leg], [2, 5, 5, 1][leg], [1.32, .94, 1.53, 1.21][leg])
-    m.cut(386798, .92*level, at+.006, 0, .286, [.83, .64, .91, .73][leg], (39, 670))
-    m.cut(ROCK+str(1+leg%3), .56*level, at+.008, 0, .19, .78)
-    m.cut(STONE+str(1+leg%2), .64*level, at+.004, 0, .28, .79, (130, 4300), release=.15)
-    if leg == 0:
-        pawl(m, at+.068, .43*level, 7, .89)
-        skid(m, at+.063, .72*level, .27)
-    elif leg == 1:
-        m.cut(TRACK, .45*level, at+.031, 2.45, .34, .78, (225, 6200), .024, .17, False)
-        m.cut(144444, .47*level, at+.112, 2.429, .21, .71)
-    elif leg == 2:
-        m.cut(STEAM, .26*level, at+.019, 1.36, .34, 1.31, (162, 3900), .028, .21)
-        pawl(m, at+.113, .58*level, 0, .84)
-        m.cut(489924, .49*level, at+.061, .446, .2, .63)
-    else:
-        skid(m, at+.021, .57*level, .38, 1.08)
-        m.cut(680841, .32*level, at+.023, 1.303, .244, .92)
-        m.cut(ROCK+'2', .43*level, at+.151, 0, .211, .77)
-    shell_ring(m, at, .21*level, [211, 267, 234, 162][leg], .446)
-
-
-@cue('step-walk', 4, .55, -25)
-@cue('step-gallop', 3, .65, -25)
+@cue('step-walk', 4, .31, -25)
+@cue('step-gallop', 3, .37, -25)
 def step(m):
-    m.outdoor(.24, .69, .049)
     if m.name == 'step-gallop':
-        foot(m, 0, [.8, 1, .53][m.i], [1, 0, 3][m.i])
-        foot(m, [.116, .079, .145][m.i], [1, .61, 1][m.i], [2, 3, 0][m.i])
-        m.cut(LATCH, .35, .033, .25, .313, 1.23, (118, 1500), release=.15)
+        boot(m, 0, .72, 1.36)
+        boot(m, m.rand(.073, .119), .96, 1.13)
     else:
-        foot(m, 0, 1, m.i)
+        boot(m, 0, 1, m.rand(.88, 1.09))
 
 
 @cue('step-heavy', 3, .78, -21)
@@ -995,33 +980,25 @@ def mend(m):
         m.cut(STONE+str(1+m.i), .42, .469, .13, .59, 1.12, (680, 7700), release=.17)
 
 
-@cue('crush-stone', 2, 1.22, -20)
-def crush_stone(m):
-    m.outdoor(.25, 1.04)
-    m.cut(489924, .8, .001, .459, .33, .77)
-    slab(m, 0, 1, [.71, .58][m.i], m.i+1)
-    if m.i:
-        seat(m, .123, .66, 2, .84)
-        m.cut('vehicles/jeep-skid-gravel', .68, .148, .169, .99, .97, release=.41)
-    else:
-        m.cut(DIRT+'2', .78, .049, 0, .48, .71)
-        fragments(m, .144, .47, .848, 9, 'stone', .86)
-
-
 @cue('crush-hedge', 2, .58, -24)
 @cue('crush-wood', 2, .71, -22)
+@cue('crush-stone', 2, .95, -20)
 def crush(m):
     if m.name == 'crush-hedge':
         m.cut(WOOD+'1', .86, 0, .02, .32, 1.47, (780, 11400))
         fragments(m, .011, .43, .37, 7, 'wood', 1.63)
         for _ in range(21):
             m.puff(m.rand(0, .38), .26, .15, m.rand(900, 2600), 12000, .023, 2.1)
-    else:
+    elif m.name == 'crush-wood':
         m.cut(WOOD+str(m.i+1), .94, 0, 0, .66, .92)
         m.cut(WOOD+'1', .65, .072, 0, .45, 1.07, (470, 8600))
         m.cut(WOOD+'2', .43, .211, .09, .43, .96, (450, 7100))
         fragments(m, .032, .29, .36, 5, 'wood', 1.18)
         m.kick(.031, .41, 86, .51)
+    else:
+        m.cut(STONE+str(m.i+1), .96, 0, 0, .91, .78)
+        m.kick(.002, .79, 63, .73)
+        fragments(m, .056, .45, .68, 8, speed=.75)
 
 
 def fall(m, at, level, dur, steel=False):
@@ -1260,18 +1237,14 @@ def approach(m):
     m.x *= np.linspace(.21, 1.31, len(m.x))
 
 
-@cue('chute', 1, 2.84, -23)
+@cue('chute', 1, 2.53, -23)
 def chute(m):
-    m.outdoor(.17, .99)
-    m.cut('vehicles/parachute-open-1', 1, 0, .206, 1.65, .71, (62, 5600), release=.51)
-    m.cut('atmosphere/birds-scatter', .62, .096, .083, 2.41, .5, (126, 3300), .044, .88, False)
-    m.cut('vehicles/parachute-descent', .83, 0, 1.28, 2.83, .67, (66, 4200), .12, .39, False)
-    m.cut('vehicles/parachute-open-2', .71, .236, .48, .98, .62, (74, 3300), release=.42)
-    m.cut(LATCH, .33, .124, .229, .48, .82, (136, 1770), release=.16)
-    m.cut(TRACK, .16, .64, .19, 1.67, .78, (353, 4500), .042, .36)
-    for i, t in enumerate([.098, .924, 1.472, 2.147]):
-        m.cut('vehicles/parachute-open-2', .69-.087*i, t, .31+.076*i, .53, .42+i*.067,
-              (72, 1770), .028, .128, False)
+    m.cut('vehicles/parachute-open-1', 1, 0, 0, 1.18, 1.05)
+    m.cut('vehicles/parachute-descent', .52, 0, 1.5, 2.51, .91, attack=.18, release=.55)
+    m.puff(0, .28, .38, 340, 2620)
+    for _ in range(14):
+        m.cut('vehicles/parachute-open-2', m.rand(.13, .32), m.rand(.31, 2.26),
+              .21, .22, m.rand(.39, .83), (130, 2100), .024, .081, False)
 
 
 # The extra 650 ms of recorded motion carries through the circular overlap.
@@ -1347,16 +1320,13 @@ def tracks(m):
             m.cut(DIRT+str(1+i%3), .42, at+.064, 0, .31, .77)
 
 
-@cue('loop-flight', 1, 3.64, -21, True)
+@cue('loop-flight', 1, 2.56, -21, True)
 def flight(m):
     dur = len(m.x)/SR
-    m.outdoor(.17, .69)
-    m.cut(THRUST, .89, 0, .03, dur, .62, (42, 640), align=False)
-    pulse(m, FIRE, 0, 1.02, 0, dur, .71, 29, .56, (84, 4380))
-    pulse(m, ENGINE, 0, .62, .09, dur, .98, 42, .62, (57, 1100))
-    m.cut(BURN+'2', .27, 0, .34, dur, .94, (145, 6530), align=False)
-    m.cut('vehicles/aa-missile-launch-1', .47, 0, .53, dur, .77, (136, 3700), align=False)
-    bore(m, 0, .54, 161, dur)
+    m.cut(FIRE, .79, 0, 0, dur, .96, (120, 6900), align=False)
+    m.cut(348767, .64, 0, 2.57, dur, .76, (870, 7900), align=False)
+    m.cut(125401, .29, 0, 3.47, dur, .44, (250, 3200), align=False)
+    m.x *= 1+.22*m.noise(dur, 4, 31)
 
 
 @cue('loop-choir', 1, 9.42, -19, True)
@@ -1400,6 +1370,8 @@ def pedal(m):
 def fire(m):
     dur = len(m.x)/SR
     m.outdoor(.18, .86)
+    # Keep the low roar continuous between the surges and the beams cracking.
+    m.x += (.62+.23*m.noise(dur, 1, 11))*m.noise(dur, 52, 420)
     m.cut('atmosphere/wreck-fire-crackle', .63, 0, 12.52, dur, .82, (84, 7540), align=False)
     m.cut(BURN+'2', .76, 0, .13, dur, .65, (48, 5160), align=False)
     m.cut(363093, .41, 0, 14.4, dur, .97, (110, 11200), align=False)

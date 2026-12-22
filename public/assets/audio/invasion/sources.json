@@ -1452,25 +1452,6 @@
     }
    ]
   },
-  "explosions/bullet-dirt-4": {
-   "sha256": "3fd56f1c6bf167d2197706900650ac59146ef0c304e2f0627013ec2152a96b22",
-   "credits": [
-    {
-     "title": "Single Rock hit dirt 2.wav",
-     "author": "worthahep88",
-     "url": "https://freesound.org/people/worthahep88/sounds/319229/",
-     "license": "CC0 1.0",
-     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
-    },
-    {
-     "title": "Stones Falling",
-     "author": "iwanPlays",
-     "url": "https://freesound.org/people/iwanPlays/sounds/567251/",
-     "license": "CC0 1.0",
-     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
-    }
-   ]
-  },
   "813054": {
    "sha256": "c20267cdf802d508254f34dbde6935af1f29065fdaba8739e7da16f098baebec",
    "credits": [
@@ -1791,18 +1772,6 @@
     }
    ]
   },
-  "atmosphere/birds-scatter": {
-   "sha256": "7b8784d27f3ebcf55c778219de494b14a9fe8a18e4f8c8162be141214c6dfb5a",
-   "credits": [
-    {
-     "title": "121003 Pigeon flock fly away, wing flaps, Toronto.wav",
-     "author": "TRP",
-     "url": "https://freesound.org/people/TRP/sounds/616623/",
-     "license": "CC0 1.0",
-     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
-    }
-   ]
-  },
   "vehicles/parachute-open-2": {
    "sha256": "f0e0ff39b3c8aa3e6a293627b3fb927a0eacadee321cf7b81ece1caf6074ff45",
    "credits": [
@@ -1810,6 +1779,18 @@
      "title": "Parachute Opening 2 Options",
      "author": "2create",
      "url": "https://freesound.org/people/2create/sounds/620310/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "atmosphere/birds-scatter": {
+   "sha256": "7b8784d27f3ebcf55c778219de494b14a9fe8a18e4f8c8162be141214c6dfb5a",
+   "credits": [
+    {
+     "title": "121003 Pigeon flock fly away, wing flaps, Toronto.wav",
+     "author": "TRP",
+     "url": "https://freesound.org/people/TRP/sounds/616623/",
      "license": "CC0 1.0",
      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     }
@@ -1882,18 +1863,6 @@
     }
    ]
   },
-  "vehicles/door-minigun-loop": {
-   "sha256": "05af71d532ede9098874040342543be9228321ce60463e51872c94b54fe4356b",
-   "credits": [
-    {
-     "title": "Minigun Burst Audio",
-     "author": "rob762x51",
-     "url": "https://freesound.org/people/rob762x51/sounds/165042/",
-     "license": "CC0 1.0",
-     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
-    }
-   ]
-  },
   "vehicles/jeep-engine-idle": {
    "sha256": "84a36ca7c51f2f079267027671c3fe3b20bab505c592b9bb28e1ea0770c481e4",
    "credits": [
@@ -1937,6 +1906,25 @@
      "title": "Flowing Water - River Wid",
      "author": "naturenotesuk",
      "url": "https://freesound.org/people/naturenotesuk/sounds/520077/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    }
+   ]
+  },
+  "explosions/bullet-dirt-4": {
+   "sha256": "3fd56f1c6bf167d2197706900650ac59146ef0c304e2f0627013ec2152a96b22",
+   "credits": [
+    {
+     "title": "Single Rock hit dirt 2.wav",
+     "author": "worthahep88",
+     "url": "https://freesound.org/people/worthahep88/sounds/319229/",
+     "license": "CC0 1.0",
+     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    {
+     "title": "Stones Falling",
+     "author": "iwanPlays",
+     "url": "https://freesound.org/people/iwanPlays/sounds/567251/",
      "license": "CC0 1.0",
      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/"
     }
@@ -2870,28 +2858,6 @@
    ],
    "sha256": "47093c148c6b16a7eb8bafe356476be7b05f24486760d2b18571d5318212524a"
   },
-  "outpost-charge-1.ogg": {
-   "seconds": 1.7,
-   "LUFS": -18.07,
-   "peak4x": -1.84,
-   "onsetMs": 0.5,
-   "sources": [
-    "108793",
-    "122103",
-    "163458",
-    "260555",
-    "405504",
-    "406197",
-    "450837",
-    "513351",
-    "755495",
-    "atmosphere/industrial-drone",
-    "atmosphere/industrial-steam-release",
-    "vehicles/breech-heavy-2",
-    "vehicles/tank-engine-rev"
-   ],
-   "sha256": "5cddaccf4b79ecb7f5ba327321506c067e253c69668952a3f5b734e5e1b75d53"
-  },
   "charge-1.ogg": {
    "seconds": 1.94,
    "LUFS": -21.0,
@@ -2930,6 +2896,22 @@
     "vehicles/tank-turret-traverse"
    ],
    "sha256": "d9ba8dd86b732a381958b93b0191e14744027cfcb8ffe5ccce4ccc85caf4ba7a"
+  },
+  "outpost-charge-1.ogg": {
+   "seconds": 1.7,
+   "LUFS": -18.0,
+   "peak4x": -3.96,
+   "onsetMs": 0.292,
+   "sources": [
+    "125401",
+    "159710",
+    "233044",
+    "415962",
+    "475780",
+    "710084",
+    "723532"
+   ],
+   "sha256": "1720228797609350b48018ad425e26ff5ada6c795785470b59ee3b6f30fbe34f"
   },
   "bell-ticks-1.ogg": {
    "seconds": 1.62,
@@ -3018,134 +3000,90 @@
    "sha256": "f025676e0bdd1c188b4d6ca740823d4ce0bcd35089a19323a79d0ddb3e875a4f"
   },
   "step-gallop-1.ogg": {
-   "seconds": 0.65,
-   "LUFS": -25.01,
-   "peak4x": -8.92,
+   "seconds": 0.37,
+   "LUFS": -24.98,
+   "peak4x": -9.16,
    "onsetMs": 0.125,
    "sources": [
-    "108793",
-    "144444",
     "386798",
-    "489924",
-    "atmosphere/industrial-steam-release",
-    "explosions/bullet-dirt-2",
-    "explosions/bullet-dirt-3",
-    "explosions/bullet-stone-2",
-    "explosions/bullet-stone-3",
-    "explosions/debris-stone-1",
-    "explosions/debris-stone-2",
-    "vehicles/hatch-tank-open",
-    "vehicles/jeep-suspension-rattle"
+    "755495",
+    "explosions/bullet-dirt-1"
    ],
-   "sha256": "2b2bfe292fdc96b99e254ef2aa2200f3ad64aee4fafba68346deb3fd65f92bd2"
+   "sha256": "b06ced4650b3a128499d4639041005a9ffbaf3c3c3e88f4486bd433d427d703d"
   },
   "step-gallop-2.ogg": {
-   "seconds": 0.65,
+   "seconds": 0.37,
    "LUFS": -24.98,
-   "peak4x": -9.25,
-   "onsetMs": 0.271,
-   "sources": [
-    "370344",
-    "386798",
-    "680841",
-    "explosions/bullet-dirt-1",
-    "explosions/bullet-dirt-4",
-    "explosions/bullet-stone-1",
-    "explosions/bullet-stone-2",
-    "explosions/debris-stone-1",
-    "explosions/debris-stone-2",
-    "vehicles/breech-heavy-2",
-    "vehicles/hatch-tank-close",
-    "vehicles/hatch-tank-open",
-    "vehicles/jeep-tyres-gravel"
-   ],
-   "sha256": "bac6ff8c20d86ed93d90d9b3adf02ddc521861a9b55ec62a16734b0375ec762a"
-  },
-  "step-gallop-3.ogg": {
-   "seconds": 0.65,
-   "LUFS": -24.97,
-   "peak4x": -9.78,
-   "onsetMs": 0.271,
-   "sources": [
-    "370344",
-    "386798",
-    "680841",
-    "explosions/bullet-dirt-1",
-    "explosions/bullet-dirt-4",
-    "explosions/bullet-stone-1",
-    "explosions/bullet-stone-2",
-    "explosions/debris-stone-1",
-    "explosions/debris-stone-2",
-    "vehicles/breech-heavy-2",
-    "vehicles/hatch-tank-close",
-    "vehicles/hatch-tank-open",
-    "vehicles/jeep-tyres-gravel"
-   ],
-   "sha256": "46ec9933c2b7bbf12beb819babcbf2656ef32b87643bfecd795016f6ba8e1b40"
-  },
-  "step-walk-1.ogg": {
-   "seconds": 0.55,
-   "LUFS": -24.99,
-   "peak4x": -8.48,
-   "onsetMs": 0.375,
-   "sources": [
-    "370344",
-    "386798",
-    "explosions/bullet-dirt-1",
-    "explosions/bullet-stone-1",
-    "explosions/debris-stone-1",
-    "vehicles/hatch-tank-close",
-    "vehicles/jeep-tyres-gravel"
-   ],
-   "sha256": "788bf4a64c7618c48b8a8adc6273689293064415c09064ca753b96a3923080c5"
-  },
-  "step-walk-2.ogg": {
-   "seconds": 0.55,
-   "LUFS": -24.97,
-   "peak4x": -7.21,
-   "onsetMs": 0.042,
-   "sources": [
-    "144444",
-    "386798",
-    "explosions/bullet-dirt-2",
-    "explosions/bullet-stone-2",
-    "explosions/debris-stone-2",
-    "vehicles/jeep-suspension-rattle"
-   ],
-   "sha256": "9a9fd08f5b64da1edd537467175104c57481d76078eed75a446f40331456f963"
-  },
-  "step-walk-3.ogg": {
-   "seconds": 0.55,
-   "LUFS": -24.98,
-   "peak4x": -5.45,
+   "peak4x": -8.63,
    "onsetMs": 0.083,
    "sources": [
-    "108793",
+    "370344",
     "386798",
-    "489924",
-    "atmosphere/industrial-steam-release",
-    "explosions/bullet-dirt-3",
-    "explosions/bullet-stone-3",
-    "explosions/debris-stone-1"
+    "755495",
+    "explosions/bullet-dirt-2"
    ],
-   "sha256": "7763538f38b9ac0ba209b99d56ed7adeb3054fe4257ed3fd604085967b47a4a7"
+   "sha256": "9ff57443fdcf56d9b17ec3e26eb2be58bfb9b73f8f79d1342d6f7cb235580cae"
   },
-  "step-walk-4.ogg": {
-   "seconds": 0.55,
-   "LUFS": -25.0,
-   "peak4x": -9.4,
-   "onsetMs": 0.271,
+  "step-gallop-3.ogg": {
+   "seconds": 0.37,
+   "LUFS": -25.01,
+   "peak4x": -8.09,
+   "onsetMs": 0.146,
    "sources": [
     "386798",
-    "680841",
-    "explosions/bullet-dirt-4",
-    "explosions/bullet-stone-1",
-    "explosions/bullet-stone-2",
-    "explosions/debris-stone-2",
-    "vehicles/breech-heavy-2",
-    "vehicles/jeep-tyres-gravel"
+    "725401",
+    "755495",
+    "explosions/bullet-dirt-3"
    ],
-   "sha256": "d4244452f17a96ec0052acfc29750bb5de73c61d9fa7e3e3938703c0679185f4"
+   "sha256": "dafd22587c7146770096c8298a425ae74798543f5c2604bcfa2f431395fc70e5"
+  },
+  "step-walk-1.ogg": {
+   "seconds": 0.31,
+   "LUFS": -24.98,
+   "peak4x": -8.57,
+   "onsetMs": 0.125,
+   "sources": [
+    "122103",
+    "386798",
+    "explosions/bullet-dirt-1"
+   ],
+   "sha256": "6b88bc4a8c43dc934e98dde91e67903ffdc4554f20839ad50251d19db2d7561f"
+  },
+  "step-walk-2.ogg": {
+   "seconds": 0.31,
+   "LUFS": -24.96,
+   "peak4x": -7.91,
+   "onsetMs": 0.0,
+   "sources": [
+    "386798",
+    "755495",
+    "explosions/bullet-dirt-2"
+   ],
+   "sha256": "80732014944c327fa05cc1964b35ac1467c40f707f60de851a74461fca848b41"
+  },
+  "step-walk-3.ogg": {
+   "seconds": 0.31,
+   "LUFS": -24.98,
+   "peak4x": -8.27,
+   "onsetMs": 0.188,
+   "sources": [
+    "386798",
+    "725401",
+    "explosions/bullet-dirt-3"
+   ],
+   "sha256": "7840b08258da128cee39a6fbb7b74fab132bb83b896ca7e4cd2a611e81e3a5ac"
+  },
+  "step-walk-4.ogg": {
+   "seconds": 0.31,
+   "LUFS": -25.0,
+   "peak4x": -9.19,
+   "onsetMs": 0.167,
+   "sources": [
+    "122103",
+    "386798",
+    "explosions/bullet-dirt-1"
+   ],
+   "sha256": "8bbaf977ea22b6cca6f1046ec69a80bccca8a63bb07362dc57d32f417bb86500"
   },
   "step-heavy-1.ogg": {
    "seconds": 0.78,
@@ -4094,35 +4032,30 @@
    "sha256": "769698005c4195bfe61e4eee1961e2017ffc0550f1cda65b54fe9b3f890187fc"
   },
   "crush-stone-1.ogg": {
-   "seconds": 1.22,
-   "LUFS": -21.6,
-   "peak4x": -1.86,
-   "onsetMs": 0.042,
+   "seconds": 0.95,
+   "LUFS": -20.63,
+   "peak4x": -2.15,
+   "onsetMs": 0.0,
    "sources": [
-    "386798",
-    "489924",
-    "explosions/bullet-dirt-2",
     "explosions/bullet-stone-1",
     "explosions/bullet-stone-2",
     "explosions/bullet-stone-3",
     "explosions/debris-stone-1"
    ],
-   "sha256": "14032d45c5b0d35182c30cbd3b02099c72647e82690671daf32b3c662a7f23c9"
+   "sha256": "2d122d6b54cf3c96379bca00469e8cd03b15888166db18915a8e24f4b94810e3"
   },
   "crush-stone-2.ogg": {
-   "seconds": 1.22,
-   "LUFS": -19.99,
-   "peak4x": -3.91,
-   "onsetMs": 0.062,
+   "seconds": 0.95,
+   "LUFS": -20.06,
+   "peak4x": -2.11,
+   "onsetMs": 0.042,
    "sources": [
-    "386798",
-    "489924",
-    "explosions/bullet-dirt-3",
-    "explosions/debris-stone-2",
-    "vehicles/hatch-tank-close",
-    "vehicles/jeep-skid-gravel"
+    "explosions/bullet-stone-1",
+    "explosions/bullet-stone-2",
+    "explosions/bullet-stone-3",
+    "explosions/debris-stone-2"
    ],
-   "sha256": "6f375d990c9e196ba0b3f785d0094e17379dbaeb37b438b81d5041f0ec4b739f"
+   "sha256": "07943b6a8622114f3abd0a055438054d0c54e5f7e367ea49cf8c319861605f46"
   },
   "crush-wood-1.ogg": {
    "seconds": 0.71,
@@ -4559,19 +4492,16 @@
    "sha256": "26456929e2fa021cce93ebe037c0d720b1b3d19af5af9c2fe28f850ba2c11a91"
   },
   "chute-1.ogg": {
-   "seconds": 2.84,
-   "LUFS": -23.0,
-   "peak4x": -7.88,
-   "onsetMs": 0.125,
+   "seconds": 2.53,
+   "LUFS": -22.99,
+   "peak4x": -4.97,
+   "onsetMs": 0.104,
    "sources": [
-    "atmosphere/birds-scatter",
-    "vehicles/hatch-tank-open",
-    "vehicles/jeep-suspension-rattle",
     "vehicles/parachute-descent",
     "vehicles/parachute-open-1",
     "vehicles/parachute-open-2"
    ],
-   "sha256": "f0479631799d1ef468564703377bc48e1a818fac8b755d4f86cf92b654950849"
+   "sha256": "7f786c24fc9da27c0cae41088fce78b7239f47593bcacb1b9a248a18ee538bd0"
   },
   "loop-servo-1.ogg": {
    "seconds": 4.347,
@@ -4667,20 +4597,18 @@
    "step99": 0.039581
   },
   "loop-flight-1.ogg": {
-   "seconds": 3.62658,
+   "seconds": 2.49233,
    "LUFS": -21.0,
-   "peak4x": -7.15,
-   "onsetMs": 0.042,
+   "peak4x": -10.21,
+   "onsetMs": 0.0,
    "sources": [
-    "vehicles/aa-missile-flight",
-    "vehicles/aa-missile-launch-1",
-    "vehicles/jet-afterburner-loop",
-    "vehicles/tank-engine-rev",
-    "vehicles/vehicle-burning-2"
+    "125401",
+    "348767",
+    "vehicles/jet-afterburner-loop"
    ],
-   "sha256": "9c10d69e0ae448fd4cfca75e9f04ea6de8c7e80cf0aa7e096bd34e2e7d51fde9",
-   "seam": 7.2e-05,
-   "step99": 0.017982
+   "sha256": "e52c22b00e0897d26029ff57bb0dccbd8ab6fad2e3498bd8f681e966db1bfa58",
+   "seam": 0.008557,
+   "step99": 0.06232
   },
   "loop-choir-1.ogg": {
    "seconds": 9.18075,
@@ -4714,8 +4642,8 @@
   },
   "loop-fire-1.ogg": {
    "seconds": 8.41165,
-   "LUFS": -22.01,
-   "peak4x": -2.06,
+   "LUFS": -22.0,
+   "peak4x": -5.82,
    "onsetMs": 0.188,
    "sources": [
     "244926",
@@ -4727,9 +4655,9 @@
     "explosions/debris-wood-2",
     "vehicles/vehicle-burning-2"
    ],
-   "sha256": "0c6ceb9af3423b273c93e0b9432841082a98b0d4b54dfe30e1da28503cde964e",
-   "seam": 0.016392,
-   "step99": 0.039971
+   "sha256": "77afe1232726d3225a88c5aad791e4777af26eefb642a5ad8d55d4a4e4d8b526",
+   "seam": 0.001577,
+   "step99": 0.02614
   },
   "bertha-shot-1.ogg": {
    "seconds": 4.93,
@@ -4787,21 +4715,18 @@
   },
   "bertha-buried-1.ogg": {
    "seconds": 4.43,
-   "LUFS": -16.42,
-   "peak4x": -1.94,
-   "onsetMs": 0.104,
+   "LUFS": -18.36,
+   "peak4x": -1.96,
+   "onsetMs": 0.208,
    "sources": [
     "177556",
-    "386798",
     "567945",
     "explosions/bullet-dirt-1",
     "explosions/bullet-dirt-2",
     "explosions/bullet-dirt-3",
-    "explosions/debris-stone-1",
-    "explosions/debris-stone-2",
     "vehicles/jeep-skid-gravel"
    ],
-   "sha256": "a04a16f6e459b3e2e1aa780ad1cd01b97ccb5944cac93366df14777376f7c470"
+   "sha256": "7a25c2617add6243c7232d5220ebb940884de5eb6867d2bac410642d99198544"
   },
   "bertha-bell-1.ogg": {
    "seconds": 6.5,
@@ -5099,29 +5024,6 @@
    ],
    "sha256": "f4b4f9068f151fe64b4df9c0f99ed342ae211bf8da3887009e787ada02b0d61e"
   },
-  "calls-buzz-1.ogg": {
-   "seconds": 1.16,
-   "LUFS": -24.0,
-   "peak4x": -15.03,
-   "onsetMs": 0.0,
-   "sources": [
-    "125401",
-    "atmosphere/birds-scatter"
-   ],
-   "sha256": "148364a7daef90676cc5b26a8fb24d9f3c4c3a3c2a5abecd696c9ae1015ebb0f"
-  },
-  "calls-buzz-2.ogg": {
-   "seconds": 1.16,
-   "LUFS": -24.0,
-   "peak4x": -15.03,
-   "onsetMs": 0.167,
-   "sources": [
-    "125401",
-    "atmosphere/birds-scatter",
-    "vehicles/door-minigun-loop"
-   ],
-   "sha256": "05f519a8a246f77d559df8af5a82c44b3225d133c7865b07ac2949fa9b038aba"
-  },
   "calls-hive-1.ogg": {
    "seconds": 1.21,
    "LUFS": -19.6,
@@ -5181,17 +5083,16 @@
   },
   "airship-dying-1.ogg": {
    "seconds": 10.0,
-   "LUFS": -20.6,
-   "peak4x": -6.03,
-   "onsetMs": 0.604,
+   "LUFS": -20.59,
+   "peak4x": -5.99,
+   "onsetMs": 0.479,
    "sources": [
     "547979",
-    "840628",
     "atmosphere/industrial-creak-clank",
     "atmosphere/industrial-steam-release",
     "atmosphere/wind-valley-gusty"
    ],
-   "sha256": "527e766e8cb075620b76da9a17af5fda3c9d7886dd63e82e86cceec9d120c03e"
+   "sha256": "860f776d45669d2a2633123a13faabe1d3647dba535cdf259407d9e798ff4f3e"
   },
   "airship-dong-1.ogg": {
    "seconds": 3.48,
@@ -5503,21 +5404,6 @@
    ],
    "sha256": "b2ab1d263ddc43896a3a3815680ce90483e840783aff2e81f3e4a5eb9842424a"
   },
-  "contraptions-clear-1.ogg": {
-   "seconds": 1.23,
-   "LUFS": -21.51,
-   "peak4x": -10.88,
-   "onsetMs": 0.146,
-   "sources": [
-    "370344",
-    "386798",
-    "atmosphere/industrial-steam-release",
-    "vehicles/jeep-engine-drive",
-    "vehicles/jeep-suspension-rattle",
-    "vehicles/tank-turret-traverse"
-   ],
-   "sha256": "f31106c64d1334db31b19e9bb86a8f810a26b65642417aff22191ddb7671d328"
-  },
   "contraptions-choke-1.ogg": {
    "seconds": 1.62,
    "LUFS": -18.88,
@@ -5754,15 +5640,20 @@
   },
   "relics-chord-1.ogg": {
    "seconds": 2.26,
-   "LUFS": -19.19,
-   "peak4x": -8.07,
-   "onsetMs": 0.292,
+   "LUFS": -19.2,
+   "peak4x": -3.12,
+   "onsetMs": 0.125,
    "sources": [
+    "108793",
+    "122103",
+    "513351",
+    "755495",
+    "812592",
     "atmosphere/church-bell-toll",
     "atmosphere/industrial-steam-release",
     "vehicles/feed-tray-clack"
    ],
-   "sha256": "b22c8dfcac4acf0b10910ca8f5b26e99b2f929dbd18f758c40f5b716a114db55"
+   "sha256": "19a149868fb09ad32a42b15e73c520448f6986e7409f2899c65530bc3a8b0400"
   },
   "relics-note-1.ogg": {
    "seconds": 0.68,
@@ -5800,34 +5691,26 @@
   },
   "relics-well-1.ogg": {
    "seconds": 2.7,
-   "LUFS": -19.6,
-   "peak4x": -6.84,
-   "onsetMs": 0.208,
+   "LUFS": -19.62,
+   "peak4x": -9.43,
+   "onsetMs": 0.438,
    "sources": [
-    "492177",
     "atmosphere/church-bell-toll",
     "vehicles/aa-missile-flight"
    ],
-   "sha256": "080ce190cdd5d6b2415ca442af08ece9f8b8ccfea5d6cbfa2407b598eeb4075c"
+   "sha256": "0323773653aae1d36b6207d139011af5649b7ffef9e0315c4993a0315048e5df"
   },
   "relics-crush-1.ogg": {
-   "seconds": 2.07,
-   "LUFS": -17.51,
-   "peak4x": -1.75,
-   "onsetMs": 0.125,
+   "seconds": 1.19,
+   "LUFS": -21.75,
+   "peak4x": -2.07,
+   "onsetMs": 0.521,
    "sources": [
-    "144444",
-    "164572",
-    "386798",
     "475780",
-    "562198",
-    "799184",
-    "atmosphere/church-bell-toll",
-    "explosions/bullet-dirt-3",
-    "explosions/debris-glass-2",
-    "explosions/debris-stone-2"
+    "explosions/bullet-stone-2",
+    "explosions/bullet-stone-3"
    ],
-   "sha256": "e729fede8695e707f95bf720faa97696f34d89e08ada95fa2fdb8112806447b3"
+   "sha256": "d819d0e09ab62feb8adad450214fb8977f5d594b77647b9a2005e28113f9765b"
   },
   "litany-step-1.ogg": {
    "seconds": 0.36,
@@ -5862,14 +5745,14 @@
   },
   "litany-deflate-1.ogg": {
    "seconds": 1.18,
-   "LUFS": -22.42,
-   "peak4x": -12.1,
-   "onsetMs": 0.125,
+   "LUFS": -22.4,
+   "peak4x": -14.16,
+   "onsetMs": 0.146,
    "sources": [
     "atmosphere/industrial-steam-release",
     "vehicles/parachute-descent"
    ],
-   "sha256": "043c1e27968044e4be4dd4c1415d4b4397648ce1562434cb676cc424240d0438"
+   "sha256": "e4dbac0bcd08ac81b6405e2b97edf3d1870e2f44f81542e941e89d59bc348cd5"
   },
   "litany-pop-1.ogg": {
    "seconds": 0.26,
@@ -5892,28 +5775,6 @@
     "vehicles/parachute-open-2"
    ],
    "sha256": "7ed5d0568bcf377fa86b3dfa79f422488266f77c17a92057d12a98875ee7fbe4"
-  },
-  "litany-break-1.ogg": {
-   "seconds": 1.39,
-   "LUFS": -19.8,
-   "peak4x": -6.77,
-   "onsetMs": 0.167,
-   "sources": [
-    "108793",
-    "122103",
-    "370344",
-    "513351",
-    "755495",
-    "812592",
-    "atmosphere/industrial-steam-release",
-    "explosions/bullet-dirt-1",
-    "explosions/bullet-dirt-2",
-    "explosions/bullet-dirt-3",
-    "explosions/bullet-dirt-4",
-    "vehicles/feed-tray-clack",
-    "vehicles/jeep-tyres-gravel"
-   ],
-   "sha256": "fb5aad54511d9e877e97e77e25881001386888effa13a8180181b107d665ca32"
   },
   "bestiary-squeal-1.ogg": {
    "seconds": 0.57,
@@ -6096,18 +5957,6 @@
     "atmosphere/industrial-steam-release"
    ],
    "sha256": "aba48603e0e6c4232717f03f6ed34571cf7976256908ae1cc8c15b8ac10d4d04"
-  },
-  "overkill-trick-1.ogg": {
-   "seconds": 0.39,
-   "LUFS": -22.0,
-   "peak4x": -12.69,
-   "onsetMs": 0.146,
-   "sources": [
-    "386798",
-    "atmosphere/industrial-steam-release",
-    "vehicles/parachute-open-1"
-   ],
-   "sha256": "a9b6979d1c27a91bfc86e92607541a7fcc3bbac66b8b9b4eb4c8d8db62312f9e"
   },
   "overkill-tutti-1.ogg": {
    "seconds": 1.58,
