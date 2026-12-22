@@ -69,7 +69,7 @@ export class FarTerrain {
     this.indices = new Uint32Array(this.tiles * INDICES);
     this.empty = new Uint8Array(this.tiles);
     this.hidden = new Set(); this.hiddenTiles = new Set(); this.samples = new Map(); this.dirty = new Set();
-    this.signature = '';
+    this.signature = ''; this.followed = -1;
     this.reads = 0;
     // Load-time probes read the raw voxels when the store has them (see
     // rawVoxelReader); deltas and replays go through getBlock afterwards.
@@ -277,6 +277,8 @@ export class FarTerrain {
 
   syncChunks(chunkStore) {
     this.silhouette?.syncChunks(chunkStore);
+    if (chunkStore.membership !== undefined && chunkStore.membership === this.followed) return;
+    this.followed = chunkStore.membership;
     const keys = [...chunkStore.chunks.keys()];
     const signature = keys.join(';');
     if (signature === this.signature) return;

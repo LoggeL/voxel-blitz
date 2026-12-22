@@ -141,8 +141,12 @@ console.log('Distant voxel shell fixture passed: open bridge, odd pole, terrain,
   });
   const full = far.silhouette;
   const buildMs = performance.now() - started;
-  assert.equal(full.stats.draws, 1);
-  assert.equal(far.stats.draws, 2, 'far ground plus the voxel shell: two draws for the whole distant world');
+  // 768 m in 128 m squares, each its own run of the one index and droppable by the frustum.
+  assert.equal(full.stats.draws, 36);
+  const runs = full.parts.map(({ mesh }) => mesh.geometry.drawRange);
+  assert.ok(runs.every((run, i) => !i || run.start === runs[i - 1].start + runs[i - 1].count), 'the parts cover the index without gaps');
+  assert.equal(runs.at(-1).start + runs.at(-1).count, full.geometry.index.count);
+  assert.ok(full.parts.every(({ mesh }) => mesh.geometry.index === full.geometry.index), 'and share its buffers');
   assert(full.stats.quads < 170000, `greedy Frontier shell geometry is bounded (${full.stats.quads} quads)`);
   const shellQuads = full.stats.quads, shellBytes = full.stats.bytes;
   assert(full.stats.bytes < 32 * 1024 * 1024, `shell CPU buffers ${(full.stats.bytes / 1048576).toFixed(1)} MiB stay below 32 MiB`);
@@ -236,7 +240,7 @@ console.log('Distant voxel shell fixture passed: open bridge, odd pole, terrain,
     + `visible terrain surface ${(terrainShare * 100).toFixed(0)} % of quads, no buried faces, rebuild ${Math.max(...updateMs).toFixed(1)} ms.`);
 }
 
-// --- Redrock Canyon: the same two-draw distant world within Frontier's budgets -----------------
+// --- Redrock Canyon: the same distant world within Frontier's budgets -----------------
 {
   const world = createMapState('redrock'), started = performance.now();
   const profile = renderDistanceProfile('redrock', 'medium');
@@ -245,7 +249,7 @@ console.log('Distant voxel shell fixture passed: open bridge, odd pole, terrain,
   });
   const full = far.silhouette;
   const buildMs = performance.now() - started;
-  assert.equal(far.stats.draws, 2, 'Redrock: far ground plus the voxel shell');
+  assert.ok(far.stats.draws <= 40, `Redrock: far ground plus the shell's parts (${far.stats.draws})`);
   assert(full.stats.quads < 170000, `greedy Redrock shell geometry is bounded (${full.stats.quads} quads)`);
   assert(full.stats.bytes < 32 * 1024 * 1024, `Redrock shell CPU buffers ${(full.stats.bytes / 1048576).toFixed(1)} MiB stay below 32 MiB`);
   const normals = full.geometry.attributes.normal.array, positions = full.geometry.attributes.position.array;
