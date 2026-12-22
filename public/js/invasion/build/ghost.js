@@ -160,8 +160,11 @@ export function createGhost(THREE, root, groundAt) {
   beam.renderOrder = 8;
   target.add(beam);
 
-  const reach = new THREE.Mesh(ringGeo, arrow.material);
-  reach.renderOrder = 5;
+  // Broad and drawn over the grass: it is read from twenty metres away.
+  const reachGeo = own(new THREE.RingGeometry(0.7, 1, 48));
+  reachGeo.rotateX(-Math.PI / 2);
+  const reach = new THREE.Mesh(reachGeo, fillMat(OK, 0.6, false));
+  reach.renderOrder = 7;
   reach.visible = false;
   group.add(reach);
 
@@ -197,7 +200,8 @@ export function createGhost(THREE, root, groundAt) {
       arrow.material.color.setHex(plan.ok ? OK : BAD);
       if (!far) return;
       const rx = (x0 + x1) / 2 + dx * far.ahead, rz = (z0 + z1) / 2 + dz * far.ahead;
-      reach.position.set(rx, groundAt(rx, y + 6, rz) + 0.12, rz);
+      reach.material.color.setHex(plan.ok ? OK : BAD);
+      reach.position.set(rx, groundAt(rx, y + 2, rz) + 0.12, rz);
       reach.rotation.y = arrow.rotation.y;
       reach.scale.set(far.along, 1, far.across);
     },

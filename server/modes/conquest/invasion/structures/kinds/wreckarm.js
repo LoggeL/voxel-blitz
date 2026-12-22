@@ -4,7 +4,7 @@
 // steps (swingStep) from the last state row, so nothing is sent while it swings freely.
 // Client: x_contraptions_hit [id, x, y, z, m/s, 0 light | 1 heavy | 2 masonry], _topple [id];
 // state row [ready, ms, angle, 0, chain] | [swinging, ms, angle, rad/s, chain] | [winching, ms, from, to, chain].
-import { MODE, WRECKARM as A, ballAt, jibTip, localOf, offsetOf, quarterSwing, swingAmplitude, swingStep } from '../../../../../../shared/invasion/extras/contraptions.js';
+import { MODE, WRECKARM as A, ballAt, jibTip, localOf, offsetOf, swingAmplitude, swingStep } from '../../../../../../shared/invasion/extras/contraptions.js';
 import { markLaunched } from '../../../../../sim/player.js';
 import { hurtUnit, poweredKind } from './_powered.js';
 import { fx, partNear, resting, setRow, soldiers, throwUnit, trick } from './_contraption.js';
@@ -26,17 +26,26 @@ function winch(s, t, ctx, ms) {
   setRow(s, ctx, MODE.winching, round4(t.ball.theta), t.side * A.hold, t.length, ms);
 }
 
-/** Is it worth letting go now? What walks into the arc is judged by where it will be when the ball comes down. */
+const SAMPLE_S = 0.05;
+/** Metres beside the tip the ball is at, every SAMPLE_S of its first way across from the side it is held at. */
+function firstPass(length) {
+  const ball = { theta: A.hold, omega: 0 }, out = [], steps = Math.round(SAMPLE_S * 1000 / A.stepMs);
+  do { out.push(Math.sin(ball.theta) * length); for (let i = 0; i < steps; i++) swingStep(ball, length); } while (ball.omega < 0 && out.length < 200);
+  return out;
+}
+
+/** Is it worth letting go now? What walks into the arc is judged by where it will be when the ball gets to it. */
 function worth(s, t, ctx) {
-  const lead = quarterSwing(t.length);
   let crowd = 0;
   for (const u of ctx.units.grid.query(t.tip[0], t.tip[2], A.laneHalf + 6)) {
     if (!u.alive || u.def.nav === 'air' || u.def.static || u.y > t.ground + 4 || u.y < t.ground - 4 || ctx.system.arriving(u)) continue;
-    const at = localOf(s.facing, u.x + (u.vx || 0) * lead - t.tip[0], u.z + (u.vz || 0) * lead - t.tip[2]);
+    const here = localOf(s.facing, u.x - t.tip[0], u.z - t.tip[2]).across * t.side, i = t.pass.findIndex(across => across <= here);
+    if (i < 0) continue;
+    const lead = i * SAMPLE_S, at = localOf(s.facing, u.x + (u.vx || 0) * lead - t.tip[0], u.z + (u.vz || 0) * lead - t.tip[2]);
     // The ball rises to both sides: what is too low for it out there is not worth a swing.
     if (Math.abs(at.across) > A.laneHalf || t.length - Math.sqrt(t.length ** 2 - at.across ** 2) + A.clearance > u.def.height * 0.75) continue;
-    if (large(u)) { if (Math.abs(at.along) < 1.4 + u.def.radius * 0.7) return true; }
-    else if (Math.abs(at.along) < A.crowdDepth && ++crowd >= A.crowd) return true;
+    if (large(u)) { if (Math.abs(at.along) < 0.7 + u.def.radius * 0.35) return true; }
+    else if (Math.abs(at.along) < A.crowdDepth && (crowd += u.def.armor === 'light' ? 1 : 1.5) >= A.crowd) return true;
   }
   return false;
 }
@@ -102,7 +111,7 @@ const arm = poweredKind('wreckarm', {
     const ground = Math.max(s.y - 4, Math.min(s.y + 4, ctx.api.groundY(tip[0], tip[2])));
     const length = Math.round(Math.max(A.chain[0], Math.min(A.chain[1], tip[1] - ground - A.clearance - A.radius)) * 100) / 100;
     setRow(s, ctx, MODE.winching, 0, 0, length, 1);
-    return { tip, ground, length, ball: { theta: 0, omega: 0 }, side: 1, until: 0, scanAt: 0, steps: 0, from: 0, endAt: 0, hit: new Map(), felled: 0, fresh: true };
+    return { tip, ground, length, pass: firstPass(length), ball: { theta: 0, omega: 0 }, side: 1, until: 0, scanAt: 0, steps: 0, from: 0, endAt: 0, hit: new Map(), felled: 0, fresh: true };
   },
   tick(s, t, dt, ctx) {
     const now = ctx.engine.now, mode = s.data.row[0];

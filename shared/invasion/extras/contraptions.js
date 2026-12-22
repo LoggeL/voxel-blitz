@@ -69,7 +69,7 @@ export const WRECKARM = Object.freeze({
   radius: 1.3, gravity: 13, damping: 0.06,
   /** The winch holds the ball at this angle, to one side and then the other. */
   hold: 1.12, stepMs: 1000 / 120, stopAngle: 0.34, mostMs: 24000, winchMs: 5200, firstWinchMs: 1800,
-  scanMs: 160, crowd: 5, laneHalf: 7.5, crowdDepth: 2.6,
+  scanMs: 160, crowd: 5, laneHalf: 7.5, crowdDepth: 3.2,
   damage: 44, partDamage: 78, bossShare: 0.6, throwSpeed: 1.25, hitAgainMs: 1100, soldierPush: 0.85,
   /** What is left of its swing after a hit; heavies throw it back. */
   keep: Object.freeze({ light: 0.94, medium: 0.86, heavy: -0.25, siege: -0.35, wall: -0.35 }),
@@ -114,9 +114,6 @@ export function swingAmplitude(s, length) {
   const c = Math.cos(s.theta) - s.omega * s.omega * length / (2 * WRECKARM.gravity);
   return c <= -1 ? Math.PI : Math.acos(Math.min(1, c));
 }
-/** A quarter of a full swing in seconds, with the stretch a wide angle gives it. */
-export const quarterSwing = length => Math.PI / 2 * Math.sqrt(length / WRECKARM.gravity) * (1 + WRECKARM.hold ** 2 / 16);
-
 /** The winch pulls the ball from `from` to `to` with a soft start and stop; share 0..1 of the way. */
 export const winchAngle = (from, to, share) => { const k = Math.max(0, Math.min(1, share)); return from + (to - from) * k * k * (3 - 2 * k); };
 

@@ -15,7 +15,7 @@ Vier Bauten, die Maschinen bewegen, statt nur auf sie zu schießen. Sie stehen a
 
 **THRESHER** (6 breit, 2 tief, zwei Pfosten mit 4 m offener Lücke). Die Wegsuche der Maschinen führt durch die Lücke. Leichte werden in einem Biss gefressen, Mittlere gut eine halbe Sekunde lang festgehalten und zerlegt, ihr Schrott fliegt nach hinten hinaus. Jede Mahlzeit füllt die Trommel, zu viele auf einmal verstopfen sie, ein Schwerer sofort: Er verliert dabei ein Teil und 330 HP, der Drescher 120 HP. Verstopft steht die Trommel 6,5 s, qualmt und lässt alle durch, dann läuft sie 1,5 s rückwärts und spuckt aus, was in ihr steckt. Steht ein Soldat oder Fahrzeug in der Lücke, hält sie an.
 
-**WRECKING ARM** (3 x 3, Kran 14 m hoch, Kugel 11 m vor dem Fuß). Die Winde hält die Kugel auf einer Seite. Sie lässt los, wenn ein Schwerer in die Bahn läuft oder mindestens fünf Kleinere dort stehen. Danach ist die Kugel ein echtes Pendel: 44 Schaden je m/s, Teile von Schweren 78 je m/s, bis zu 13 m/s am tiefsten Punkt. Kleine und Mittlere fliegen weg, Schwere werfen die Kugel zurück, Mauern auch und nehmen dabei Schaden. Soldaten werden nur weggestoßen. Nach dem Ausschwingen zieht die Winde sie in 5,2 s wieder hoch, abwechselnd auf beide Seiten. Wird der Kran zerstört, fällt er in Blickrichtung um und trifft 1,7 s später alles auf 23 m Länge (260 Schaden).
+**WRECKING ARM** (3 x 3, Kran 14 m hoch, Kugel 11 m vor dem Fuß). Die Winde hält die Kugel auf einer Seite. Sie lässt los, wenn ein Schwerer in die Bahn läuft oder dort eine Gruppe steht (fünf Leichte, Mittlere zählen anderthalbfach). Dabei rechnet sie mit der Zeit, die die Kugel bis zu genau dieser Stelle braucht. Danach ist die Kugel ein echtes Pendel: 44 Schaden je m/s, Teile von Schweren 78 je m/s, bis zu 13 m/s am tiefsten Punkt. Kleine und Mittlere fliegen weg, Schwere werfen die Kugel zurück, Mauern auch und nehmen dabei Schaden. Soldaten werden nur weggestoßen. Nach dem Ausschwingen zieht die Winde sie in 5,2 s wieder hoch, abwechselnd auf beide Seiten. Wird der Kran zerstört, fällt er in Blickrichtung um und trifft 1,7 s später alles auf 23 m Länge (260 Schaden).
 
 **JUNK TREBUCHET** (3 x 3, Reichweite 26 bis 125 m, braucht freien Himmel). Es wirft nur, was es hat: Es startet mit zwei Ladungen und zieht Wracks aus 24 m Umkreis (drei leichte, zwei mittlere oder ein schweres ergeben eine Ladung, aus dem Thresher zählt doppelt) und lose Trümmerblöcke aus 14 m heran. Höchstens acht liegen bereit. Ziel ist die dichteste Gruppe, nie näher als 8 m an einem Soldaten. Die Ladung fliegt 2 bis 4 s sichtbar und landet, wo sie landet: Trümmer 120 Schaden auf 3,6 m, Schrottbündel 150 auf 4,3 m, ein Rumpf 330 auf 5 m, der noch zweimal weiterspringt. Eine leichte Maschine, die dem gespannten Arm zu nahe kommt, wird selbst geworfen.
 
@@ -31,7 +31,7 @@ Vier Bauten, die Maschinen bewegen, statt nur auf sie zu schießen. Sie stehen a
 
 ## Gegenspiel
 
-Schwere zuerst schicken: Sie klemmen die Platte und öffnen den Thresher. Der Kran trifft nur seine eigene Ebene, daneben ist man sicher. Das Trebuchet hat nahe Ziele, Dächer und Schrottmangel gegen sich. CANTOR, TEMPLAR und ABBOT nehmen Kran und Trebuchet gern aufs Korn, CANTOR und ABBOT auch den Thresher.
+Schwere zuerst schicken: Sie klemmen die Platte und öffnen den Thresher. Der Kran trifft nur seine eigene Ebene, daneben ist man sicher, und unter 0,5 m Bodenfreiheit laufen MITES hindurch. Das Trebuchet hat nahe Ziele, Dächer und Schrottmangel gegen sich. CANTOR, TEMPLAR und ABBOT nehmen Kran und Trebuchet gern aufs Korn, CANTOR und ABBOT auch den Thresher.
 
 ## Debug
 
@@ -65,6 +65,8 @@ Alle synthetisch in `public/js/invasion/audio/extras/contraptions.js`, noch von 
 
 ## Offen
 
+- Kran, gemessen auf flachem Testfeld mit echtem Verhalten, je acht frische Läufe: Ein einzelner STILT oder SEXTON löst jedes Mal einen Schwung aus, wird im Schnitt gut zweimal getroffen und überlebt. Bei 14 ACOLYTES schwingt er in 4 von 8 Läufen, bei 8 WARDENS in 5 von 8, und fällt dann rund fünf je Schwung.
 - Balance ist ungespielt, besonders Preis und Wirkung des Krans und die Zahl der Platten je Linie.
 - Die Sounds sind ungehört.
+- Der Einschlag einer Trebuchet-Ladung und das Zurückwerfen einer Maschine sind nur im Test geprüft, nicht auf einem Bild.
 - Der Kran prüft beim Bauen nicht, ob Häuser in der Bahn stehen; die Kugel prallt dann nur ab. Beim Platzieren zeigt ein Ring die Bahn.
