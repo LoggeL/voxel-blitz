@@ -26,6 +26,7 @@ const count = n => ({ left: WORDS[n] ?? String(n), Left: (WORDS[n] ?? String(n))
 /** What a warband does that the radio calls out (server: units/squads/index.js). */
 const BAND_CALLS = new Set(['flank', 'retreat', 'disorder']);
 const BARRAGES = new Set(['creep', 'hunt', 'guns', 'box']);
+const EXTRA_CALLS = new Set(['bell', 'freight', 'decoys', 'hornets']);
 const over = phase => phase === 'victory' || phase === 'defeat';
 /** How far away a unit of this size is recognisable. */
 export const sightRange = def => Math.min(260, 85 + (def.height ?? 2) * 25);
@@ -236,6 +237,13 @@ export class RadioTriggers {
       case 'barrage': this.say(BARRAGES.has(entry[1]) ? `barrage.${entry[1]}` : 'barrage.creep', { key: 'barrage', cooldown: 16000, vars: { side: SIDES[entry[2]] ?? 'east' } }); break;
       case 'reserves': this.say('reserves', { key: 'reserves', cooldown: 60000 }); break;
       case 'ally': this._ally(entry); break;
+      // The extra support calls: ['call', id, ...] when one is placed, then what became of it.
+      case 'call': if (EXTRA_CALLS.has(entry[1])) this.say(`call.${entry[1]}`, { key: `call.${entry[1]}`, cooldown: 25000 }); break;
+      case 'sup_bellx': this.say('call.bell.burst', { key: 'call.bell.burst', cooldown: 60000 }); break;
+      case 'sup_late': this.say('call.freight.late', { key: 'call.freight.late', cooldown: 25000 }); break;
+      case 'sup_bonk': this.say('call.freight.bonk', { key: 'call.freight.bonk', cooldown: 40000 }); break;
+      case 'sup_derail': this.say('call.freight.derail', { key: 'call.freight.derail', cooldown: 25000 }); break;
+      case 'sup_decoytank': this.say('call.decoys.tank', { key: 'call.decoys.tank', cooldown: 40000 }); break;
       default: break;
     }
   }

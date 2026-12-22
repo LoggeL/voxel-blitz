@@ -65,6 +65,7 @@ function cancelFrameDefault(handle) {
 /** Invasion support calls and defences: credited kills, no weapon slot art. */
 const INVASION_KILL_NAMES = Object.freeze({
   airstrike: 'AIRSTRIKE', orbital: 'ORBITAL LANCE', napalm: 'NAPALM RUN', emp: 'EMP STRIKE', sentry: 'SENTRY POD',
+  belldrop: 'BELL DROP', freight: 'FREIGHT 404', decoytank: 'DECOY REGIMENT', hornets: 'HORNETS',
   mines: 'MINES', mgturret: 'MG TURRET', atturret: 'AT TURRET', tesla: 'TESLA TOWER', flameturret: 'FLAME TURRET',
   mortarpit: 'MORTAR PIT', railgun: 'RAILGUN', tankRail: 'TANK RAILGUN',
   gunshipCannon: 'GUNSHIP 30MM', gunshipRocket: 'GUNSHIP ROCKETS', gunshipMissile: 'HELLFIRE',

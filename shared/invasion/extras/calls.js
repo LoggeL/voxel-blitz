@@ -13,7 +13,7 @@ export const PAGE_NAMES = Object.freeze(['STANDARD', 'SPECIAL']);
 export const LINE_CALLS = Object.freeze(new Set(['airstrike', 'napalm', 'freight']));
 
 export const BELL = Object.freeze({
-  radius: 6.5, damage: 2600, crush: 3.2, structureDamage: 1600,
+  radius: 6.5, damage: 2600, crush: 3.4, structureDamage: 1600,
   /** The toll of the impact. Weak points that are otherwise closed stay open for `openMs`. */
   toll: Object.freeze({ radius: 26, staggerMs: 3200, bossMs: 1100, openMs: 6500 }),
   /** What the cracked bell answers a hard knock with, and how often it does so before it bursts. */
@@ -23,7 +23,7 @@ export const BELL = Object.freeze({
   lifeMs: 75000,
   burst: Object.freeze({ radius: 8, damage: 700 }),
   /** The mesh the hidden cover has to stay inside: lip radius, height and lean. */
-  shape: Object.freeze({ lip: 2.85, height: 4.9, lean: 0.12 }),
+  shape: Object.freeze({ lip: 3.1, height: 5.6, lean: 0.1 }),
 });
 
 /** Cells of the cover inside the bell, relative to its centre column: [dx, dy, dz]. */

@@ -1,0 +1,17 @@
+/* Extra 'calls': the railway's notice to a soldier who stood on the track. */
+.invx-calls-notice {
+  position: absolute; left: 50%; top: 27%; z-index: 30; pointer-events: none;
+  display: grid; gap: 3px; padding: 9px 20px 10px; max-width: min(86vw, 520px); text-align: center;
+  color: #1a1712; background: #e4b52c; border: 2px solid #1a1712; border-radius: 4px; outline: 2px solid #e4b52c;
+  font-family: "Arial Narrow", Arial, sans-serif; text-transform: uppercase; letter-spacing: 0.06em;
+  transform: translate(-50%, -14px) rotate(-1.4deg); opacity: 0; transition: opacity 0.25s ease, transform 0.25s ease;
+}
+.invx-calls-notice.is-on { opacity: 1; transform: translate(-50%, 0) rotate(-1.4deg); }
+.invx-calls-notice b { font-size: 21px; line-height: 1.1; }
+.invx-calls-notice span { font-size: 13px; font-weight: 700; }
+@media (max-width: 600px), (max-height: 480px) {
+  .invx-calls-notice { padding: 6px 13px 7px; top: 24%; }
+  .invx-calls-notice b { font-size: 16px; }
+  .invx-calls-notice span { font-size: 11px; }
+}
+@media (prefers-reduced-motion: reduce) { .invx-calls-notice { transition: none; } }

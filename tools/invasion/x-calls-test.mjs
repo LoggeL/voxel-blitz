@@ -9,6 +9,7 @@ import { METAL, PLANK } from '../../shared/world/blocks.js';
 import { formatInvasionAction, parseInvasionAction } from '../../shared/invasion/actions.js';
 import { BELL, BELL_CELLS, CALLS_PER_PAGE, DECOY_TANK, FREIGHT, HORNETS, LAUNCHES, callPages, freightRunMs } from '../../shared/invasion/extras/calls.js';
 import { SUPPORT_CALLS } from '../../shared/invasion/rules.js';
+import * as THREE from '../../public/js/vendor/three.module.js';
 
 let checks = 0;
 const ok = (value, message) => { assert.ok(value, message); checks++; };
@@ -56,7 +57,36 @@ const game = new GameEngine({ mode: 'conquest', conquestVariant: 'invasion', map
 const policy = game.mode.policy, units = policy.units;
 policy.waves.step = () => null;
 policy.lines.step = () => {};
-const run = ms => { for (let t = 0; t < ms - 1e-6; t += TICK_MS) game.step(TICK_MS); };
+
+// The client's side of the four calls runs along with every scene below, on the game's clock.
+const wall = performance.now.bind(performance);
+const canvas = { width: 0, height: 0, getContext: () => new Proxy({}, { get: () => () => {}, set: () => true }) };
+const heard = new Set(), drawn = new Set();
+globalThis.document = { createElement: () => canvas };
+performance.now = () => game.now;
+const { create: createSupport } = await import('../../public/js/invasion/support/index.js');
+const { create: createExtra } = await import('../../public/js/invasion/extras/calls/index.js');
+const { EXTRA_SOUNDS } = await import('../../public/js/invasion/audio/extras/index.js');
+const stage = new THREE.Group(), effects = new Set(), client = { THREE, root: stage, camera: new THREE.PerspectiveCamera(), selfId: 'nobody', players: [],
+  fx: new Proxy({}, { get: (_, name) => (...args) => { effects.add(name); for (const a of args.flat()) if (typeof a === 'number') assert.ok(Number.isFinite(a), `ctx.fx.${String(name)} got ${a}`); } }),
+  units: { get: n => { const u = units.units.get(n); return u && Object.assign(u, { visible: true }); } }, groundAt: () => GROUND, serverTime: () => game.now, sound: name => heard.add(name) };
+client.camera.position.set(300, 6, 40);
+globalThis.document = undefined;
+const views = [createSupport(client), createExtra(client)];
+let shown = 0, clientMs = 0, frames = 0, peak = 0;
+const show = () => {
+  globalThis.document = { createElement: () => canvas };
+  const from = wall();
+  for (; shown < events.length; shown++) if (events[shown].kind === 'inv_fx') for (const row of events[shown].list) for (const v of views) v.onEvent?.(row);
+  if (last) for (const v of views) v.onState?.(last.match?.conquest?.invasion ?? policy.wire?.());
+  for (const v of views) v.update?.(TICK_MS / 1000, {});
+  clientMs += wall() - from; frames++;
+  globalThis.document = undefined;
+  let calls = 0;
+  stage.traverse(o => { if (o.name) drawn.add(o.name); if (o.isMesh) { calls++; assert.ok(Number.isFinite(o.position.x + o.position.y + o.position.z + o.rotation.x + o.scale.x), 'a mesh went to NaN'); } });
+  peak = Math.max(peak, calls);
+};
+const run = ms => { for (let t = 0; t < ms - 1e-6; t += TICK_MS) { game.step(TICK_MS); show(); } };
 const fx = kind => events.filter(e => e.kind === 'inv_fx').flatMap(e => e.list).filter(row => row[0] === kind);
 const soldier = (id, x, z) => {
   game.addClient(id, id);
@@ -229,12 +259,21 @@ overkill.api = { ...(overkill.api ?? {}), trick: (id, trick) => tricks.push([id,
   for (let i = 0; i < 110; i++) dummy(i % 5 ? 'acolyte' : 'warden', 160.5 + i % 40, 30.5 + (i * 7) % 60);
   let spent = 0, steps = 0;
   const step = policy.support.tick;
-  policy.support.tick = dt => { const t = performance.now(); step.call(policy.support, dt); spent += performance.now() - t; steps++; };
+  policy.support.tick = dt => { const t = wall(); step.call(policy.support, dt); spent += wall() - t; steps++; };
   run(9000);
   policy.support.tick = step;
   ok(spent / steps < 0.6, `all four at once among 114 machines cost ${(spent / steps).toFixed(3)} ms a tick`);
   policy.support.reset();
   ok(units.bait.length === 0 && !world.getBlock(200, GROUND + 1, 36), 'a new match starts without them');
+  // --- the client that watched all of it ---
+  for (const name of ['invasion-bell', 'invasion-freight', 'invasion-decoys', 'invasion-hornets']) ok(drawn.has(name), `${name} was drawn`);
+  for (const name of heard) ok(name in EXTRA_SOUNDS || name === 'whistle', `${name} is a recipe`);
+  ok(heard.size > 16, `sounds asked for: ${[...heard].join(' ')}`);
+  views[0].onState(null);
+  let left = 0;
+  stage.traverse(o => { if (o.isMesh && /bell|freight|decoys|hornets/.test(o.parent?.name ?? '')) left++; });
+  eq(left, 0, 'nothing of them stays in the scene');
+  console.log(`client: ${(clientMs / frames).toFixed(3)} ms a frame, at most ${peak} meshes at once; fx used: ${[...effects].join(' ')}`);
   console.log(`x-calls-test: ${checks} checks, ${(spent / steps).toFixed(3)} ms per tick with everything running`);
 }
 eq(units.errors, 0, 'no behavior failed');

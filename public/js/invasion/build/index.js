@@ -13,14 +13,16 @@
  *   G / H        fit field module 1 / 2 on the gun in view
  *   V            repair and rebuild the whole line (between waves)
  *   Pad: RT place, X rotate, D-pad left repair, D-pad right next field module, hold R3 sell, RB rebuild the line.
- *   5..9, 0      support call: aim, LMB to call it in (airstrike and napalm take a second click for their heading)
+ *   5..9, 0      support call: aim, LMB to call it in (airstrike, napalm and freight take a second click for their heading)
+ *   -            the other page of support calls (pad: Y / LB while aiming one; D-pad down walks both pages)
  *
  * Keys follow the player's bindings (slot1..slot10, reload, leanLeft / leanRight, interact, prone,
- * buy, build). Slots 5..10 are unused on foot in Conquest; while the mode is open this module takes
+ * buy, build, callPage). Slots 5..10 are unused on foot in Conquest; while the mode is open this module takes
  * its keys in the capture phase, so weapons, lean and prone do not see them.
  */
 import { BUILD_CATALOG, BUILD_KINDS, buildFootprint } from '../../../../shared/invasion/build.js';
 import { SUPPORT_CALLS } from '../../../../shared/invasion/rules.js';
+import { CALLS_PER_PAGE, LINE_CALLS as STRIP_CALLS, PAGE_NAMES, callPages } from '../../../../shared/invasion/extras/calls.js';
 import { TOWER_MODS } from '../../../../shared/invasion/tower-mods.js';
 import { formatInvasionAction } from '../../../../shared/invasion/actions.js';
 import { isSolidBlock } from '../../../../shared/world/blocks.js';
@@ -33,10 +35,9 @@ import {
 import { createGhost } from './ghost.js';
 import { createUi } from './ui.js';
 
-const CALL_IDS = Object.keys(SUPPORT_CALLS);
+const CALL_IDS = Object.keys(SUPPORT_CALLS), PAGES = callPages(CALL_IDS);
+const pageOf = id => Math.floor(CALL_IDS.indexOf(id) / CALLS_PER_PAGE);
 const CALL_SLOTS = ['slot5', 'slot6', 'slot7', 'slot8', 'slot9', 'slot10'];
-/** Calls that lay a strip: a second click sets its heading. */
-const STRIP_CALLS = new Set(['airstrike', 'napalm']);
 const AIM_REACH = 30, CALL_REACH = 160, LOOK_REACH = 26;
 const SELL_HOLD_MS = 650;
 /** Hold LMB: the row grows toward the view, at most this often. */
@@ -64,6 +65,7 @@ export function create(ctx) {
   let mode = 'idle';                 // idle | build | target
   let kind = 'wall', rotation = 0, row = 1;
   let target = null;                 // { id, center: {x, y, z} | null, turn }
+  let page = 0;                      // of the support calls
   let plan = null, aim = null;
   let rows = [], rowsSource = null, cells = cellMap([]);
   const pending = new Map();         // cell key -> expiry
@@ -125,7 +127,20 @@ export function create(ctx) {
     const call = callRow(id);
     if (call.waitMs > 0) { ui.toast(`${SUPPORT_CALLS[id].name} READY IN ${Math.ceil(call.waitMs / 1000)} S`, now()); return; }
     if (supply() < call.cost) { ui.toast(reasonText('supply'), now()); return; }
+    page = pageOf(id);
     setMode('target', id);
+  }
+
+  const callReady = id => { const call = callRow(id); return call.waitMs <= 0 && supply() >= call.cost; };
+
+  /** The other page of calls. A pad that is aiming one goes on with the first of that page it can make. */
+  function turnPage(step = 1, follow = false) {
+    if (mode === 'build') return;
+    page = (page + step + PAGES.length) % PAGES.length;
+    if (mode !== 'target') return;
+    const next = follow ? PAGES[page].find(callReady) : null;
+    if (next) startCall(next);
+    else if (!follow) setMode('idle');
   }
 
   function toggleBuild() {
@@ -180,7 +195,7 @@ export function create(ctx) {
   }
 
   const ui = createUi({
-    rebuild, kind: selectKind, call: startCall, toggle: toggleBuild, rotate, row: changeRow, repair, sell, fit,
+    rebuild, kind: selectKind, call: startCall, page: turnPage, toggle: toggleBuild, rotate, row: changeRow, repair, sell, fit,
     close: () => setMode('idle'),
   }, touch);
 
@@ -234,9 +249,16 @@ export function create(ctx) {
       return;
     }
     const slot = CALL_SLOTS.findIndex(action => is(event, action));
-    if (slot >= 0 && CALL_IDS[slot]) {
+    if (slot >= 0) {
+      const id = PAGES[page][slot];
+      if (!id) return;
       take(event);
-      if (!event.repeat) startCall(CALL_IDS[slot]);
+      if (!event.repeat) startCall(id);
+      return;
+    }
+    if (is(event, 'callPage')) {
+      take(event);
+      if (!event.repeat) turnPage();
       return;
     }
     if (mode === 'target' && is(event, 'reload')) {
@@ -302,12 +324,11 @@ export function create(ctx) {
       kind = BUILD_KINDS[(index + (pad.weapon ? 1 : -1) + BUILD_KINDS.length) % BUILD_KINDS.length];
       drag = null;
     }
+    if (mode === 'target' && (pad.weapon || pad.lastWeapon)) { turnPage(pad.weapon ? 1 : -1, true); return; }
     if (!pad.grenadePouch) return;
     // D-pad down walks the calls that can be made now, then returns to building.
-    const ids = CALL_IDS.slice(0, CALL_SLOTS.length);
-    for (let i = mode === 'target' ? ids.indexOf(target.id) + 1 : 0; i < ids.length; i++) {
-      const call = callRow(ids[i]);
-      if (call.waitMs <= 0 && supply() >= call.cost) { startCall(ids[i]); return; }
+    for (let i = mode === 'target' ? CALL_IDS.indexOf(target.id) + 1 : 0; i < CALL_IDS.length; i++) {
+      if (callReady(CALL_IDS[i])) { startCall(CALL_IDS[i]); return; }
     }
     if (mode === 'target') setMode('build');
     else ui.toast('NO SUPPORT CALL READY', now());
@@ -443,6 +464,7 @@ export function create(ctx) {
       build: touch ? '' : bindingLabel('buy', bindings),
       slots: BUILD_KINDS.map((_, i) => (i < 10 ? bindingLabel(`slot${i + 1}`, bindings) : `⇧${bindingLabel(`slot${i - 9}`, bindings)}`)),
       calls: CALL_SLOTS.map(action => bindingLabel(action, bindings)),
+      page: bindingLabel('callPage', bindings),
       repair: touch ? '' : bindingLabel('interact', bindings),
       sell: touch ? '' : `HOLD ${bindingLabel('prone', bindings)}`,
       mods: ['grenade', 'grenadeType'].map(action => (touch ? '' : bindingLabel(action, bindings))),
@@ -483,7 +505,7 @@ export function create(ctx) {
         ? [['LMB', target.center ? 'CONFIRM' : 'SET TARGET'], [`${bindingLabel('reload', bindings)} / WHEEL`, 'TURN'], ['RMB', target.center ? 'BACK' : 'CANCEL']]
         : [['LMB', 'CALL IN'], ['RMB', 'CANCEL']];
     }
-    return { mode, supply: supply(), kind, row, calls, caps, target: target?.id ?? null, keys, verdict, card, hints, order };
+    return { mode, supply: supply(), kind, row, calls, caps, page, pageName: PAGE_NAMES[page], otherReady: PAGES.some((ids, i) => i !== page && ids.some(callReady)), target: target?.id ?? null, keys, verdict, card, hints, order };
   }
 
   return {
