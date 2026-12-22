@@ -6,11 +6,10 @@
  *   reset()                               a new match (the policy's other systems are already reset)
  *   tick(seconds)                         every live tick, after the other systems
  *   onWave(n, phase)                      phase 'build' (n = the wave to come) or 'assault' (n has begun)
- *   onPlan(plan)                          the plan of a wave (director.js planWave), to change in place; asked more than
- *                                         once per wave, so the same match seed has to give the same change
  *   onWaveCleared(n, held)                before the wave bonus is paid
  *   onPlan(plan)                          director.js planWave() has written the plan of plan.wave: change it in place. Asked
- *                                         for the forecast of the build phase and again when the assault begins.
+ *                                         for the forecast of the build phase and again when the assault begins, so the same
+ *                                         match seed has to give the same change.
  *   onMould(def, opts)                    a unit is about to be built: { scale, hp, damage, worth } as factors, or nothing.
  *                                         The first extra that answers has it; hit zones and picture follow the scale.
  *   onVictory(n)                          the last wave is down; return true to keep the match going

@@ -192,6 +192,7 @@ eq(extra.debug(['blow']).ok, true, 'debug');
 
 // --- the wave ------------------------------------------------------------------------------------------------
 const seen = new Set(), cost = plan => plan.pushes.flatMap(p => p.units).reduce((n, id) => n + (unitDef(id).boss ? 0 : unitDef(id).cost), 0);
+policy.extras.get('litany').force(null); // a litany changes the plan too
 for (let seed = 1; seed <= 24; seed++) {
   policy.waves.seed = seed;
   const waves = [];

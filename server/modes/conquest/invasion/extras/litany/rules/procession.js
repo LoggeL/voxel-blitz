@@ -11,9 +11,9 @@ const AHEAD = 2.6, WIDE = 0.8;
 /** Columns that are on the march or forming. */
 const COLUMNS = 3;
 
-export function create({ policy, units, api, act, common, fx }, def) {
+export function create({ policy, units, api, act, common, loner, fx }, def) {
   let columns = [];
-  const joins = u => common(u) && u.def.nav !== 'air' && u.def.nav !== 'giant' && u.type !== INVASION_RULES.director.miniboss;
+  const joins = u => common(u) && !loner(u) && u.def.nav !== 'air' && u.def.nav !== 'giant' && u.type !== INVASION_RULES.director.miniboss;
 
   // --- the way ---------------------------------------------------------------------------
 

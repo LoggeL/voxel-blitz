@@ -121,6 +121,8 @@ const mini = place('acolyte'), row = decodeUnit(encodeUnit(Object.assign(mini, {
 eq([mini.scale, row.scale, isAscended(row), mini.def.name, mini.maxHp], [0.55, 0.55, false, 'ACOLYTE', Math.round(110 * 0.45 * (policy.difficultyRules.hp ?? 1))], 'half an acolyte, not an ascended one');
 const large = sing('giants').pushes.reduce((n, p) => n + p.units.length, 0);
 ok(large < plain * 0.5, `giants: ${large} units instead of ${plain}`);
+ok(x.onMould(unitDef('warden'))?.scale === 2, 'a warden grows');
+eq(['rosary', 'mimic'].map(id => x.onMould(unitDef(id))), [null, null], 'a chain and a mimic keep their size: they change their hit boxes themselves');
 const giant = place('acolyte'), base = 1.9;
 ok(Math.abs(giant.def.height - base * 2.3) < 0.01 && giant.body.unitDef.zones[0].max[1] > 1, 'hit zones grow with the picture');
 ok(isAscended(decodeUnit(encodeUnit(Object.assign(place('acolyte', 6, 0, { elite: true }), { flags: 0 })))), 'an ascended one still reads as ascended');

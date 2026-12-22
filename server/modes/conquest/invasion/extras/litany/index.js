@@ -28,6 +28,8 @@ import * as procession from './rules/procession.js';
 import * as oil from './rules/oil.js';
 
 const RULES = { gravity, helium, giants, martyrdom, vigil, hour, procession, oil };
+/** They change their hit boxes or keep their own spacing: never resized. With the thief they also keep out of a column. */
+const SHAPED = new Set(['rosary', 'mimic']), LONERS = new Set([...SHAPED, 'tithe']);
 const round2 = n => Math.round(n * 100) / 100;
 
 export function create(policy) {
@@ -40,6 +42,7 @@ export function create(policy) {
     fx: (what, ...args) => policy.fx.push([`x_litany_${what}`, ...args.map(n => (Number.isFinite(n) ? round2(n) : n))]),
     /** Does this unit take part? Emplacements and bosses keep their own script. */
     common: u => u.alive && !u.def.static && !u.def.boss,
+    loner: u => LONERS.has(u.type),
     act(u, on) { if (on) u.marks |= UNIT_FLAG.act; else u.marks &= ~UNIT_FLAG.act; },
   };
   const rules = Object.fromEntries(LITANIES.map(def => [def.id, RULES[def.id].create(kit, def)]));
@@ -143,7 +146,7 @@ export function create(policy) {
       rules[on.id].tick?.(seconds);
     },
 
-    onMould: def => (on && !def.static && !def.boss ? rules[on.id].mould?.(def) ?? null : null),
+    onMould: def => (on && !def.static && !def.boss && !SHAPED.has(def.id) ? rules[on.id].mould?.(def) ?? null : null),
     onUnitSpawn(u, opts) { if (on && kit.common(u)) rules[on.id].spawn?.(u, opts); },
     onUnitDamage: (u, info, value) => (on ? rules[on.id].damage?.(u, info, value) : undefined),
     onUnitDead(u, info) { if (on) rules[on.id].dead?.(u, info); },
