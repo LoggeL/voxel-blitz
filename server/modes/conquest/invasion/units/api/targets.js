@@ -45,6 +45,8 @@ export function installTargets(kit) {
       if (!v.occupantId && !Object.values(v.seatOccupants ?? {}).some(id => id != null)) continue;
       foes.push(vehicleTarget(v));
     }
+    // Inflatables (support/calls/decoys.js): `ref` answers like a soldier's.
+    for (const b of system.bait) if (b.state === 'alive') foes.push(soldierTarget(b));
     return foes;
   }
 
@@ -74,6 +76,8 @@ export function installTargets(kit) {
 
     findEnemy(u, { range = 40, los = true, prefer = null } = {}) {
       const cache = u.data._enemy, now = engine.now;
+      // Hornets in its sensors (support/calls/hornets.js).
+      if (u.data._blindUntil > now) return null;
       if (cache && now < cache.until && cache.range === range && cache.prefer === prefer) {
         const t = cache.target;
         if (!t) return null;
@@ -85,7 +89,7 @@ export function installTargets(kit) {
       const found = [];
       for (const t of hostiles()) {
         const d = Math.hypot(t.x - u.x, t.y - u.y, t.z - u.z);
-        if (d <= range) found.push({ t, score: d * (prefer && t.kind !== prefer ? 2.5 : 1) * grudge(u, t, now) });
+        if (d <= range) found.push({ t, score: d * (prefer && t.kind !== prefer ? 2.5 : 1) * grudge(u, t, now) * (t.ref.lure ?? 1) });
       }
       const gun = u.data._turret;
       if (gun && now < gun.until && ANSWERS_GUNS.has(u.type) && gun.s.stage < 3 && structures().get(gun.s.id) === gun.s) {

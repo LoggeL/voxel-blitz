@@ -254,6 +254,10 @@ export const SUPPORT_CALLS = Object.freeze({
   sentry: Object.freeze({ name: 'SENTRY POD', cost: 500, cooldownMs: 90000, delayMs: 3000 }),
   napalm: Object.freeze({ name: 'NAPALM RUN', cost: 550, cooldownMs: 75000, delayMs: 2500 }),
   emp: Object.freeze({ name: 'EMP STRIKE', cost: 400, cooldownMs: 90000, delayMs: 2000 }),
+  bell: Object.freeze({ name: 'BELL DROP', cost: 550, cooldownMs: 110000, delayMs: 4000 }),
+  freight: Object.freeze({ name: 'FREIGHT 404', cost: 600, cooldownMs: 120000, delayMs: 4200 }),
+  decoys: Object.freeze({ name: 'DECOY REGIMENT', cost: 350, cooldownMs: 80000, delayMs: 2200 }),
+  hornets: Object.freeze({ name: 'HORNETS', cost: 425, cooldownMs: 85000, delayMs: 1800 }),
 });
 
 /** Size factor of a team: humans carry the wave, allied bots add a little. */
