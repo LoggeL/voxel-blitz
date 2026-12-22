@@ -42,6 +42,7 @@ export const RUBBLE_RULES = Object.freeze({
     ark: Object.freeze({ rx: 5, rz: 7.2, h: 4.2, pose: 2400, delay: 650, ms: 1900, mix: [6, 4, 1], spikes: 5, reach: 4, debris: 44, kind: 'ribs' }),
     seraph: Object.freeze({ rx: 3.6, rz: 3.6, h: 2.5, pose: 1500, delay: 650, ms: 1300, mix: [6, 3, 2], spikes: 3, reach: 3, debris: 24, kind: 'wings' }),
     basilica: Object.freeze({ rx: 7.5, rz: 11.5, h: 6.5, pose: 5600, delay: 1450, ms: 2500, mix: [5, 5, 2], spikes: 16, reach: 5.5, debris: 150, kind: 'hulk' }),
+    refectory: Object.freeze({ rx: 5.5, rz: 9, h: 4, pose: 5000, delay: 1450, ms: 2300, mix: [6, 4, 2], spikes: 8, reach: 4, debris: 110, kind: 'kitchen' }),
     cathedral: Object.freeze({ rx: 14, rz: 18, h: 11, pose: 6000, delay: 1450, ms: 2900, mix: [6, 4, 2], spikes: 30, reach: 6.5, debris: 260, kind: 'ruins' }),
   }),
 });
@@ -283,6 +284,21 @@ export function createRubble(policy, { block, owned, fx }) {
           if (last) beam(last[0], last[1], 5.5, lx - last[0], y - last[1], 0.35, Math.hypot(lx - last[0], y - last[1]), 2);
           last = [lx, y];
         }
+        break;
+      case 'kitchen':
+        // Four of its legs, bent at the knee, two chimneys and an oven arch that still stands.
+        for (const [side, z, reach, knee] of [[-1, -6.4, 4.5, 6], [1, 0.8, 4, 7.5], [-1, 7, 3.6, 5], [1, 7.5, 4.8, 6.5]]) {
+          const y = stand(side * 4, z);
+          for (const off of [0, 1]) beam(side * 4, y, z + off, side * reach, knee, 0.4, Math.hypot(reach, knee), 1);
+          beam(side * (4 + reach), y + knee, z, side * 0.5, -1, 0.2, knee - 1, 0);
+        }
+        for (const [x, z, len] of [[-2, 5.5, 7], [2.2, 4.5, 4.5]]) for (const off of [0, 1]) beam(x + off, stand(x, z), z, x * 0.07, 1, 0.12, len, 2);
+        for (let a = 0, last = null; a <= Math.PI + 0.01; a += 0.16) {
+          const lx = Math.cos(a) * 3, y = surface(0, -6.5) + 1 + Math.sin(a) * 3.4;
+          if (last) for (const off of [0, 1]) beam(last[0], last[1], -6.5 + off, lx - last[0], y - last[1], 0, Math.hypot(lx - last[0], y - last[1]), 0);
+          last = [lx, y];
+        }
+        for (const side of [-1, 1]) beam(side * 3, stand(side * 3, -6.5), -6.5, 0, 1, 0, 3, 0);
         break;
       case 'ruins': {
         // Spire fragments: tapering, leaning, brass at the tip.

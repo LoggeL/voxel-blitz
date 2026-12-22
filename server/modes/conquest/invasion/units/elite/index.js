@@ -26,5 +26,6 @@ import templar from './templar.js';
 import aegis from './aegis.js';
 import bulwark from './bulwark.js';
 import pod from './pod.js';
+import refectory from './refectory.js';
 
-export const HOOKS = Object.freeze({ mite, acolyte, scythe, moth, bellringer, warden, hound, cantor, deacon, sexton, stilt, ark, censer, seraph, plowshare, abbot, organist, cathedral, basilica, vigil, mason, candle, zealot, templar, aegis, bulwark, pod });
+export const HOOKS = Object.freeze({ mite, acolyte, scythe, moth, bellringer, warden, hound, cantor, deacon, sexton, stilt, ark, censer, seraph, plowshare, abbot, organist, cathedral, basilica, vigil, mason, candle, zealot, templar, aegis, bulwark, pod, refectory });

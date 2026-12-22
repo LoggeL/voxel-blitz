@@ -17,11 +17,14 @@ export const unitNumber = (id) => Number(id.slice(ID_PREFIX.length));
 const POS = 16;
 const TURN = 256 / (Math.PI * 2);
 const qAngle = (a) => ((Math.round((a || 0) * TURN) % 256) + 256) % 256;
+const fine = (v, k) => Math.round((v || 0) * k) || 0;
 const uAngle = (q) => { const a = q / TURN; return a > Math.PI ? a - Math.PI * 2 : a; };
 
 /**
  * u: { id, code, x, y, z, yaw, state, hp, maxHp, parts, aimYaw, aimPitch, scale?, flags? }. An ascended unit's row has a 12th value,
  * its scale in percent; a unit with flags has a 13th (bits: 1 leads its band, 2 its band lost its leader, 4 it breaks off).
+ * A unit soldiers can stand on carries `lean` { roll, pitch, drop } and six more values: x, y, z in mm, roll and pitch
+ * in 1/10000 rad, drop in cm; its yaw is in 1/10000 rad then.
  */
 export function encodeUnit(u) {
   const row = [
@@ -33,10 +36,15 @@ export function encodeUnit(u) {
   ];
   if (u.scale > 1 || u.flags) row.push(Math.round((u.scale ?? 1) * 100));
   if (u.flags) row.push(u.flags);
+  if (u.lean) {
+    while (row.length < 13) row.push(row.length === 11 ? 100 : 0);
+    row[5] = fine(u.yaw, 10000);
+    row.push(fine(u.x, 1000), fine(u.y, 1000), fine(u.z, 1000), fine(u.lean.roll, 10000), fine(u.lean.pitch, 10000), fine(u.lean.drop, 100));
+  }
   return row;
 }
 
-/** Returns { n, id, code, x, y, z, yaw, state, hp (0..1), parts, aimYaw, aimPitch, scale (1 unless ascended), flags }. */
+/** Returns { n, id, code, x, y, z, yaw, state, hp (0..1), parts, aimYaw, aimPitch, scale (1 unless ascended), flags, lean, roll, pitch, drop }. */
 export function decodeUnit(row, out = {}) {
   out.n = row[0]; out.id = unitIdFor(row[0]); out.code = row[1];
   out.x = row[2] / POS; out.y = row[3] / POS; out.z = row[4] / POS;
@@ -44,5 +52,10 @@ export function decodeUnit(row, out = {}) {
   out.parts = row[8]; out.aimYaw = uAngle(row[9]); out.aimPitch = uAngle(row[10]);
   out.scale = row[11] > 100 ? row[11] / 100 : 1;
   out.flags = row[12] | 0;
+  out.lean = row.length > 18;
+  if (out.lean) {
+    out.yaw = row[5] / 10000; out.x = row[13] / 1000; out.y = row[14] / 1000; out.z = row[15] / 1000;
+    out.roll = row[16] / 10000; out.pitch = row[17] / 10000; out.drop = row[18] / 100;
+  }
   return out;
 }

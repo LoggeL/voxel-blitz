@@ -59,7 +59,7 @@ const GUNS = [['gunL', -1], ['gunR', 1]];
 const PARTS = ['gunL', 'gunR', 'howitzer'];
 
 /** Where a barrel of length `reach` that turns around `pivot` (world) ends when it points at (x, y, z). */
-function muzzleToward(pivot, x, y, z, reach, minPitch, maxPitch) {
+export function muzzleToward(pivot, x, y, z, reach, minPitch, maxPitch) {
   const dx = x - pivot[0], dz = z - pivot[2], h = Math.hypot(dx, dz) || 1;
   const pitch = Math.max(minPitch, Math.min(maxPitch, Math.atan2(y - pivot[1], h))), out = Math.cos(pitch) * reach;
   return [pivot[0] + dx / h * out, pivot[1] + Math.sin(pitch) * reach, pivot[2] + dz / h * out];

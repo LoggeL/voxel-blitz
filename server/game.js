@@ -34,6 +34,7 @@ import {
   wrapAngle,
 } from './sim/player.js';
 import { stepMovement, updateCondition, updateTimers } from './sim/movement.js';
+import { stepOnDeck } from './sim/deck-ride.js';
 import { resolveWeaponIntent, stepFlyingRounds } from './sim/combat.js';
 import { cancelCharge } from './sim/charge.js';
 import { SpawnSelector } from './sim/spawn.js';
@@ -764,7 +765,10 @@ export class GameEngine {
     const ctx = this.contexts.movement;
     ctx.solidAt = this.mode.mode === 'bastion' && !player.npcRole ? this.defenderSolidAt : this.solidAt;
     ctx.movementLocked = !this.mode.canMove(player);
-    const result = stepMovement(player, dt, ctx);
+    // A walking deck (Invasion: the REFECTORY) carries whoever is on it.
+    const deck = this.mode.policy?.movingDeck?.() ?? null;
+    if (!deck && player.deckRide) player.deckRide = null;
+    const result = deck ? stepOnDeck(player, dt, ctx, deck) : stepMovement(player, dt, ctx);
     if (player.state === 'alive') this.applyMapVolumes(player, dt);
     return result;
   }

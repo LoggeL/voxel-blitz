@@ -494,6 +494,9 @@ export class InvasionPolicy extends ConquestPolicy {
     this.units.step(dt);
   }
 
+  /** The deck soldiers can ride on right now (extras/strider), or null. GameEngine.integrate asks for every player. */
+  movingDeck() { return this.phase === 'live' ? this.extras.get('strider')?.deck() ?? null : null; }
+
   /** `snapshot.units` of this tick, or null on the ticks between unit frames. */
   unitSnapshot() {
     const rules = INVASION_RULES.snapshot;

@@ -216,6 +216,8 @@ function playerRow(p, nowMs) {
     if (Number.isFinite(p.bodyScale) && p.bodyScale !== 1) row.npcScale = round(p.bodyScale, D3);
     if (p.npcVehicle) row.npcVehicle = true;
   }
+  // On a moving deck (server/sim/deck-ride.js): [unit, x, y, z] in the deck's space, cm.
+  if (p.deckRide) row.ride = [p.deckRide.n, Math.round(p.deckRide.x * 100), Math.round(p.deckRide.y * 100), Math.round(p.deckRide.z * 100)];
   row.bomb = !!p.bomb;
   row.interaction = interactionCopy(p.interaction);
   row.grenades = grenadeCopy(p.grenades);
@@ -241,6 +243,7 @@ function playerRow(p, nowMs) {
 export const OWNER_ONLY_FIELDS = new Set([
   'medkit', 'reserve', 'reloadAck', 'reloadState', 'credits', 'grenades', 'impulse', 'teleport',
   'concussedMs', 'exhaustion', 'breathReserve', 'breathExhausted', 'breathReleasedFor', 'quarryInputSeq',
+  'ride',
 ]);
 
 function publicRowJson(row) {
