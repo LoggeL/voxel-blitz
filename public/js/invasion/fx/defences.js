@@ -1161,7 +1161,20 @@ export function create(ctx) {
     ctx.fx.registerStyle('sabot', { color: '#fff3d0', width: 2.2, len: 70 });
   }
 
+  /** One of every kind, kept for its programs. */
+  const samples = [];
+
   return {
+    warm(target) {
+      for (const kind of Object.keys(BUILDERS)) {
+        const view = createView(`sample-${kind}`, kind, 0, 0, 0, 0);
+        if (TOWER_MODS[kind]) for (const slot of [1, 2]) setModule(view, slot, false);
+        views.delete(view.id);
+        samples.push(view);
+        target.add(view.root);
+      }
+      target.add(new THREE.Mesh(shellGeometry, shellMaterial), new THREE.Mesh(lobGeometry, lobMaterial));
+    },
     onState(state) {
       const list = state?.structures;
       if (!list || list === rows) return;
@@ -1247,7 +1260,7 @@ export function create(ctx) {
       }
     },
     dispose() {
-      for (const view of [...views.values()]) removeView(view);
+      for (const view of [...views.values(), ...samples]) removeView(view);
       for (const w of wrecks) w.material.dispose();
       wrecks.length = 0;
       while (beams.length) dropBeam(0);

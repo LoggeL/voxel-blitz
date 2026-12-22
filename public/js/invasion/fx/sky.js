@@ -137,6 +137,7 @@ void main() {
     this.mesh.name = 'invasion-sky-glows';
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 6;
+    this.mesh.visible = false;
     parent.add(this.mesh);
   }
 

@@ -32,11 +32,12 @@ export function createCoins(ctx, { onLand = () => {} } = {}) {
   let art = null;
 
   function build() {
+    if (art) return;
     const texture = glowTexture(THREE);
     const body = new THREE.InstancedMesh(coinGeometry(THREE), new THREE.MeshStandardMaterial({ color: 0xe0a43c, roughness: 0.3, metalness: 0.75, emissive: 0x7a3f06 }), MAX);
     const pool = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ map: texture, color: 0xffa02c, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.55 }), MAX);
-    for (const mesh of [body, pool]) { mesh.frustumCulled = false; mesh.count = 0; mesh.userData.noShadow = true; ctx.root.add(mesh); }
+    for (const mesh of [body, pool]) { mesh.frustumCulled = mesh.visible = false; mesh.count = 0; mesh.userData.noShadow = true; ctx.root.add(mesh); }
     art = { body, pool, texture, m: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(), p: new THREE.Vector3(), s: new THREE.Vector3() };
   }
 
@@ -58,6 +59,7 @@ export function createCoins(ctx, { onLand = () => {} } = {}) {
   }
 
   return {
+    build,
     get size() { return coins.size; },
     get draws() { return art && coins.size ? 2 : 0; },
 
@@ -80,7 +82,7 @@ export function createCoins(ctx, { onLand = () => {} } = {}) {
     },
 
     update(dt, time) {
-      if (!coins.size) { if (art) art.body.count = art.pool.count = 0; return; }
+      if (!coins.size) { if (art) art.body.visible = art.pool.visible = false; return; }
       if (!art) build();
       const { body, pool, m, q, e, p, s } = art;
       let n = 0, lit = 0;

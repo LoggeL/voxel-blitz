@@ -49,7 +49,7 @@ function facesGeometry() {
   return all;
 }
 
-export function pylonGeometry() {
+function pylonGeometry() {
   const slit = geo.slit(0.2, 2.6, { at: [0, 4.2, -0.7], d: 0.16 });
   const slits = [0, 1, 2, 3].map(k => turned(slit, k));
   const all = merge([
@@ -65,7 +65,7 @@ export function pylonGeometry() {
   return all;
 }
 
-export function crownGeometry() {
+function crownGeometry() {
   const parts = [
     geo.cyl(4.35, 0.75, { mat: 'steel', at: [0, 8.35, 0], seg: 32, bevel: 0.12 }),
     geo.torus(4.25, 0.24, { at: [0, 8.78, 0], seg: 48 }),
@@ -87,7 +87,7 @@ export function crownGeometry() {
   return merge(parts).translate(0, -CROWN_DROP, 0);
 }
 
-export function haloGeometry() {
+function haloGeometry() {
   const parts = [geo.torus(2.9, 0.22, { mat: 'brass', seg: 56 }), geo.torus(2.25, 0.1, { mat: 'ceramic', seg: 48 })];
   for (let i = 0; i < 12; i++) {
     const a = i * Math.PI / 6;
@@ -138,10 +138,14 @@ ${shader.fragmentShader.replace('#include <opaque_fragment>', `diffuseColor.a *=
 export function createAssets() {
   const beam = new THREE.CylinderGeometry(1, 1, 1, 20, 1, true);
   beam.translate(0, 0.5, 0);
+  const faces = facesGeometry(), pylon = pylonGeometry(), crown = crownGeometry();
+  // While it stands, walls, crown and towers are one draw; openBuilding() takes them apart for the collapse.
+  const towers = CORNERS.map(([x, z]) => pylon.clone().translate(x, 0, z)), shell = merge([faces, crown, towers]);
+  for (const g of towers) g.dispose();
   return {
     texture: glowTexture(),
     geometry: {
-      faces: facesGeometry(), pylon: pylonGeometry(), crown: crownGeometry(), halo: haloGeometry(),
+      faces, pylon, crown, shell, halo: haloGeometry(),
       core: new THREE.IcosahedronGeometry(0.95, 2), beam,
       disc: new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2),
       ring: new THREE.RingGeometry(0.86, 1, 64).rotateX(-Math.PI / 2),
@@ -234,13 +238,7 @@ export function createBuilding(assets, group, key, x, y, z) {
     detail.add(mesh);
     return mesh;
   };
-  const faces = solid(g.faces);
-  const crown = solid(g.crown);
-  const pylons = CORNERS.map(([cx, cz]) => {
-    const mesh = solid(g.pylon);
-    mesh.position.set(cx, 0, cz);
-    return mesh;
-  });
+  const shell = solid(g.shell);
   const halo = solid(g.halo);
   halo.position.y = HALO_Y;
   const additive = { map: assets.texture, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false };
@@ -272,8 +270,25 @@ export function createBuilding(assets, group, key, x, y, z) {
   beam.userData.noShadow = true;
   root.add(beam);
   group.add(root);
-  return { key, x, y, z, root, detail, faces, crown, pylons, halo, core, glow, disc, beam,
+  return { key, x, y, z, root, detail, shell, faces: null, crown: null, pylons: null, halo, core, glow, disc, beam,
     material, uniforms, coreMat, glowMat, discMat, beamMat };
+}
+
+/** The shell in its parts, which can fall one by one. */
+export function openBuilding(assets, view) {
+  if (view.faces) return;
+  const g = assets.geometry;
+  const part = (geometry, x = 0, z = 0) => {
+    const mesh = new THREE.Mesh(geometry, view.material);
+    mesh.position.set(x, 0, z);
+    mesh.castShadow = mesh.receiveShadow = true;
+    view.detail.add(mesh);
+    return mesh;
+  };
+  view.detail.remove(view.shell);
+  view.faces = part(g.faces);
+  view.crown = part(g.crown);
+  view.pylons = CORNERS.map(([x, z]) => part(g.pylon, x, z));
 }
 
 export function releaseBuilding(view) {

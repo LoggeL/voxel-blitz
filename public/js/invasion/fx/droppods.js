@@ -59,6 +59,7 @@ export function create(ctx) {
     blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
   const beamMesh = new THREE.InstancedMesh(geometry, material, BEAMS);
   beamMesh.count = 0;
+  beamMesh.visible = false;
   beamMesh.frustumCulled = false;
   beamMesh.userData.noShadow = true;
   beamMesh.renderOrder = 4;
@@ -127,7 +128,7 @@ export function create(ctx) {
         const k = b.t / b.life, r = b.r * (1.25 - 0.8 * k) * Math.min(1, b.t * 5);
         beamMesh.setMatrixAt(n++, matrix.makeScale(r, BEAM_H, r).setPosition(b.x, b.y, b.z));
       }
-      if (n || beamMesh.count) { beamMesh.count = n; beamMesh.instanceMatrix.needsUpdate = true; }
+      if (n || beamMesh.count) { beamMesh.count = n; beamMesh.visible = n > 0; beamMesh.instanceMatrix.needsUpdate = true; }
       for (const [id, s] of shells) if (clock - s.last > STALE_S) { shells.delete(id); dirty = true; }
       if (dirty && ctx.units) drawShells();
       smokeAt -= dt;

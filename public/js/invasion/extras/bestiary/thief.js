@@ -43,6 +43,7 @@ export function createThieves(ctx) {
   }
 
   function light() {
+    if (shaft) return;
     const geometry = new THREE.CylinderGeometry(0.62, 0.3, HEIGHT, 14, 1, true).translate(0, HEIGHT / 2, 0), p = geometry.getAttribute('position');
     const color = new Float32Array(p.count * 3);
     for (let i = 0; i < p.count; i++) color.fill(p.getY(i) > 1 ? 0 : 1, i * 3, i * 3 + 3);
@@ -71,6 +72,7 @@ export function createThieves(ctx) {
   const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
 
   return {
+    build: light,
     get draws() { return shaft?.count ? 1 : 0; },
     /** `list`: [[n, loot]]; `hide`: something covers the HUD. */
     update(list, camera, time, hide) {
@@ -94,7 +96,7 @@ export function createThieves(ctx) {
         const text = thiefText(loot, far);
         set(it.title, text.title); set(it.detail, text.detail);
       }
-      if (shaft) { shaft.count = n; if (n) shaft.instanceMatrix.needsUpdate = true; }
+      if (shaft) { shaft.count = n; shaft.visible = n > 0; if (n) shaft.instanceMatrix.needsUpdate = true; }
       for (const [id, it] of items) if (!it.seen) { it.node.remove(); items.delete(id); }
     },
     dispose() {

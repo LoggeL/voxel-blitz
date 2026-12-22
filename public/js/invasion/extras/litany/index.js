@@ -34,7 +34,7 @@ export function create(ctx) {
   const pieces = {};
   const at = [0, 0, 0];
 
-  // Built when first needed: a match may never sing half of them.
+  // Built by warm(), or when first needed.
   const make = {
     candle: () => new Pieces(ctx.root, candleGeometry(), material, CANDLES, 'candles'),
     balloon: () => new Pieces(ctx.root, balloonGeometry(), material, BALLOONS, 'balloons'),
@@ -357,6 +357,14 @@ export function create(ctx) {
         case 'break': ctx.sound?.('litanyBreak', [a, b + 1, c], { cat: 'boss', gain: 1, ref: 24, max: 240, priority: 0.95 }); break;
         default: break;
       }
+    },
+
+    warm() {
+      for (const name of Object.keys(make)) piece(name);
+      glow();
+      if (!ctx.root) return;
+      slicks ??= new Slicks(ctx.root, ctx);
+      stroke ??= new Stroke(ctx.root);
     },
 
     /** Diagnostics for captures. */

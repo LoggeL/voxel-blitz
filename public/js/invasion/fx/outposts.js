@@ -58,7 +58,7 @@ export function create(ctx) {
   const pick = list => list[Math.floor(random() * list.length) % list.length];
   const emit = (kind, x, y, z, count, scale) => ctx.fx?.emit?.(kind, [x, y, z], { count, scale });
 
-  const wrecks = createWrecks({ ctx, group, eye: eyeDistance });
+  const wrecks = createWrecks({ ctx, group, eye: eyeDistance, assets: () => (assets ??= createAssets()) });
   const defence = createDefenceFx({ ctx, parent: group, eye: eyeDistance });
   const collapses = createCollapses({ ctx, group, random, assets: () => (assets ??= createAssets()), eye: eyeDistance, onSettled: c => wrecks.settled(c.key) });
 
@@ -243,7 +243,16 @@ export function create(ctx) {
     markers.update(entries, camera, canvas?.clientWidth || globalThis.innerWidth || 1280, canvas?.clientHeight || globalThis.innerHeight || 720);
   }
 
+  /** A fabricator kept for its programs. */
+  let sample = null;
+
   return {
+    warm(target) {
+      assets ??= createAssets();
+      sample = createBuilding(assets, target, 'sample', 0, 0, 0);
+      collapses.warm(target);
+      wrecks.warm();
+    },
     /** Diagnostics and tests. */
     outposts: views,
     collapses: collapses.list,
@@ -273,6 +282,7 @@ export function create(ctx) {
     },
     dispose() {
       for (const view of [...views.values()]) removeView(view);
+      if (sample) releaseBuilding(sample);
       collapses.dispose();
       wrecks.dispose();
       defence.dispose();

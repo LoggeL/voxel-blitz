@@ -299,6 +299,10 @@ export function create(ctx) {
   return {
     /** Tests and tools. */
     props, hulk, lamps, get ground() { return ground; }, get beams() { return beams; }, get strip() { return strip; }, get group() { return group; },
+    warm() {
+      ground ??= createGround(group, { getBlock: ctx.getBlock, groundAt, sun });
+      beams ??= new Beams(group);
+    },
     update(dt) {
       clock = (clock + dt) % 3600;
       const s = state();

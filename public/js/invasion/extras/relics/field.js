@@ -3,7 +3,7 @@
  * line. Driven by the state rows [id, code, x, y, z, expiresAt]; `x_relics_drop` only adds the flight out of the wreck.
  */
 import * as THREE from '../../../vendor/three.module.js';
-import { RELIC_RULES, relicOf } from '../../../../../shared/invasion/extras/relics.js';
+import { RELIC_IDS, RELIC_RULES, relicOf } from '../../../../../shared/invasion/extras/relics.js';
 import { buildRelic, hangChain, lightMaterial } from './forge.js';
 
 const SHAFT_H = 46, FLY_S = 0.75, NAME_AT = 26;
@@ -76,8 +76,19 @@ export function createField(ctx, forge) {
     rows.delete(row.id);
   }
 
+  /** One relic of each kind, kept for its programs. */
+  const samples = [];
+
   return {
     rows,
+    warm(target) {
+      RELIC_IDS.forEach((_, code) => {
+        const row = build(-1 - code, code);
+        rows.delete(row.id);
+        samples.push(row);
+        target.add(row.holder);
+      });
+    },
     drop(id, from) {
       flights.set(id, from);
       if (flights.size > 8) flights.delete(flights.keys().next().value);
@@ -125,7 +136,7 @@ export function createField(ctx, forge) {
       }
     },
     dispose() {
-      for (const row of [...rows.values()]) remove(row);
+      for (const row of [...rows.values(), ...samples]) remove(row);
       if (assets) for (const geometry of Object.values(assets)) geometry.dispose();
       group.parent?.remove(group);
     },

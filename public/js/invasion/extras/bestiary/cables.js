@@ -9,6 +9,7 @@ export function createCables(ctx) {
   const up = new THREE.Vector3(0, 1, 0), a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3();
 
   function build() {
+    if (mesh) return;
     mesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.045, 0.045, 1, 6, 1), new THREE.MeshStandardMaterial({ color: 0x33363c, roughness: 0.5, metalness: 0.7 }), MAX);
     mesh.frustumCulled = false;
     mesh.userData.noShadow = true;
@@ -16,6 +17,7 @@ export function createCables(ctx) {
   }
 
   return {
+    build,
     get draws() { return mesh?.count ? 1 : 0; },
     /** `chains`: [[n, n, ...]] front to back. */
     update(chains, camera) {
@@ -43,6 +45,7 @@ export function createCables(ctx) {
       }
       if (!mesh) return;
       mesh.count = n;
+      mesh.visible = n > 0;
       if (n) mesh.instanceMatrix.needsUpdate = true;
     },
     dispose() {

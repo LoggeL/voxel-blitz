@@ -4,7 +4,7 @@
  * hands over to it, and only the fires of the blast go on.
  */
 import * as THREE from '../../../vendor/three.module.js';
-import { AMBER, CORNERS, HALO_Y, HOT, VENTS, WHITE_HOT, releaseBuilding } from './building.js';
+import { AMBER, CORNERS, HALO_Y, HOT, VENTS, WHITE_HOT, openBuilding, releaseBuilding } from './building.js';
 import { FALLEN, fallAxis, wreckPose } from './wreck.js';
 
 export const COLLAPSE = Object.freeze({ cap: 6, range: 450, detail: 560, seconds: 30 });
@@ -13,10 +13,13 @@ const MAIN_BLAST_S = 1.7;
 const COLLAPSE_S = COLLAPSE.seconds;
 
 const lerp = (a, b, t) => a + (b - a) * t;
+const ringMaterial = () => new THREE.MeshBasicMaterial({ color: 0xffab4a, transparent: true, opacity: 0.85,
+  depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
 
 /** `assets()` gives the shared geometry (building.js), `eye(x, y, z)` the distance to the camera. */
 export function createCollapses({ ctx, group, random, assets, eye: eyeDistance, onSettled }) {
   const list = [];
+  let sample = null;
   const pick = items => items[Math.floor(random() * items.length) % items.length];
   const emit = (kind, x, y, z, count, scale) => ctx.fx?.emit?.(kind, [x, y, z], { count, scale });
 
@@ -33,6 +36,7 @@ export function createCollapses({ ctx, group, random, assets, eye: eyeDistance, 
       pylons: [], pieces: [], smokeT: 0, blown: false, settled: false, ring: null, ringMat: null };
     x = c.x; y = c.y; z = c.z;
     if (view) {
+      openBuilding(assets(), view);
       view.detail.visible = eyeDistance(x, y, z) < COLLAPSE.detail;
       view.detail.scale.y = 1;
       // The tower over the wreck's tall corner stays up; the others fall outward, where the wreck shows them.
@@ -70,8 +74,7 @@ export function createCollapses({ ctx, group, random, assets, eye: eyeDistance, 
       emit('smokeColumn', x, y + 7, z, 10, 2);
       emit('dust', x, y + 0.6, z, 24, 4);
       emit('ember', x, y + 9, z, 40, 2);
-      const ringMat = new THREE.MeshBasicMaterial({ color: 0xffab4a, transparent: true, opacity: 0.85,
-        depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
+      const ringMat = ringMaterial();
       c.ring = new THREE.Mesh(assets().geometry.ring, ringMat);
       c.ring.position.y = 0.4;
       c.ring.userData.noShadow = true;
@@ -209,11 +212,13 @@ export function createCollapses({ ctx, group, random, assets, eye: eyeDistance, 
   return {
     list,
     start,
+    /** One ring kept for its program. */
+    warm(target) { target.add(new THREE.Mesh(assets().geometry.ring, sample ??= ringMaterial())); },
     /** Is the fabricator `key` still coming down, so that its wreck has to wait? */
     busy: key => list.some(c => c.key === key && c.view && !c.settled),
     update(dt) {
       for (let i = list.length - 1; i >= 0; i--) if (!step(list[i], dt)) end(list.splice(i, 1)[0]);
     },
-    dispose() { for (const c of list.splice(0)) end(c); },
+    dispose() { for (const c of list.splice(0)) end(c); sample?.dispose(); },
   };
 }

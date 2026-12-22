@@ -15,6 +15,9 @@
  *   onEvent(entry)           one inv_fx entry: [kind, ...args] (kinds: see docs/pve-invasion-contract.md)
  *   onGameEvent(event)       every other gameplay event (hit, kill, die, ...), as main.js receives it
  *   onState(state, match)    after every snapshot; state = match.conquest.invasion, or null
+ *   warm(group)              once, in the loading screen: build what is otherwise built on first use, and add one object
+ *                            per material that is not in the scene yet to `group`, so that its shader is linked. Keep one
+ *                            material of each kind until dispose: with its last material a program goes
  *   dispose()                remove listeners, DOM, meshes
  * A hook that throws is logged once and the other modules keep running. The files are already wired
  * into MODULES below: fill them in without touching this file.
@@ -153,6 +156,21 @@ function createContext(app, root, units, listeners) {
     get player() { return app.player; },
     get input() { return app.input; },
     serverTime() { return app.net?.presentedServerTime?.(performance.now()) ?? null; },
+    /**
+     * Links the programs of everything under `object`, hidden or not, so that its first use does not compile in the
+     * middle of a fight. The target the scene is drawn into is part of a program's key, and so is the far fog the
+     * world binds to what is in the scene. False while nothing renders yet.
+     */
+    warm(object) {
+      const { renderer, camera, post } = app, scene = this.scene;
+      if (!renderer?.compileAsync || !camera || !scene) return false;
+      app.worldview.syncFarFog?.();
+      const bound = renderer.getRenderTarget?.() ?? null;
+      renderer.setRenderTarget?.(post && !post.failed ? post.target ?? null : null);
+      try { void renderer.compileAsync(object, camera, scene).catch(() => {}); }
+      finally { renderer.setRenderTarget?.(bound); }
+      return true;
+    },
     act(action) {
       if (typeof action !== 'string' || !action.startsWith('inv:')) return false;
       return !!app.net?.buyWeapon?.(action);
@@ -197,9 +215,9 @@ export function createInvasionClient(app) {
     }
   }
 
-  // Models are built one per frame after the start, so a wave's first sight of a type does not hitch.
+  // Models are built before a wave needs them: by prepare() in the loading screen, else one per frame after the start.
   const prebuild = Object.values(UNIT_DEFS);
-  let warmed = false;
+  let warmed = false, samples = null;
   const frame = { dt: 0, now: 0, serverTime: null, camera: null, state: null, match: null, self: null };
   const viewFrame = { serverTime: null, camera: null };
   let disposed = false;
@@ -207,8 +225,28 @@ export function createInvasionClient(app) {
   let structureRows = [];
   const contacts = [];
 
+  /** One hidden object per material that a module only creates when it needs it (hook `warm(group)`). */
+  function addSamples() {
+    samples = new THREE.Group();
+    samples.visible = false;
+    for (const entry of modules) guard(entry, 'warm', samples);
+    root.add(samples);
+  }
+
   return {
     ctx,
+    /** Builds in the loading screen what a match may bring on; the shader warm-up after it finds all of it in the scene. */
+    async prepare(pause, isActive = () => true) {
+      addSamples();
+      warmed = true;
+      let since = performance.now();
+      while (prebuild.length && isActive() && !disposed) {
+        units.typeFor(prebuild.shift());
+        if (performance.now() - since < 12) continue;
+        await pause?.();
+        since = performance.now();
+      }
+    },
     ingest(snapshot) {
       if (disposed || !snapshot) return;
       ctx.snapshot = snapshot;
@@ -232,12 +270,12 @@ export function createInvasionClient(app) {
     },
     update(dt) {
       if (disposed) return;
+      if (samples && warmed) { root.remove(samples); samples = null; }
       if (prebuild.length) {
-        const type = units.typeFor(prebuild.shift());
-        if (type && !warmed && app.renderer?.compileAsync && app.camera && ctx.scene) {
-          warmed = true;
-          // All types share one material: compiling it once covers them all.
-          void app.renderer.compileAsync(units.group, app.camera, ctx.scene).catch(() => {});
+        // All types share one material: with the first of them the whole root covers every program of the mode.
+        if (units.typeFor(prebuild.shift()) && !warmed) {
+          if (!samples) addSamples();
+          warmed = ctx.warm(root);
         }
       }
       frame.dt = dt;

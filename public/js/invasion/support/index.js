@@ -93,20 +93,10 @@ export function create(ctx) {
     sup_hivex: e => hornets.end(e, clock()),
   };
 
-  // Compile the materials up front: the first call of a match must not hitch.
-  let warmed = false;
-  function warm() {
-    const renderer = ctx.renderer, scene = ctx.scene, camera = ctx.camera;
-    if (warmed || !renderer?.compileAsync || !scene || !camera) return;
-    warmed = true;
-    const group = new THREE.Group();
-    for (const system of systems) system.warm(group);
-    void renderer.compileAsync(group, camera, scene).catch(() => {});
-  }
-
   return {
+    // The first call of a match must not hitch.
+    warm(group) { for (const system of systems) system.warm(group); },
     update(dt) {
-      warm();
       const now = clock();
       air.update(now);
       lances.update(now);

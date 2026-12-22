@@ -15,6 +15,7 @@
  */
 import * as THREE from '../../../vendor/three.module.js';
 import { createMaterial } from '../../fx/defences.js';
+import { uploadInstances } from '../../../weapons/instancing.js';
 import { createAssembly } from '../../fx/assembly.js';
 import { BUILDERS, BUCKET, HOLD_LINE, PILE, PLATE_HINGE, PLATE_SPRING, chainGeometry, loadGeometries } from './models.js';
 import { BUILD_CATALOG, buildFootprint } from '../../../../../shared/invasion/build.js';
@@ -413,7 +414,7 @@ export function create(ctx) {
     loads = loadGeometries().map(geometry => {
       const m = new THREE.InstancedMesh(geometry, loadMaterial, LOADS);
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      m.count = 0; m.frustumCulled = false; m.castShadow = m.receiveShadow = true;
+      m.count = 0; m.visible = m.frustumCulled = false; m.castShadow = m.receiveShadow = true;
       group.add(m);
       return m;
     });
@@ -426,7 +427,7 @@ export function create(ctx) {
   function updateLoads(dt) {
     let busy = cargo.length > 0;
     for (const view of views.values()) if (view.kind === 'trebuchet') { busy = true; break; }
-    if (!busy) { if (loads) for (const m of loads) m.count = 0; return; }
+    if (!busy) { if (loads) for (const m of loads) { m.count = 0; m.visible = false; } return; }
     readyLoads();
     for (const m of loads) m.count = 0;
     for (const view of views.values()) {
@@ -463,11 +464,10 @@ export function create(ctx) {
       }
       draw(c.load, _m.compose(_p.set(x, y, z), _q.setFromEuler(_e.set(c.spin * t, c.spin * 0.6 * t, 0.4)), _s.setScalar(LOAD_SIZE[c.load] * (c.home ? 0.7 : 1.15))));
     }
-    for (const m of loads) m.instanceMatrix.needsUpdate = true;
+    for (const m of loads) { m.visible = m.count > 0; uploadInstances(m); }
   }
 
   function updateLamps() {
-    const before = lamps.count;
     lamps.count = 0;
     for (const view of views.values()) for (const l of view.leds) {
       if (!l.visible || lamps.count >= LAMPS) continue;
@@ -475,9 +475,8 @@ export function create(ctx) {
       lamps.setColorAt(lamps.count, _c.setHex(l.color));
       lamps.setMatrixAt(lamps.count++, _m.makeScale(l.size, l.size, l.size).setPosition(_p));
     }
-    if (!lamps.count && !before) return;
-    lamps.instanceMatrix.needsUpdate = true;
-    if (lamps.instanceColor) lamps.instanceColor.needsUpdate = true;
+    lamps.visible = lamps.count > 0;
+    uploadInstances(lamps);
   }
 
   // --- events -------------------------------------------------------------------------
@@ -632,6 +631,12 @@ export function create(ctx) {
       updateLoose(dt);
       updateTumbling();
       updateLamps();
+    },
+    warm(target) {
+      for (const kind of Object.keys(BUILDERS)) partsOf(kind);
+      readyLoads();
+      lamps.setColorAt(0, _c.setHex(LAMP.green));
+      target.add(new THREE.Mesh(loads[0].geometry, loadMaterial), new THREE.Mesh(lineGeometry, lineMaterial));
     },
     /** For captures and tests. */
     stats: () => ({ views: views.size, cargo: cargo.length, loose: loose.length, tumbling: tumbling.size, ...assembly.stats() }),

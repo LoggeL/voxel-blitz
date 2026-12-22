@@ -498,6 +498,10 @@ class Game {
     this.player.respawn({ ...welcome.spawn, state: 'alive', hp: 100 }, { spawnProtected: false });
     this._conquestSelfDeaths = null;
 
+    // The Invasion client loads beside the world (prepareInvasion below).
+    const invasionModule = this.mapMeta?.invasion && welcome.gameMode === 'conquest' ? import('./invasion/index.js') : null;
+    invasionModule?.catch(() => {});
+
     // A V3 frame names its template; the map cache supplies it on a rejoin.
     try {
       deserializeWorld(mapBytes, { resolveTemplate: (fingerprint) => mapCache.get(fingerprint), mapId: welcome.map });
@@ -830,6 +834,11 @@ class Game {
       this.titanfall = titanfallClient.create(this);
       // Portrait programs and the hidden pilot-weapon models the shader warm-up below links.
       await this.titanfall.prepare?.();
+      if (!isActive()) return;
+    }
+
+    if (invasionModule) {
+      await this.prepareInvasion(invasionModule, yieldControl, isActive);
       if (!isActive()) return;
     }
 
@@ -1401,7 +1410,25 @@ class Game {
     }));
   }
 
-  /** Invasion (co-op PvE): its client loads with the first snapshot that carries the mode's state. */
+  /**
+   * Invasion: builds its client, machines and materials while the match loads, so that the shader warm-up covers them.
+   * Its lamps change the scene's light count, which is part of every lit program's key. syncInvasion() takes it over.
+   */
+  async prepareInvasion(module, yieldControl, isActive) {
+    let client = null;
+    try {
+      client = (await module).createInvasionClient(this);
+      await client.prepare(yieldControl, isActive);
+    } catch (error) {
+      console.error('[invasion] client failed to prepare', error);
+      client?.dispose();
+      return;
+    }
+    if (isActive()) this._invasionReady = client;
+    else client.dispose();
+  }
+
+  /** Invasion (co-op PvE): its client starts with the first snapshot that carries the mode's state. */
   syncInvasion(snapshot) {
     if (!this.matchState?.conquest?.invasion) {
       if (this.matchState) {
@@ -1412,9 +1439,11 @@ class Game {
     }
     if (!this._invasionLoad) {
       const load = this._invasionLoad = { snapshot: null, held: [] };
-      import('./invasion/index.js').then(({ createInvasionClient }) => {
-        if (this._invasionLoad !== load || !this.worldview) return;
-        this.invasion = createInvasionClient(this);
+      const ready = this._invasionReady;
+      this._invasionReady = null;
+      Promise.resolve(ready ?? import('./invasion/index.js')).then((loaded) => {
+        if (this._invasionLoad !== load || !this.worldview) { ready?.dispose(); return; }
+        this.invasion = ready ?? loaded.createInvasionClient(this);
         this.invasion.ingest(load.snapshot);
         // Of the effects held while loading, match beats and pickup state still count; shots and blasts are stale.
         const lasting = new Set(['wave', 'line', 'breach', 'core', 'core_take', 'core_gone', 'cores']);
@@ -2050,7 +2079,7 @@ class Game {
     this._bootBlockDeltas = null;
     this._lastConsumedSnapSeq = null;
     this.titanfall?.dispose(); this.titanfall = null;
-    this.invasion?.dispose(); this.invasion = this._invasionLoad = null;
+    this.invasion?.dispose(); this._invasionReady?.dispose(); this.invasion = this._invasionLoad = this._invasionReady = null;
     this.vehicleController?.dispose(); this.vehicleController = null;
     this.fpvPilot?.clear(); this.fpvPilot = null;
     this.fpvTransition = null; this._fpvLastTelemetry = null;

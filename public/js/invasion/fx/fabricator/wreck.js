@@ -8,9 +8,10 @@
  *   ['outpost_wreck', id, line, side, x, y, z, corner]   every 5 s, so late joiners see it too
  */
 import * as THREE from '../../../vendor/three.module.js';
+import { byLoad, load } from '../../../engine/load-level.js';
 import { merge } from '../../units/kit.js';
 import { WAR_FX_SHADERS, quads } from '../wardamage.js';
-import { CORNERS, createMaterial, crownGeometry, haloGeometry, pylonGeometry } from './building.js';
+import { CORNERS, createMaterial } from './building.js';
 
 /** How a fallen tower lies: turned by `angle` away from the kiln, sunk into the ground; `lean` is the one left standing. */
 export const FALLEN = Object.freeze({ angle: 1.5, sink: -0.6, lean: 0.13 });
@@ -45,19 +46,19 @@ export function wreckPose(corner) {
   return pose;
 }
 
-function wreckGeometry(corner) {
+function wreckGeometry({ pylon, crown, halo }, corner) {
   const matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), parts = [];
-  const put = (geometry, position, axis, angle) => { parts.push(geometry.applyMatrix4(matrix.compose(position, turn.setFromAxisAngle(axis, angle), one))); };
-  CORNERS.forEach(([x, z], i) => put(pylonGeometry(), new THREE.Vector3(x, i === corner ? 0 : FALLEN.sink, z), fallAxis(i), i === corner ? FALLEN.lean : FALLEN.angle));
+  const put = (geometry, position, axis, angle) => { parts.push(geometry.clone().applyMatrix4(matrix.compose(position, turn.setFromAxisAngle(axis, angle), one))); };
+  CORNERS.forEach(([x, z], i) => put(pylon, new THREE.Vector3(x, i === corner ? 0 : FALLEN.sink, z), fallAxis(i), i === corner ? FALLEN.lean : FALLEN.angle));
   const pose = wreckPose(corner);
-  put(crownGeometry(), pose.crown.position, pose.crown.axis, pose.crown.angle);
-  put(haloGeometry(), pose.halo.position, pose.halo.axis, pose.halo.angle);
+  put(crown, pose.crown.position, pose.crown.axis, pose.crown.angle);
+  put(halo, pose.halo.position, pose.halo.axis, pose.halo.angle);
   const all = merge(parts);
   for (const g of parts) g.dispose();
   return all;
 }
 
-export function createWrecks({ ctx, group, eye }) {
+export function createWrecks({ ctx, group, eye, assets }) {
   /** key -> { key, x, y, z, line, side, mesh, last } */
   const wrecks = new Map(), geometries = new Map();
   let material = null, clock = 0;
@@ -68,12 +69,15 @@ export function createWrecks({ ctx, group, eye }) {
   const flames = quads('wreck-flames', CAP * PLUME.flames, [['iPos', 3], ['iSize', 4], ['iLife', 3]], WAR_FX_SHADERS.flames, { uTime: time, uFlicker: one }, 6, CARD);
   group.add(smoke.mesh, flames.mesh);
 
-  /** Instance data of every plume; only written when a wreck comes or goes. */
+  /** Instance data of every plume; only written when a wreck comes or goes or the load level changes. */
+  let drawnLevel = 0;
   function writePlumes() {
+    drawnLevel = load.level;
+    const puffs = byLoad(PLUME.puffs, PLUME.puffs, 30, 20);
     let n = 0, f = 0;
     for (const w of wrecks.values()) {
       const [cx, cz] = CORNERS[w.corner], seed = Math.abs(Math.sin(w.x * 12.9 + w.z * 78.2));
-      for (let k = 0; k < PLUME.puffs; k++) {
+      for (let k = 0; k < puffs; k++) {
         smoke.set(n++, [w.x, w.y + 3, w.z, seed, PLUME.height, PLUME.width, (k * 0.618034) % 1, 1, w.born, NEVER, 1, 0.75]);
       }
       for (let k = 0; k < PLUME.flames; k++) {
@@ -88,6 +92,12 @@ export function createWrecks({ ctx, group, eye }) {
     flames.commit(f);
   }
 
+  function geometryFor(corner) {
+    let geometry = geometries.get(corner);
+    if (!geometry) geometries.set(corner, geometry = wreckGeometry(assets().geometry, corner));
+    return geometry;
+  }
+
   function remove(w) {
     w.mesh.parent?.remove(w.mesh);
     wrecks.delete(w.key);
@@ -96,6 +106,8 @@ export function createWrecks({ ctx, group, eye }) {
 
   return {
     wrecks,
+    /** A fabricator falls in the middle of a fight: what it leaves is ready before. */
+    warm() { for (let corner = 0; corner < CORNERS.length; corner++) geometryFor(corner); },
     /** One wreck row; `wait` while its collapse still draws the pieces. */
     report(key, line, side, x, y, z, corner, wait) {
       let w = wrecks.get(key);
@@ -108,8 +120,7 @@ export function createWrecks({ ctx, group, eye }) {
           material.uniforms.opGlow.value = 0.3;
         }
         const c = CORNERS[corner] ? corner : 0;
-        if (!geometries.has(c)) geometries.set(c, wreckGeometry(c));
-        const mesh = new THREE.Mesh(geometries.get(c), material.material);
+        const mesh = new THREE.Mesh(geometryFor(c), material.material);
         mesh.name = `invasion-outpost-wreck-${key}`;
         mesh.position.set(x, y, z);
         mesh.castShadow = mesh.receiveShadow = true;
@@ -126,6 +137,7 @@ export function createWrecks({ ctx, group, eye }) {
     update(dt) {
       clock += dt;
       time.value = clock;
+      if (drawnLevel !== load.level) writePlumes();
       const c = ctx.scene?.fog?.color;
       if (c) { fog.value.copy(c); light.value = Math.max(0.3, Math.min(1, (c.r * 0.3 + c.g * 0.55 + c.b * 0.15) * 3.2)); }
       // Embers still breathe in what is left of its vents.

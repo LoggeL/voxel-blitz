@@ -23,7 +23,7 @@ export function create(ctx) {
   document.head.appendChild(link);
 
   const gun = createGun(ctx), marks = createMarks(ctx), shot = createShot(ctx, gun);
-  let note = null, asked = -Infinity, warmed = false, clock = 0, padAt = -Infinity;
+  let note = null, asked = -Infinity, clock = 0, padAt = -Infinity;
   // The engine's clock, carried on between snapshots: it follows a server that runs late, which wall time does not.
   let serverNow = 0, stamp = 0;
   let serial = 0, counted = 0, firedSerial = 0, hitSerial = 0, laidFor = 0, movedAt = -Infinity;
@@ -88,15 +88,10 @@ export function create(ctx) {
   }
 
   return {
+    warm(group) { shot.warm(group); },
     update(dt) {
       const step = Math.min(0.25, Math.max(0, dt || 0));
       clock += step; serverNow += step * 1000;
-      if (!warmed && ctx.renderer?.compileAsync && ctx.scene && ctx.camera) {
-        warmed = true;
-        const group = new ctx.THREE.Group();
-        shot.warm(group);
-        void ctx.renderer.compileAsync(group, ctx.camera, ctx.scene).catch(() => {});
-      }
       const s = state(), now = serverNow, row = s?.s ?? null;
       if (row) follow(row, now);
       if (s && s.c >= 100 && input.padButtons?.held?.scoreboard) padAt = clock;

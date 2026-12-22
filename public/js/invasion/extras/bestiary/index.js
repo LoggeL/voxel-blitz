@@ -113,6 +113,7 @@ export function create(ctx) {
 
   return {
     coins, cables, thieves,
+    warm() { coins.build(); cables.build(); thieves.build(); },
     update(dt, frame) {
       const step = Math.min(0.1, Math.max(0, dt || 0)), camera = frame?.camera ?? ctx.camera, now = state();
       time = (time + step) % 36000;

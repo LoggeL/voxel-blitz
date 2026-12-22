@@ -124,6 +124,13 @@ export function create(ctx) {
     return core;
   }
 
+  /** The materials are shared and stay until dispose. */
+  function warm(target) {
+    const core = build(-1, 1, 0, 0, 0, 0);
+    cores.delete(core.id);
+    target.add(core.holder);
+  }
+
   function remove(core) {
     group.remove(core.holder);
     cores.delete(core.id);
@@ -278,6 +285,7 @@ export function create(ctx) {
   return {
     /** Diagnostics and tests. */
     cores,
+    warm,
     update(dt) {
       clock += dt;
       for (const core of cores.values()) step(core, dt);

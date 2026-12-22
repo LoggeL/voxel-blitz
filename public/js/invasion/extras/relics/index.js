@@ -312,6 +312,7 @@ export function create(ctx) {
       if (typeof entry[0] === 'string' && entry[0].startsWith('x_relics_')) EVENTS[entry[0].slice(9)]?.(entry);
     },
     avatars(dt) { carriers.update(dt); },
+    warm(target) { field.warm(target); },
     update(dt, { serverTime, camera }) {
       clock += dt;
       if (!own && !hands?.relic && !field.rows.size && !carriers.size && !flight.busy()) { if (ctx.input?.handsTaken) ctx.input.setHandsTaken(false); card.render(null); return; }

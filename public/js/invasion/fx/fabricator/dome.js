@@ -10,6 +10,7 @@
  */
 import * as THREE from '../../../vendor/three.module.js';
 import { DOME, SHIELD_STATE } from '../../../../../shared/invasion/fabricator.js';
+import { uploadInstances } from '../../../weapons/instancing.js';
 import { UNIT_STATE } from '../../../../../shared/invasion/wire.js';
 import { MUZZLES } from '../../units/models/bulwark.js';
 
@@ -146,19 +147,13 @@ export function createDefenceFx({ ctx, parent, eye }) {
   const feedMaterial = new THREE.ShaderMaterial({ ...LIGHT, vertexShader: FEED_VERTEX, fragmentShader: FEED_FRAGMENT, uniforms: { uTime: time } });
   const feeds = new THREE.InstancedMesh(feedGeometry, feedMaterial, FEEDS);
   feeds.count = 0;
-  feeds.frustumCulled = false;
+  feeds.visible = feeds.frustumCulled = false;
   feeds.userData.noShadow = true;
   feeds.renderOrder = 4;
   group.add(feeds);
   for (let i = 0; i < 4; i++) free.push(make());
 
-  let warmed = false, feedAt = 0;
-  function warm() {
-    const { renderer, scene, camera } = ctx;
-    if (warmed || !renderer?.compileAsync || !scene || !camera) return;
-    warmed = true;
-    void renderer.compileAsync(group, camera, scene).catch(() => {});
-  }
+  let feedAt = 0;
 
   ctx.fx?.registerStyle?.('pd', { color: '#fff0c0', width: 2.4, len: 70, blast: 'bolt' });
 
@@ -180,7 +175,8 @@ export function createDefenceFx({ ctx, parent, eye }) {
       }
     }
     feeds.count = n;
-    feeds.instanceMatrix.needsUpdate = true;
+    feeds.visible = n > 0;
+    uploadInstances(feeds);
   }
 
   const handlers = {
@@ -242,7 +238,6 @@ export function createDefenceFx({ ctx, parent, eye }) {
       domes.delete(key);
     },
     update(dt) {
-      warm();
       time.value = (time.value + dt) % 3600;
       const eyeAt = ctx.camera?.position;
       for (const d of domes.values()) {
