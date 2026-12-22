@@ -99,7 +99,10 @@ export function acousticPosition(sample, source, listener) {
   return listener.map((v, axis) => v + direction[axis] / length * distance);
 }
 
-function setParam(param, value, now, immediate, timeConstant = 0.035) {
+/** `aim` remembers the value each parameter is heading for: a voice is sampled 12 times a second and mostly hears the same room. */
+function setParam(aim, slot, param, value, now, immediate, timeConstant = 0.035) {
+  if (!immediate && aim[slot] === value) return;
+  aim[slot] = value;
   param.cancelScheduledValues(now);
   if (immediate) param.setValueAtTime(value, now);
   else param.setTargetAtTime(value, now, timeConstant);
@@ -127,6 +130,7 @@ export function buildEnvironmentVoice(context, input, panner, graph, bus) {
     preDelay.connect(send).connect(destination);
     return send;
   });
+  const aim = [];
   return { filter, gain, preDelay, sends, sample: null,
     update(sample, { kind, self = false, immediate = false, underwater = false } = {}) {
       this.sample = sample;
@@ -136,11 +140,11 @@ export function buildEnvironmentVoice(context, input, panner, graph, bus) {
       const distance = self ? 0 : Math.max(0, sample.pathLength - 7);
       const air = Math.max(1800, 20000 / (1 + distance * 0.024));
       const cutoff = self ? nyquist : Math.min(nyquist, sample.lowpassHz, air);
-      setParam(filter.frequency, underwater ? Math.min(cutoff, 1150) : cutoff, now, immediate);
-      setParam(gain.gain, (self ? 1 : sample.gain) * (underwater ? 0.76 : 1), now, immediate);
+      setParam(aim, 0, filter.frequency, underwater ? Math.min(cutoff, 1150) : cutoff, now, immediate);
+      setParam(aim, 1, gain.gain, (self ? 1 : sample.gain) * (underwater ? 0.76 : 1), now, immediate);
       // Room span is an average across the full enclosure. Early reflections
       // arrive from the nearest surfaces. Slew slowly to avoid pitch bends.
-      setParam(preDelay.delayTime, sample.preDelaySeconds * 0.42, now, immediate, 0.45);
+      setParam(aim, 2, preDelay.delayTime, sample.preDelaySeconds * 0.42, now, immediate, 0.45);
       // Interpolate fixed responses rather than changing a convolver buffer in
       // flight. This keeps moving across a doorway or destroying a roof smooth.
       const decay = sample.decaySeconds;
@@ -152,7 +156,7 @@ export function buildEnvironmentVoice(context, input, panner, graph, bus) {
       const field = underwater ? 0 : outdoorReturn(kind, sample);
       for (let i = 0; i < sends.length; i++) {
         const level = Math.hypot(wet * Math.sqrt(weights[i]), field * FIELD_RETURN[i]);
-        setParam(sends[i].gain, level, now, immediate);
+        setParam(aim, 3 + i, sends[i].gain, level, now, immediate);
       }
     },
     dispose() {

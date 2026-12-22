@@ -11,6 +11,7 @@
 // sources (explosions, tank fire, destruction booms) audible to 400 m. A
 // `lowpass` (Hz) inserts a filter for the distant, muffled "far layer".
 import { acousticPosition, buildEnvironmentVoice } from './environment.js';
+import { byLoad, load } from '../engine/load-level.js';
 
 export const MAX_POSITIONAL_VOICES = 24;
 export const VOICE_PRIORITY = Object.freeze({ ambient: 0, loop: 1, weapon: 2, anchor: 3 });
@@ -19,9 +20,13 @@ export const VOICE_RANGES = Object.freeze({
   far: Object.freeze({ refDistance: 12, maxDistance: 400, rolloffFactor: 0.9 }),
 });
 const MAX_VOICES = 48;
+/** Every spatial voice is a convolution on the audio thread: a struggling machine carries fewer. */
+const positionalCap = () => byLoad(MAX_POSITIONAL_VOICES, MAX_POSITIONAL_VOICES, 20, 14);
 const MAX_HUMAN_VOICES = 4;
 const CLEANUP_GRACE = 0.5;
 const FIRE_LIMIT = { lmg: 6, revolver: 4 };
+const AXES = ['positionX', 'positionY', 'positionZ'];
+const voicePriority = opts => Math.max(0, Math.min(3, Number(opts?.priority) || 0));
 
 export class VoicePool {
   constructor(engine) {
@@ -51,6 +56,11 @@ export class VoicePool {
     this._pruneVoices(now);
 
     const output = activeCtx.createGain();
+    // Refused here, before a panner and a room are built for a voice nobody will hear.
+    if (this._refuses(opts, now)) {
+      output.disconnect();
+      return output;
+    }
     let panner = null;
     let lowpass = null;
     let last = output;
@@ -67,7 +77,8 @@ export class VoicePool {
     if (opts && Array.isArray(opts.pos) && activeCtx.createPanner) {
       const range = VOICE_RANGES[opts.range] || VOICE_RANGES.near;
       panner = activeCtx.createPanner();
-      panner.panningModel = 'HRTF';
+      // Debris keeps its side but not its height once the machine struggles; shots and engines keep both.
+      panner.panningModel = load.level >= 2 && voicePriority(opts) === 0 ? 'equalpower' : 'HRTF';
       panner.distanceModel = 'inverse';
       panner.refDistance = range.refDistance;
       panner.maxDistance = range.maxDistance;
@@ -93,7 +104,7 @@ export class VoicePool {
       acousticKind: opts?.acousticKind || 'world',
       acousticAt: -Infinity,
       acousticDeferred: false,
-      priority: Math.max(0, Math.min(3, Number(opts?.priority) || 0)),
+      priority: voicePriority(opts),
       until: now + lifetime + CLEANUP_GRACE,
       timer: null,
       cleanups: [],
@@ -106,7 +117,7 @@ export class VoicePool {
     // quieter voices from stealing the blast before its first audio frame.
     // Include the new voice in selection so lower-priority arrivals cannot
     // evict an all-important pool. Equal priorities retain FIFO behavior.
-    while (this._positional.length > MAX_POSITIONAL_VOICES) {
+    while (this._positional.length > positionalCap()) {
       this._cleanupVoice(this._leastImportantVoice(this._positional));
     }
     while (this._voices.length > MAX_VOICES) {
@@ -122,6 +133,19 @@ export class VoicePool {
     }
     return output;
   }
+
+  /** A full pool gives up its least important voice. True when that would be the newcomer. */
+  _refuses(opts, now) {
+    const list = Array.isArray(opts?.pos) && this._positional.length >= positionalCap() ? this._positional
+      : this._voices.length >= MAX_VOICES ? this._voices : null;
+    if (!list) return false;
+    const priority = voicePriority(opts);
+    for (const voice of list) if (voice.priority <= priority || voice.until <= now + CLEANUP_GRACE) return false;
+    return true;
+  }
+
+  /** False for an output the full pool refused or has retired: nothing needs to be built into it. */
+  live(output) { return this._byOutput.has(output); }
 
   acquireFire(key, opts, lifetime) {
     const routing = { priority: VOICE_PRIORITY.weapon, ...opts };
@@ -146,7 +170,7 @@ export class VoicePool {
     // If only a local slot would be freed, wait for positional admission:
     // a rejected remote cue cannot retire audible local feedback.
     const oldest = active.length >= limit ? this._byOutput.get(active[0].out) : null;
-    if (oldest && (oldest.panner || !Array.isArray(opts?.pos) || this._positional.length < MAX_POSITIONAL_VOICES)) {
+    if (oldest && (oldest.panner || !Array.isArray(opts?.pos) || this._positional.length < positionalCap())) {
       this._cleanupVoice(oldest);
     }
     const output = this.acquire(opts, lifetime);
@@ -322,14 +346,19 @@ export class VoicePool {
 
   _movePanner(panner, pos, activeCtx, immediate = true) {
     if (panner.positionX) {
-      ['X', 'Y', 'Z'].forEach((axis, index) => {
-        const parameter = panner[`position${axis}`];
-        if (immediate) parameter.setValueAtTime(pos[index], activeCtx.currentTime);
+      const now = activeCtx.currentTime;
+      const aim = panner.vbAim ??= [NaN, NaN, NaN];
+      for (let i = 0; i < 3; i++) {
+        // Most sources stand still: a target already on its way needs no new event.
+        if (!immediate && aim[i] === pos[i]) continue;
+        aim[i] = pos[i];
+        const parameter = panner[AXES[i]];
+        if (immediate) parameter.setValueAtTime(pos[i], now);
         else {
-          parameter.cancelScheduledValues(activeCtx.currentTime);
-          parameter.setTargetAtTime(pos[index], activeCtx.currentTime, 0.025);
+          parameter.cancelScheduledValues(now);
+          parameter.setTargetAtTime(pos[i], now, 0.025);
         }
-      });
+      }
     } else {
       panner.setPosition(pos[0], pos[1], pos[2]);
     }

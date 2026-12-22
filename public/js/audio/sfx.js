@@ -10,6 +10,7 @@ import { renderBreath } from './breath.js';
 // master graph; VoicePool owns every bounded output graph; synthesis modules
 // are pure graph builders.
 import { AudioEngine } from './engine.js';
+import { byLoad } from '../engine/load-level.js';
 import { quarryMaterial } from '../../../shared/quarry-rules.js';
 import { quarryContact } from './quarry.js';
 import { ChargeLoop } from './charge.js';
@@ -491,6 +492,11 @@ function copyOptions(value) {
   };
 }
 
+/** A cue that waits for the context to start must not follow later changes; one that sounds now needs no copy. */
+function heldOptions(value) {
+  return engine.ctx?.state === 'running' ? value : copyOptions(value);
+}
+
 function positionOf(value) {
   if (Array.isArray(value)) return value;
   return value && Array.isArray(value.pos) ? value.pos : null;
@@ -666,6 +672,13 @@ function prepareLiveSamples() {
 
 function addCleanup(output, cleanup) {
   pool.addCleanup(output, cleanup);
+}
+
+// The synthetic layer sits 12 dB under its recording. Across the field the recording covers it, and it is most
+// of a shot's graph. The bolt guns keep theirs: it carries their echo.
+function layerLost(key, options) {
+  if (key === 'sniper' || key === 'kraber') return false;
+  return !!positionOf(options) && listenerDistance(positionOf(options)) > byLoad(40, 32, 20, 10);
 }
 
 function createReportLayer(output, gain) {
@@ -1320,7 +1333,7 @@ export const sfx = {
   },
 
   fire(key, options) {
-    const deferred = copyOptions(options);
+    const deferred = heldOptions(options);
     if (key === 'flamethrower') {
       if (!engine.ensure()) return;
       ensureAudioModules();
@@ -1333,6 +1346,7 @@ export const sfx = {
         // Share the six-output rapid-fire budget; the rotary report has its own
         // recording rate, gain and short transient so it stays clear at 1200 RPM.
         const output = pool.acquireFire('lmg', worldOutputOptions(deferred, 'fire'), MINIGUN_REPORT.lifetime);
+        if (!pool.live(output)) return;
         const at = engine.ctx.currentTime;
         output.gain.setValueAtTime(output.gain.value, at);
         output.gain.setValueAtTime(output.gain.value, at + MINIGUN_REPORT.lifetime - 0.025);
@@ -1342,6 +1356,7 @@ export const sfx = {
           || (choice.slot !== 'weapons.minigun.fire'
             && samples.play('weapons.minigun.fire', output, choice))
           || samples.play('weapons.lmg.fire', output, choice);
+        if (sampled && layerLost(key, deferred)) return;
         const reportOutput = sampled ? createReportLayer(output, MINIGUN_REPORT.layerGain) : output;
         renderMinigunReport(reportOutput, primitives, { sampled });
         return;
@@ -1350,6 +1365,7 @@ export const sfx = {
       const charge = deferred && !Array.isArray(deferred) && Number.isFinite(deferred.charge)
         ? deferred.charge : 1;
       const output = pool.acquireFire(key, worldOutputOptions(deferred, 'fire'), profile.lifetime);
+      if (!pool.live(output)) return;
       if (key === 'knife') {
         const choice = { ...pickaxeSampleChoice(pickaxeSwingIndex++), gain: profile.sampleGain };
         if (samples.play(choice.slot, output, choice)
@@ -1366,11 +1382,12 @@ export const sfx = {
       // DOPPLER's two recorded pulses must stay exactly 33 ms apart.
       if (key !== 'doppler') take.rate *= primitives.rnd(.978, 1.022);
       const sampled = samples.play(slot, output, take);
+      const remote = !!positionOf(deferred);
+      if (remote) remoteCycle(output, primitives, samples, key);
+      if (sampled && layerLost(key, deferred)) return;
       const reportOutput = sampled
         ? createReportLayer(output, profile.layerGain)
         : output;
-      const remote = !!positionOf(deferred);
-      if (remote) remoteCycle(output, primitives, samples, key);
       renderFireReport(key, reportOutput, primitives, engine.echoIn, addCleanup, output, {
         includeMechanics: remote,
         charge,
@@ -1715,7 +1732,7 @@ export const sfx = {
    * fabricate).
    */
   glaiveCue(cue, options = null) {
-    const deferred = copyOptions(options);
+    const deferred = heldOptions(options);
     const head = !!(deferred && !Array.isArray(deferred) && deferred.head);
     if (cue === 'fabricate' || cue === 'fabricated') {
       run('glaiveCue', () => {
@@ -1741,7 +1758,7 @@ export const sfx = {
   impact(kind, volume = 1, options) {
     if (kind === 'dirt') kind = 'gravel';
     if (!Object.hasOwn(IMPACT_PARAMS, kind) || !Number.isFinite(volume) || volume <= 0) return;
-    const deferred = copyOptions(options);
+    const deferred = heldOptions(options);
     const pos = positionOf(deferred);
     if (pos && (pos.length !== 3 || !pos.every(Number.isFinite))) return;
     const armor = kind === 'metal' && (!pos || deferred.armor);
@@ -1764,6 +1781,7 @@ export const sfx = {
       const rate = primitives.rnd(.92, 1.08);
       const lifetime = (samples.getBuffer(slot)?.duration || .45) / rate + delay + .035;
       const output = pool.acquire({ ...outputOptions(deferred), priority: debris ? 0 : 1, acousticKind: 'impact' }, lifetime);
+      if (!pool.live(output)) return;
       if (slot && samples.play(slot, output, { gain, rate, delay })) return;
       fractureFallback(output, kind, gain, delay);
     });
@@ -1804,7 +1822,7 @@ export const sfx = {
   },
 
   mine(type, broken, pos) {
-    const deferred = copyOptions(pos);
+    const deferred = heldOptions(pos);
     run('impact', () => {
       // The block's own dig take first; the generic contact chain stays as fallback.
       const has = (slot) => !!samples.getBuffer(slot);
@@ -1974,7 +1992,7 @@ export const sfx = {
   footstep(volume = 0.45, options = null) {
     if (!Number.isFinite(volume) || volume <= 0) return;
     volume = Math.min(1, volume);
-    const deferred = copyOptions(options);
+    const deferred = heldOptions(options);
     run('footstep', () => {
       const pos = positionOf(deferred);
       const positional = !!pos;
@@ -1987,6 +2005,7 @@ export const sfx = {
       const { slot } = choice;
       const lifetime = slot ? samples.getBuffer(slot).duration / choice.rate : 0.3;
       const output = pool.acquire(worldOutputOptions(deferred, 'footstep'), lifetime);
+      if (!pool.live(output)) return;
       if (slot) {
         let target = output;
         if (!positional && engine.ctx.createStereoPanner) {
@@ -2022,7 +2041,7 @@ export const sfx = {
   landing(intensity, options = null) {
     if (!Number.isFinite(intensity) || intensity <= 0) return;
     const weight = Math.min(1, intensity);
-    const deferred = copyOptions(options);
+    const deferred = heldOptions(options);
     run('footstep', () => {
       const level = foleyLevel(positionOf(deferred));
       if (!level) return;
@@ -2060,7 +2079,7 @@ export const sfx = {
 
   bulletWhiz(volume = 0.5, options = null) {
     if (!Number.isFinite(volume) || volume <= 0) return;
-    const deferred = copyOptions(options);
+    const deferred = heldOptions(options);
     run('bulletWhiz', () => {
       // The three takes last 250 to 270 ms. A partial bank still rotates
       // between every available recording, at the authored playback rate.
@@ -2069,6 +2088,7 @@ export const sfx = {
       const slot = slots.length ? slots[bulletWhizIndex++ % slots.length] : null;
       const lifetime = (samples.getBuffer(slot)?.duration || .27) + .04;
       const output = pool.acquire({ ...outputOptions(deferred), priority: 1, acousticKind: 'impact' }, lifetime);
+      if (!pool.live(output)) return;
       if (slot && samples.play(slot, output, { gain: volume })) return;
       const at = primitives.nowT();
       const pan = positionOf(deferred) ? 0 : (Math.random() < .5 ? -1 : 1) * primitives.rnd(.6, .95);
@@ -2189,7 +2209,7 @@ export const sfx = {
   /** Release: an arm swing whoosh whose weight scales with the charge. */
   grenadeThrow(charge = 0.5, options) {
     const strength = Math.max(0, Math.min(1, Number(charge) || 0));
-    const deferred = copyOptions(options);
+    const deferred = heldOptions(options);
     run('grenadeThrow', () => {
       const output = pool.acquire({ ...outputOptions(deferred), priority: 1 }, .5);
       const at = primitives.nowT();
@@ -3040,6 +3060,7 @@ export const sfx = {
       const length = (samples.getBuffer(slot)?.duration || .46) / rate;
       const output = pool.acquire({ pos: at, priority: 0, acousticKind: 'impact' },
         Math.max(length, glance ? .83 : .24) + .035);
+      if (!pool.live(output)) return;
       if (!slot || !samples.play(slot, output, { gain, rate })) {
         fractureFallback(output, kind, gain);
         return;

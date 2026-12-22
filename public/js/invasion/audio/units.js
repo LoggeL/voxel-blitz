@@ -5,6 +5,7 @@
  */
 import { UNIT_STATE } from '../../../../shared/invasion/wire.js';
 import { isQuiet } from '../../../../shared/invasion/extras/bestiary.js';
+import { byLoad } from '../../engine/load-level.js';
 import { clamp, distanceGain, airCutoff, createPanner, placePanner } from './mixer.js';
 import { startLoop } from './bank.js';
 import { profileFor } from './profiles.js';
@@ -12,7 +13,6 @@ import * as S from './synth.js';
 
 export const LOOP_SLOTS = 6;
 const ASSIGN_S = 0.15;
-const STEPS_PER_FRAME = 3;
 const RELEASE_S = 0.7;
 const LOOP_GAIN = { servo: 0.34, buzz: 0.42, turbine: 0.6, rotor: 0.62, treads: 0.59 };
 const BASE_HZ = { servo: 420, buzz: 235, turbine: 92, rotor: 128, treads: 72 };
@@ -139,7 +139,7 @@ export class UnitSounds {
       const opts = stepOptions(unit, profileFor(unit.def));
       return { unit, opts, score: opts.priority * distanceGain(this.mixer.distanceTo(opts.pos), opts.ref, opts.max, opts.rolloff) };
     }).sort((a, b) => b.score - a.score);
-    for (let i = 0; i < ranked.length && i < STEPS_PER_FRAME; i++) {
+    for (let i = 0; i < ranked.length && i < byLoad(3, 2, 2, 1); i++) {
       if (!(ranked[i].score > 0)) break;
       const { unit, opts } = ranked[i], prof = profileFor(unit.def);
       this.mixer.play(S.footstep(prof.size, prof.gait), opts);
