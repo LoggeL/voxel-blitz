@@ -7,7 +7,7 @@ const point = new Vector3(), local = new Vector3();
 export function projectAimReticle(camera, yaw, pitch) {
   if (!camera || !Number.isFinite(yaw) || !Number.isFinite(pitch)) return { x: 0.5, y: 0.5 };
   const direction = fwdFromAngles(yaw, pitch);
-  camera.updateMatrixWorld(true);
+  camera.updateWorldMatrix(true, false);    // the camera alone: the whole viewmodel hangs below it
   point.set(direction.x, direction.y, direction.z).multiplyScalar(100).add(camera.position);
   const ahead = local.copy(point).applyMatrix4(camera.matrixWorldInverse);
   if (ahead.z >= 0) {

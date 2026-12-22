@@ -647,7 +647,7 @@ export class ConquestHud {
     const alive = !!self && self.state !== 'dead' && self.hp > 0;
     const seated = this.seated;
     // THREE refreshes matrixWorldInverse only while rendering; project with this frame's pose.
-    camera?.updateMatrixWorld?.();
+    camera?.updateWorldMatrix?.(true, false);
     const angles = cameraAngles(camera);
     const eye = cameraPosition(camera);
     const yaw = angles?.yaw ?? (Number.isFinite(self?.yaw) ? self.yaw : 0);

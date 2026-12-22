@@ -74,7 +74,7 @@ export function updateSmokeUniforms(uniforms, fields, now, camera) {
   }
   uniforms.smokeCount.value = count;
   if (count) {
-    camera.updateMatrixWorld();
+    camera.updateWorldMatrix(true, false);
     uniforms.smokeProjectionInverse.value.copy(camera.projectionMatrixInverse);
     uniforms.smokeCameraWorld.value.copy(camera.matrixWorld);
     uniforms.smokeEye.value.setFromMatrixPosition(camera.matrixWorld);
