@@ -12,7 +12,7 @@ const gpu = (factor) => {
 };
 const cpu = (factor) => ({ workMs: REFERENCE.workMs * factor, waveMs: estimateProcessor(REFERENCE.workMs * factor) });
 const line = (medianMs, extra = {}) => ({ medianMs, p95Ms: medianMs + 9, late: 0, lost: 0, sent: 44, pageMs: medianMs + 2, downMbit: 48, ...extra });
-const sample = (extra = {}) => ({ build: '0.4.0 · abc1234', graphics: gpu(1.1), processor: cpu(1), link: line(31), server: { busyPercent: 14, loopP95Ms: 6 }, match: null, ...extra,
+const sample = (extra = {}) => ({ build: '0.4.0 · abc1234', graphics: gpu(1.1), processor: cpu(0.6), link: line(31), server: { busyPercent: 14, loopP95Ms: 6 }, match: null, ...extra,
   machine: { gpu: 'NVIDIA GeForce RTX 3060', software: false, webgl2: true, cores: 12, memoryGb: 8, ...view, pixels: 2073600, refreshHz: 60, browser: 'Chrome 143', os: 'Windows',
     preference: 'auto', tier: 'high', dynamicResolution: true, fpsCap: 0, battery: null, ...extra.machine } });
 const match = (fps, extra = {}) => ({ fps, p50: 1000 / fps, p95: 1500 / fps, p99: 2000 / fps, scriptMs: 5, pingMs: 34, capFps: 0, loadLevel: 0, ...extra });

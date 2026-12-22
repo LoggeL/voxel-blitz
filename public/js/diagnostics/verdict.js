@@ -31,21 +31,22 @@ export const LIMITS = Object.freeze({
 });
 
 /**
- * What a 40-unit wave costs on the reference machine (Apple M5 Pro, 1920x1080) and what it draws.
- * `gpuMs`, `mtris` and `draws`: tools/invasion/perf-bench.mjs, scene horde, 2026-12-22. `scriptMs`: half of the script
- * time of that run, the goal of the performance round. Measure both again when the renderer changes a lot.
+ * What a 40-unit wave costs on the reference machine (Apple M5 Pro, 1920x1080) and what it draws: medians of
+ * tools/invasion/perf-bench.mjs, scene horde, 2026-12-22, before that week's performance round. `scriptMs` of LOW and
+ * MEDIUM is one number, their difference was noise; ULTRA is estimated. Set these again from the same bench whenever
+ * the game gets faster, or the check blames computers that keep up.
  * `scale` is the pixel ratio cap of the tier (engine/graphics-quality.js).
  */
-const LOW_WAVE = { gpuMs: 4.0, scriptMs: 8.5, mtris: 1.7, draws: 586, scale: 1 };
+const LOW_WAVE = { gpuMs: 4.0, scriptMs: 14.6, mtris: 1.7, draws: 586, scale: 1 };
 export const WAVE = Object.freeze({
   minimum: Object.freeze({ ...LOW_WAVE, scale: 0.72 }), // LOW with fewer pixels
   low: Object.freeze(LOW_WAVE),
-  medium: Object.freeze({ gpuMs: 4.9, scriptMs: 8.5, mtris: 1.8, draws: 708, scale: 1 }),
-  high: Object.freeze({ gpuMs: 11.5, scriptMs: 12, mtris: 3.0, draws: 1100, scale: 1.35 }),
-  ultra: Object.freeze({ gpuMs: 14, scriptMs: 12, mtris: 3.4, draws: 1100, scale: 2 }),
+  medium: Object.freeze({ gpuMs: 4.9, scriptMs: 14.6, mtris: 1.8, draws: 708, scale: 1 }),
+  high: Object.freeze({ gpuMs: 11.5, scriptMs: 19.9, mtris: 3.0, draws: 1100, scale: 1.35 }),
+  ultra: Object.freeze({ gpuMs: 14, scriptMs: 19.9, mtris: 3.4, draws: 1100, scale: 2 }),
 });
 /** The same machine in the check's own benchmarks (gpu-bench.js, cpu-bench.js): middle of five runs in Chrome, 2026-12-22. */
-export const REFERENCE = Object.freeze({ fillMs: 0.04, triMs: 0.67, drawMs: 0.5, workMs: 1.8, megapixels: 1920 * 1080 / 1e6 });
+export const REFERENCE = Object.freeze({ fillMs: 0.04, triMs: 0.67, drawMs: 0.5, workMs: 1.6, megapixels: 1920 * 1080 / 1e6 });
 
 const TIERS = ['low', 'medium', 'high'];
 /** Frames per second of a big wave when only this part counts; the display shows no more than 60 of them here. */
@@ -224,7 +225,7 @@ export function judge(report) {
     const text = matchText ? `${matchText}, and the game's script was not the reason.` : expect(graphics.waveMs[machine.tier], LIMITS.graphics);
     result = done(limit, strained ? 'BIG WAVES PUSH YOUR GRAPHICS CARD' : 'YOUR GRAPHICS CARD IS THE LIMIT', text + pingText, computerSteps(report, limit));
   } else if (limit === 'processor') {
-    const text = matchText ? `${matchText}${finite(low.scriptMs) ? `: the script needed ${ms(low.scriptMs)} ms per picture, 60 FPS leave ${LIMITS.processor.good}` : ''}.`
+    const text = matchText ? `${matchText}${finite(low.scriptMs) ? `: the game's own work took ${ms(low.scriptMs)} ms per picture, and 60 FPS leave room for ${LIMITS.processor.good}` : ''}.`
       : expect(processor.waveMs[machine.tier], LIMITS.processor);
     result = done(limit, strained ? 'BIG WAVES PUSH YOUR PROCESSOR' : 'YOUR PROCESSOR IS THE LIMIT', text + pingText, computerSteps(report, limit));
   } else if (limit === 'connection') {
@@ -260,7 +261,7 @@ export function describeRows(report, ratings = rateReport(report)) {
   if (processor) add('processor', 'Processor', `${fpsText(processor.waveMs[machine.tier] ?? processor.waveMs.medium, LIMITS.processor)} FPS in a big wave on ${TIER_NAMES[machine.tier] || 'MEDIUM'}`);
   if (link) {
     const missing = (link.late || 0) + (link.lost || 0);
-    add('connection', 'Connection', [finite(link.medianMs) ? `ping ${int(link.medianMs)} ms · p95 ${int(link.p95Ms)}` : 'no reply',
+    add('connection', 'Connection', [finite(link.medianMs) ? `ping ${ms(link.medianMs)} ms · p95 ${int(link.p95Ms)}` : 'no reply',
       missing ? `${missing}/${link.sent} late or lost` : '',
       finite(link.pageMs) && link.pageMs - link.medianMs >= 20 ? `in the page ${int(link.pageMs)}` : '',
       finite(link.downMbit) ? `${link.downMbit >= 100 ? '100+' : ms(link.downMbit)} Mbit/s` : ''].filter(Boolean).join(' · '));
