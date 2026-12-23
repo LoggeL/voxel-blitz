@@ -35,6 +35,10 @@ for (const mesh of store.group.children) mesh.geometry.addEventListener('dispose
 store.applyBlockDelta(20, 0, 20);
 assert.equal(store.stats.queued, 0, 'unloaded terrain must not queue a mesh');
 
+// How many rebuilds fit a frame is not a question of this machine's load: stop the clock.
+const clock = performance.now;
+performance.now = () => 0;
+for (const rec of store.chunks.values()) rec.buildMs = 0;
 // Edits far from the view queue first; the budget still rebuilds the nearest first.
 assert.equal(MAX_REBUILDS_PER_FRAME, 3, 'large worlds rebuild three chunks per frame');
 const rebuilt = [];
@@ -63,6 +67,7 @@ assert(store.stats.chunks <= 169);
 const pending = store.stats.pendingLoads;
 assert.equal(store.update(), MAX_REBUILDS_PER_FRAME, 'streaming loads use the same budget');
 assert.equal(store.stats.pendingLoads, pending - MAX_REBUILDS_PER_FRAME);
+performance.now = clock;
 store.setViewPosition({ x: 16, z: 16 });
 assert(store.stats.chunks <= 169);
 store.buildAll();
@@ -148,7 +153,7 @@ const farScene = new THREE.Scene();
 let coarseReads = 0;
 const far = new FarTerrain(farScene, (x, y, z) => { coarseReads++; return relief(x, y, z); }, reliefDims, { step: 16, groundHeight: 24 });
 assert.equal(far.stats.tiles, 48 * 48);
-assert.equal(far.stats.draws, 1, 'one draw without a silhouette shell');
+assert.equal(far.stats.draws, 9, 'one draw per 256 m square without a silhouette shell');
 assert(far.stats.bytes < 3 * 1024 * 1024, 'far terrain geometry stays below 3 MiB');
 assert(coarseReads < 500000, `initial height queries bounded (${coarseReads})`);
 const heights = far.heightStats();
@@ -167,7 +172,7 @@ for (let tile = 0; tile < far.tiles; tile++) {
 assert(slopeTone.size > 1 && Math.min(...slopeTone) < Math.max(...flatTone), 'slope shade varies the painter colour');
 far.syncChunks({ chunks: new Map([['10,10', { meshes: [] }], ['11,10', { meshes: [] }]]) });
 assert.equal(far.stats.hidden, 2);
-const hiddenOffset = (10 + 10 * 48) * 36;
+const hiddenOffset = far.slots[10 + 10 * 48] * 36;
 assert(far.indices.subarray(hiddenOffset, hiddenOffset + 36).every(i => i === 0), 'loaded detail has no coincident LOD');
 far.syncChunks({ chunks: new Map([['11,10', { meshes: [] }]]) });
 assert(far.indices.subarray(hiddenOffset, hiddenOffset + 36).some(i => i !== 0), 'eviction restores far ground');
@@ -175,7 +180,7 @@ far.applyDeltas([{ x: 200, y: 20, z: 200 }]);
 assert(far.dirty.size <= 9); const dirty = far.dirty.size; far.update(); assert.equal(far.dirty.size, dirty - 4);
 let farDisposed = 0; far.geometry.addEventListener('dispose', () => farDisposed++); far.material.addEventListener('dispose', () => farDisposed++);
 far.dispose(); assert.equal(farDisposed, 2); assert.equal(farScene.children.length, 0);
-console.log(`Far terrain passed: ${far.tiles} tiles, one draw, <3 MiB, relief variance ${heights.variance.toFixed(1)}, slope shade, detail holes and disposal.`);
+console.log(`Far terrain passed: ${far.tiles} tiles, <3 MiB, relief variance ${heights.variance.toFixed(1)}, slope shade, detail holes and disposal.`);
 
 // --- Streamed grass tufts -----------------------------------------------------------------
 const tuftScene = new THREE.Scene();

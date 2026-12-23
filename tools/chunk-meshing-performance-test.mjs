@@ -15,18 +15,19 @@ const atlas = {
   faceTile: (id, face) => id * 6 + face,
   tileRect: () => ({ u0: 0.1, u1: 0.2, v0: 0.8, v1: 0.7 }),
 };
-// Captured from the pre-optimization mesher, including colours and atlas UVs.
+// Captured from the pre-optimization mesher, including colours and atlas UVs. The two with
+// damage were taken again when equally shaded quarter-cells began to join into one quad.
 const original = {
   'intact-floor': { hash: '18bfe1b021e2e0898a3e2233ddb11bd9dc0cd38f7ecac5ab690cf522f807c0b6', vertices: 3200, meshes: 1 },
-  'chipped-floor': { hash: 'e5f8ddfe055bfd6f85ebf15d1c52d83dc4892176910a60aebbf619211f6e1427', vertices: 89624, meshes: 1 },
-  'mixed-materials': { hash: '55c4bb1eb58c31f9c018b38114a251ee3e575fcf9af0616d64b708c576edb468', vertices: 24552, meshes: 4 },
+  'chipped-floor': { hash: 'ab0d235582060272814e69300ddfbee8ae1470cd0099a2275c6437459b013382', vertices: 73320, meshes: 1 },
+  'mixed-materials': { hash: '6991005a47d133a91b694b049d2113a55efd70eb46cd931e9e7f108c000f8e6c', vertices: 20156, meshes: 4 },
 };
 // In these three fixtures there are no spills. The only intentional change
 // is bit 4 of terrainAux.z for the exposed inside of a cut.
 const withFractures = {
   'intact-floor': original['intact-floor'].hash,
-  'chipped-floor': 'b3144f2deab2723f3dcd05801c38e48f20b0271c0afcafecef704056f31796e6',
-  'mixed-materials': '11158bc990a72d88c1db7b97d026e0bfdcbee46cd806e6e7a2f9994f98c10f51',
+  'chipped-floor': '600f3e76e16fffc37632d68e37b6f41bf4ad31d52c4bbe30b863ca14c942c4d1',
+  'mixed-materials': 'd53f39cc22d57c2035e5d73416f3fa69e54f9f3e5ab88c87204ffe2a6964bd98',
 };
 
 function makeFixture(kind) {
@@ -122,6 +123,7 @@ for (const kind of ['intact-floor', 'chipped-floor', 'mixed-materials']) {
 
     // Mock deterministic clock to verify near (8 ms / 4 chunks) vs far (5 ms / 3 chunks) budgets.
     let clock = 0, cost = 1.8;
+    for (const rec of store.chunks.values()) rec.buildMs = 0;   // measured on the real clock
     const rebuilt = [];
     const origRebuild = store.rebuildChunk.bind(store);
     store.rebuildChunk = (cx, cz, tracked) => {
@@ -146,8 +148,22 @@ for (const kind of ['intact-floor', 'chipped-floor', 'mixed-materials']) {
       assert.equal(n1, 3, 'two heavy near edits + one streaming load without starving loads');
       assert.ok(store.queued.has('38,32') && store.queued.has('39,32'), 'far dirty chunks stayed deferred past 5 ms');
 
+      // The same chunks hit again at once gather their edits instead of remeshing every frame.
+      store.applyBlockDelta(33 * 16 + 0, 0, 32 * 16 + 8);
+      rebuilt.length = 0;
+      store.dirtyQueue = store.dirtyQueue.filter((key) => !['38,32', '39,32'].includes(key));
+      store.update();
+      assert.ok(!rebuilt.includes('33,32'), 'a chunk remeshed a moment ago waits');
+      clock += 100;
+      store.update();
+      assert.ok(rebuilt.includes('33,32'), 'and shows the rest within 100 ms');
+      store.queued.delete('38,32'); store.queued.delete('39,32');
+      store.applyBlockDelta(38 * 16 + 8, 0, 32 * 16 + 8);
+      store.applyBlockDelta(39 * 16 + 8, 0, 32 * 16 + 8);
+
       // 2. Drain far dirty chunks: strictly capped by 5 ms budget & MAX_REBUILDS_PER_FRAME (3).
       rebuilt.length = 0;
+      clock += 500;
       store.applyBlockDelta(40 * 16 + 8, 0, 32 * 16 + 8);
       store.applyBlockDelta(41 * 16 + 8, 0, 32 * 16 + 8);
       cost = 3.0; // 2 far chunks = 6 ms >= 5 ms -> stops at 2 far edits + 1 load = 3
@@ -160,6 +176,7 @@ for (const kind of ['intact-floor', 'chipped-floor', 'mixed-materials']) {
 
       // 3. A 4-chunk near corner hit resolves in a SINGLE frame (up to MAX_NEAR_EDIT_REBUILDS = 4 within 8 ms).
       rebuilt.length = 0;
+      clock += 500;
       store.applyBlockDelta(40 * 16 + 8, 0, 32 * 16 + 8); // distant distraction
       store.applyBlockDelta(32 * 16, 0, 32 * 16);         // corner -> (32,32), (31,32), (32,31), (31,31)
       cost = 1.8; // 4 * 1.8 = 7.2 ms < 8 ms
@@ -264,6 +281,47 @@ for (const kind of ['intact-floor', 'chipped-floor', 'mixed-materials']) {
       assert.ok(skirtBesideChippedCliff > 0, 'raised smooth edge emits closing skirt beside chipped cliff');
     }
   } finally {
+    store.dispose();
+  }
+}
+
+// --- Far chunks draw in merged squares; an edit or the viewer coming near brings their own meshes back at once ---
+{
+  const dims = { sx: 1024, sy: 32, sz: 1024 };
+  const cells = new Map([['520,1,520', STONE]]);
+  const block = (x, y, z) => (x < 0 || z < 0 || x >= dims.sx || z >= dims.sz ? AIR : y <= 0 ? STONE : cells.get(`${x},${y},${z}`) ?? (y === 1 && !(x % 7) && !(z % 5) ? LEAVES : AIR));
+  const store = new ChunkStore(new THREE.Scene(), atlas, block, undefined, dims, {
+    mapId: 'frontier', streamRange: { minRadius: 8, initialRadius: 8, maxRadius: 8 },
+  });
+  const origNow = globalThis.performance.now.bind(globalThis.performance);
+  let clock = 0;
+  globalThis.performance.now = () => clock;
+  try {
+    store.setViewPosition({ x: 520, z: 520 }, { ensureNear: false });
+    while (store.loadQueue.length) { store.update(); clock += 16; }
+    const own = () => [...store.chunks.values()].flatMap((rec) => rec.meshes);
+    const drawn = () => [...own().filter((mesh) => mesh.visible), ...store.regions.group.children];
+    const triangles = (meshes) => meshes.reduce((sum, mesh) => sum + mesh.geometry.index.count / 3, 0);
+    const all = triangles(own());
+    for (let i = 0; i < 40; i++) { clock += 100; store.update(); }
+    const joined = store.regions.stats.joined;
+    assert.ok(joined >= 12 && drawn().length < own().length / 3, `most far chunks join (${drawn().length} draws for ${own().length} meshes)`);
+    assert.equal(triangles(drawn()), all, 'the squares draw every triangle once');
+    // An edit 6 chunks out: its square is chunks again in the frame that shows it.
+    cells.set('616,1,520', STONE);
+    store.applyBlockDelta(616, 1, 520);
+    store.update();
+    assert.equal(store.regions.stats.joined, joined - 1);
+    assert.ok(store.chunks.get('38,32').meshes.every((mesh) => mesh.visible));
+    assert.equal(triangles(drawn()), triangles(own()), 'nothing is missing or drawn twice after the edit');
+    for (let i = 0; i < 10; i++) { clock += 100; store.update(); }
+    assert.equal(store.regions.stats.joined, joined, 'and joins again once it is quiet');
+    store.setViewPosition({ x: 616, z: 520 }, { ensureNear: false });
+    store.update();
+    assert.ok(store.chunks.get('38,32').meshes.every((mesh) => mesh.visible), 'the viewer standing in a square sees its chunks');
+    assert.equal(triangles(drawn()), triangles(own()), 'chunks that left took their square with them');
+  } finally {
+    globalThis.performance.now = origNow;
     store.dispose();
   }
 }

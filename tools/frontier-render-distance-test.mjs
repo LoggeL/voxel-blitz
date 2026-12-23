@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from '../public/js/vendor/three.module.js';
 import { renderDistanceProfile, AdaptiveChunkRange } from '../public/js/engine/render-distance.js';
+import { load } from '../public/js/engine/load-level.js';
 import { installFarFog, configureSceneFarFog } from '../public/js/engine/fog-chunk.js';
 import { ChunkStore } from '../public/js/engine/chunks.js';
 import { FarTerrain } from '../public/js/engine/far-terrain.js';
@@ -42,6 +43,10 @@ for (let i = 0; i < 1200; i++) fast.update(1/60);
 assert.equal(fast.radius, profile.detail.maxRadius);
 fast.update(30);
 assert.equal(fast.radius, profile.detail.maxRadius, 'resume stall does not lower the range');
+load.level = 2;
+for (let i = 0; i < 1200; i++) fast.update(1/60);
+assert.equal(fast.radius, Math.max(profile.detail.minRadius, profile.detail.maxRadius - 2), 'a struggling machine keeps a smaller ring');
+load.level = 0;
 
 // Scene-scoped defines also bind materials added after map construction.
 installFarFog();
@@ -209,11 +214,11 @@ for (const tier of ['low', 'medium', 'high', 'ultra']) {
 const farScene = new THREE.Scene();
 const far = new FarTerrain(farScene, world.getBlock, world.dimensions, { step: profile.terrainStep, groundHeight: world.meta.groundLevel });
 assert.equal(far.stats.tiles, (sx / profile.terrainStep) * (sz / profile.terrainStep));
-assert.equal(far.stats.draws, 1, 'the far terrain is one draw');
+assert.equal(far.stats.draws, 9, 'the far terrain is one draw per 256 m square');
 assert(far.stats.bytes < 3 * 1024 * 1024, `far terrain geometry ${far.stats.bytes} B stays below 3 MiB`);
 let farMeshes = 0;
-farScene.traverse(object => { if (object.isMesh) farMeshes++; });
-assert.equal(farMeshes, 1);
+farScene.traverse(object => { if (object.isMesh && object.visible) farMeshes++; });
+assert.equal(farMeshes, 9, 'the squares are drawn, the mesh that holds them is not');
 const relief = far.heightStats();
 assert(relief.variance > 20, `sampled relief has height variance (${relief.variance.toFixed(1)})`);
 assert(relief.max <= FRONTIER_PLAN.heights.ridgeMax + 1.5, `no tower, spire or chimney lifts the far ground into a tent (max ${relief.max.toFixed(1)})`);

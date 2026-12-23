@@ -124,9 +124,11 @@ Any post shader failure falls back to direct rendering for good
     HIGH 2, ULTRA 4), debris included. Chunks left behind stay shaped (only
     their debris goes, one chunk further out), so a crossing remeshes about 10
     chunks on HIGH. A flying viewer (no block within 24 m below) leaves the
-    ring where it is. Edit remeshes get 5 ms a frame (at least one chunk); the
-    ring takes one chunk a frame, nearest first, and only when nothing else was
-    rebuilt in that frame.
+    ring where it is. Edit remeshes get 5 ms a frame (at least one chunk, less
+    under load); the ring takes one chunk a frame, nearest first, and only when
+    nothing else was rebuilt in that frame.
+  - The first edit of a chunk shows at once; further ones gather for 60 ms near
+    the view and 200 ms beyond it, longer with `load.level`.
 - **Smooth ground** (`ground-surface.js`, Frontier and Redrock, every tier):
   walkable ground is drawn as one surface mesh per chunk with warped material
   borders; organic rounding stays off the top voxel it covers. See
@@ -140,7 +142,11 @@ Any post shader failure falls back to direct rendering for good
   range streams in nearest first, three chunks a frame. The far terrain and the
   distant voxel shell are built in `ready()` after those chunks; their load-time
   scans read the raw voxel array, and the shell only sweeps the layers that hold
-  drawn cells in each 16 m record.
+  drawn cells in each 16 m record. The shell is drawn in 128 m squares and the
+  far ground in 256 m squares, so what is behind the camera costs nothing.
+  Chunks three and more away that stay quiet for half a second are merged into
+  4 × 4 squares (`chunk-regions.js`) and split again by an edit or an approach.
+  From load level 2 the detail range ends two chunks earlier.
 - **Arena shell rim** (`shared/world/boundary-rim.js`): the perimeter shell
   stays solid to the ceiling for containment, but only its lower 6-12 m are
   drawn; the courses above are left out of the meshes and the light bake so the
@@ -244,8 +250,10 @@ before the map is decoded (a worker posted to from a long synchronous build only
 starts once the main thread yields). Deltas that land during the bake replay
 when it finishes.
 
-Block deltas rebuild a ±16-voxel region and the affected sun columns, at most
-every 120 ms. Terrain, tufts, props and characters sample the same volume
+The worker keeps the light levels after the bake. Block deltas go to it as
+patches (a ±16-voxel region and the affected sun columns, at most every 120 ms,
+one in flight), and only the changed boxes come back and are uploaded; without
+the worker the same code patches on the main thread. Terrain, tufts, props and characters sample the same volume
 (`patchVoxelLitMaterial`, `character-light.js`); the viewmodel and own body use
 a camera probe. `lightVolume.sample()` is the CPU trilinear lookup.
 

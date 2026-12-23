@@ -130,7 +130,7 @@ export class CrownNormals {
  * normals, a matching continuous shade, a per-block tone and no edge highlight.
  */
 export function softenLeafVerts(bucket, from, normals, x, y, z) {
-  const { pos, nrm, col, aux } = bucket;
+  const pos = bucket.pos.array, nrm = bucket.nrm.array, col = bucket.col.array, aux = bucket.aux.array;
   const tone = CORE_TONE * (0.9 + 0.2 * hash3(x, y, z, 7));
   // Mottling per lattice point, so a broad underside is not one flat sheet.
   const mottle = (v) => 0.82 + 0.36 * hash3(Math.round(pos[v * 3]), Math.round(pos[v * 3 + 1]), Math.round(pos[v * 3 + 2]), 11);
@@ -217,9 +217,10 @@ function roundVertex(bucket, v, face, towards) {
   let nx = n[0] + 0.62 * towards[0], nz = n[2] + 0.62 * towards[2];
   const length = Math.hypot(nx, nz);
   nx /= length; nz /= length;
-  bucket.nrm[p] = nx; bucket.nrm[p + 1] = 0; bucket.nrm[p + 2] = nz;
+  const nrm = bucket.nrm.array, col = bucket.col.array;
+  nrm[p] = nx; nrm[p + 1] = 0; nrm[p + 2] = nz;
   const k = roundShade(nx, 0, nz) / FACE_SHADE[face];
-  bucket.col[p] *= k; bucket.col[p + 1] *= k; bucket.col[p + 2] *= k;
+  col[p] *= k; col[p + 1] *= k; col[p + 2] *= k;
 }
 
 /** A small triangle closing a notch where the cell above or below is not cut. */
@@ -274,7 +275,7 @@ export function emitTrunk(bucket, x, y, z, mask, { getBlock, whole, mapId, seeTh
         if (!cut) continue;
         for (let i = 0; i < size; i++) {
           const from = rows[name][vertex * size + i];
-          bucket[name][(first + vertex) * size + i] = from + (rows[name][other * size + i] - from) * CHAMFER;
+          bucket[name].array[(first + vertex) * size + i] = from + (rows[name][other * size + i] - from) * CHAMFER;
         }
       }
     }
@@ -297,7 +298,8 @@ export function emitTrunk(bucket, x, y, z, mask, { getBlock, whole, mapId, seeTh
     pushMix(bucket, rows, 2, 2, 0);
     for (const [to, from] of [[first + 1, b], [first + 2, b + 3]]) {
       for (const name of ['pos', 'nrm', 'col']) {
-        for (let i = 0; i < 3; i++) bucket[name][to * 3 + i] = bucket[name][from * 3 + i];
+        const { array } = bucket[name];
+        for (let i = 0; i < 3; i++) array[to * 3 + i] = array[from * 3 + i];
       }
     }
     bucket.index.push(first, first + 1, first + 2, first, first + 2, first + 3);
@@ -724,9 +726,9 @@ export class FoliageTufts {
     const getBlock = this.drawn();
     const normals = new CrownNormals(getBlock);
     const out = newOut();
-    const { sy } = this.store.dimensions;
     const x0 = rec.cx * 16, z0 = rec.cz * 16;
-    for (let y = 0; y < sy; y++) {
+    // The mesher noted the layers that hold leaves: most chunks have none.
+    for (let y = rec.leafLow; y <= rec.leafHigh; y++) {
       for (let z = z0; z < z0 + 16; z++) {
         for (let x = x0; x < x0 + 16; x++) {
           const id = getBlock(x, y, z);

@@ -5,6 +5,8 @@ import { MACRO_PX, paintMacroNoise } from './terrain-detail.js';
 import { patchVoxelLitMaterial } from './voxel-light.js';
 
 const CHUNK_SIZE = 16;
+/** Edge, in 16 m records, of the squares a large map's shell is drawn in. */
+const PART_CHUNKS = 8;
 const EMPTY = new Uint16Array(0);
 /**
  * Occupancy marker for terrain under the shell floor (and below the shell):
@@ -143,6 +145,22 @@ export function rawVoxelReader(voxels, dimensions) {
 }
 
 /**
+ * A mesh over one run of a merged geometry's index, culled on its own: the
+ * distant world is merged for few draws, but not to be drawn behind the camera.
+ */
+export function runMesh(geometry, material, start, count, sphere, name) {
+  const run = new THREE.BufferGeometry();
+  for (const key of Object.keys(geometry.attributes)) run.setAttribute(key, geometry.attributes[key]);
+  run.setIndex(geometry.index);
+  run.setDrawRange(start, count);
+  run.boundingSphere = sphere;
+  const mesh = new THREE.Mesh(run, material);
+  mesh.name = name;
+  mesh.matrixAutoUpdate = false;
+  return mesh;
+}
+
+/**
  * A single distant draw of the authoritative above-ground world. Each 2x1x2m
  * cell contains the first occupied source voxel in its horizontal footprint;
  * empty vertical layers stay empty, including the space below gantries. Greedy
@@ -200,7 +218,7 @@ export class DistantVoxelShell {
     this.plane = this.width * this.depth;
     this.cells = new Uint8Array(this.plane * this.height);
     this.records = new Map();
-    this.hidden = new Set(); this.dirty = new Set();
+    this.hidden = new Set(); this.dirty = new Set(); this.followed = -1;
     this.sampleReads = 0; this.rebuilds = 0; this.patches = 0; this.merges = 0; this.lastUpdateMs = 0;
     const center = new THREE.Vector3(dimensions.sx / 2, dimensions.sy / 2, dimensions.sz / 2);
     this.boundingSphere = new THREE.Sphere(center, center.length());
@@ -211,6 +229,11 @@ export class DistantVoxelShell {
         vertexOffset: 0, vertexCapacity: 0, indexOffset: 0, indexCapacity: 0, indexCount: 0,
       });
     }
+    // Buffer order: part by part, so each part is one run of the index.
+    this.layout = [...this.records.values()].map(record => ({
+      record, part: Math.floor(record.cx / PART_CHUNKS) + Math.ceil(this.chunkWidth / PART_CHUNKS) * Math.floor(record.cz / PART_CHUNKS),
+    })).sort((a, b) => a.part - b.part);
+    this.parts = [];
     // The initial full-map scan reads the raw voxels when the store has them;
     // later record rebuilds (deltas) go through getBlock.
     const raw = rawVoxelReader(voxels, dimensions);
@@ -227,6 +250,7 @@ export class DistantVoxelShell {
     this.mesh.matrixAutoUpdate = false;
     this.merge();
     scene.add(this.mesh);
+    for (const part of this.parts) scene.add(part.mesh);
     this.sampleMs = sampled - started;
     this.buildMs = performance.now() - started;
     this.ready = true;
@@ -403,7 +427,7 @@ export class DistantVoxelShell {
    */
   merge() {
     let vertices = 0;
-    for (const record of this.records.values()) {
+    for (const { record } of this.layout) {
       const count = record.positions.length / 3;
       record.vertexCapacity = count ? count + 4 * (Math.ceil(count / 32) + SLOT_SLACK_QUADS) : 0;
       record.vertexOffset = vertices;
@@ -433,7 +457,40 @@ export class DistantVoxelShell {
       this.writeIndexSpan(record, !this.hidden.has(key), false);
     }
     this.mesh.visible = vertices > 0;
+    this.layParts();
     this.merges++;
+  }
+
+  /**
+   * A large map draws the merged buffers in parts the camera can leave out:
+   * one mesh per PART_CHUNKS square of records, over its own run of the index.
+   */
+  layParts() {
+    if (this.records.size <= PART_CHUNKS * PART_CHUNKS) return;
+    this.mesh.visible = false;
+    const { sx, sy, sz } = this.dimensions, size = PART_CHUNKS * CHUNK_SIZE, { layout, geometry } = this;
+    for (let from = 0, n = 0; from < layout.length; n++) {
+      let to = from;
+      while (to < layout.length && layout[to].part === layout[from].part) to++;
+      const { cx, cz } = layout[from].record, last = layout[to - 1].record;
+      const x = cx * CHUNK_SIZE, z = cz * CHUNK_SIZE, start = layout[from].record.indexOffset;
+      const box = new THREE.Box3(new THREE.Vector3(x, 0, z), new THREE.Vector3(Math.min(sx, x + size), sy, Math.min(sz, z + size)));
+      const mesh = runMesh(geometry, this.material, start, last.indexOffset + last.indexCapacity - start,
+        box.getBoundingSphere(new THREE.Sphere()), `${this.mesh.name}-${n}`);
+      if (this.parts[n]) {
+        this.parts[n].mesh.geometry.dispose();
+        this.parts[n].mesh.geometry = mesh.geometry;
+      } else this.parts.push({ mesh, records: layout.slice(from, to).map(row => row.record) });
+      from = to;
+    }
+    this.showParts();
+  }
+
+  /** A part wholly behind detailed chunks is not drawn. */
+  showParts() {
+    for (const { mesh, records } of this.parts) {
+      mesh.visible = records.some(record => record.indexCount > 0 && !this.hidden.has(`${record.cx},${record.cz}`));
+    }
   }
 
   /**
@@ -504,10 +561,13 @@ export class DistantVoxelShell {
       this.rebuilds++;
     }
     if (relayout) this.merge();
+    else this.showParts();
   }
 
   syncChunks(chunkStore) {
     if (this.disposed) return;
+    if (chunkStore.membership !== undefined && chunkStore.membership === this.followed) return;
+    if (this.records.size) this.followed = chunkStore.membership;
     const completed = new Set();
     // ChunkStore inserts records only when their detailed rebuild completes;
     // pending/wanted/load-queue chunks must retain the distant representation.
@@ -525,6 +585,7 @@ export class DistantVoxelShell {
     for (const key of stale) this.dirty.delete(key);
     for (const key of shown) if (!this.dirty.has(key) && !stale.includes(key)) this.writeIndexSpan(this.records.get(key), true);
     if (stale.length) this.rebuildRecords(stale);
+    this.showParts();
   }
 
   applyDeltas(deltas) {
@@ -593,7 +654,7 @@ export class DistantVoxelShell {
       + this.geometry.index.array.byteLength : 0;
     const vertices = quads * 4;
     return { chunks: this.records.size, hidden: this.hidden.size, visible: this.records.size - this.hidden.size,
-      quads, visibleQuads, vertices, triangles: quads * 2, draws: vertices ? 1 : 0,
+      quads, visibleQuads, vertices, triangles: quads * 2, draws: vertices ? this.parts.length || 1 : 0,
       slotQuads: (attributes?.position.count || 0) / 4,
       bytes: this.cells.byteLength + cachedBytes + geometryBytes,
       geometryBytes, cachedBytes, occupancyBytes: this.cells.byteLength, sampleReads: this.sampleReads,
@@ -606,6 +667,7 @@ export class DistantVoxelShell {
   dispose() {
     if (this.disposed) return;
     this.disposed = true; this.ready = false;
+    for (const { mesh } of this.parts) { this.scene.remove(mesh); mesh.geometry.dispose(); }
     this.scene.remove(this.mesh); this.geometry.dispose(); this.material.dispose();
     this.records.clear(); this.dirty.clear(); this.hidden.clear();
     this.cells = new Uint8Array(0);

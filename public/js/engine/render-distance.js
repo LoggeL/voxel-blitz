@@ -1,5 +1,6 @@
 import { isBattlefieldMap } from '../../../shared/world/battlefields.js';
 import { getMapDimensions } from '../../../shared/world/dimensions.js';
+import { byLoad } from './load-level.js';
 
 // Keep the camera, atmosphere and streamed detail on the same map profile.
 // The full-map silhouette remains visible when adaptive detail backs off.
@@ -36,11 +37,15 @@ export function renderDistanceProfile(mapId, tier = 'medium') {
   return profiles[tier] || profiles.medium;
 }
 
+/** A machine that struggles for good loads and rebuilds a smaller ring of detail. */
+const widestRadius = ({ minRadius, maxRadius }) =>
+  byLoad(maxRadius, maxRadius, Math.max(minRadius, maxRadius - 2), minRadius);
+
 /** Hysteresis prevents geometry churn during short stalls or camera turns. */
 export class AdaptiveChunkRange {
   constructor(profile) {
     this.profile = profile;
-    this.radius = profile.initialRadius;
+    this.radius = Math.min(profile.initialRadius, widestRadius(profile));
     this.average = null;
     this.slowSeconds = this.fastSeconds = this.cooldown = 0;
   }
@@ -52,6 +57,7 @@ export class AdaptiveChunkRange {
       this.slowSeconds = this.fastSeconds = 0;
       return this.radius;
     }
+    const { minRadius } = this.profile, widest = widestRadius(this.profile);
     const budget = 1 / Math.min(60, Math.max(15, targetFps || 60));
     this.average ??= frameSeconds;
     this.average += (frameSeconds - this.average) * (1 - Math.exp(-frameSeconds * 2));
@@ -59,10 +65,10 @@ export class AdaptiveChunkRange {
     this.slowSeconds = this.average > budget * 1.65 ? this.slowSeconds + frameSeconds : 0;
     this.fastSeconds = !pendingLoads && !queued && this.average < budget * 1.12
       ? this.fastSeconds + frameSeconds : 0;
-    if (!this.cooldown && this.slowSeconds >= 1.5 && this.radius > this.profile.minRadius) {
+    if (!this.cooldown && ((this.slowSeconds >= 1.5 && this.radius > minRadius) || this.radius > widest)) {
       this.radius--;
       this.resetHysteresis();
-    } else if (!this.cooldown && this.fastSeconds >= 8 && this.radius < this.profile.maxRadius) {
+    } else if (!this.cooldown && this.fastSeconds >= 8 && this.radius < widest) {
       this.radius++;
       this.resetHysteresis();
     }

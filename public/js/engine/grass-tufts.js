@@ -249,7 +249,7 @@ export class GrassTufts {
     this.depth = Math.ceil(dimensions.sz / TUFT_REGION);
     this.regions = [];
     this.streamed = new Map();     // detail chunk key -> region (streaming)
-    this.streamSignature = '';
+    this.seen = { membership: -1, cx: NaN, cz: NaN };
     this.dirty = [];
     this.time = 0;
     this.group = new THREE.Group();
@@ -519,6 +519,10 @@ export class GrassTufts {
     if (!this.mapId && chunkStore?.mapId) this.mapId = chunkStore.mapId;
     const chunks = chunkStore.chunks;
     const view = chunkStore.viewChunk;
+    // No chunk came or went, the view chunk is the same and nothing is left to grow: most frames.
+    const { seen } = this;
+    if (chunkStore.membership !== undefined && seen.membership === chunkStore.membership
+      && view?.cx === seen.cx && view?.cz === seen.cz) return;
     const reach = (key) => {
       if (!view) return 0;
       const comma = key.indexOf(',');
@@ -531,6 +535,8 @@ export class GrassTufts {
     }
     const missing = [];
     for (const key of chunks.keys()) if (!this.streamed.has(key) && reach(key) <= radius) missing.push(key);
+    seen.membership = missing.length > budget ? -1 : chunkStore.membership;
+    seen.cx = view?.cx; seen.cz = view?.cz;
     if (!missing.length) return;
     if (view) {
       const distance = (key) => {

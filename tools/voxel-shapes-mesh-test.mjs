@@ -586,7 +586,10 @@ function surfaceErrors(world, meshes) {
     cost = 9;
     assert.equal(store.update(), 1);
     store.applyBlockDelta(196, 0, 196);
-    assert.equal(store.update(), 2, 'an edit that used the budget up still leaves one load');
+    assert.equal(store.update(), 1, 'an edit that used the budget up has the frame to itself');
+    clock += 200;
+    store.applyBlockDelta(196, 0, 196);
+    assert.equal(store.update(), 2, 'but edits never hold the loads up for long');
   } finally {
     delete performance.now;
   }

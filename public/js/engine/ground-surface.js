@@ -19,7 +19,7 @@ import {
   BAILEY_TURF, BAILEY_STRAW, BAILEY_EARTH, BAILEY_GRAVEL, isSolidBlock,
 } from '../../../shared/world/blocks.js';
 import { GROUND_UNIT } from '../../../shared/world/ground-field.js';
-import { VOXEL_LIGHT_PARS, VOXEL_LIGHT_MODULATE, voxelLightsFragmentBegin } from './voxel-light.js';
+import { VOXEL_LIGHT_PARS, VOXEL_LIGHT_MODULATE, voxelLightsFragmentBegin, bindForUpload, textureLive } from './voxel-light.js';
 
 /** Column texel with no smooth ground. */
 export const NO_GROUND = 255;
@@ -636,7 +636,7 @@ export class GroundSurface {
     this.x0 = 0;
     this.z0 = 0;
     this.vertex = new Int32Array(CORNERS * CORNERS);
-    this.uploaded = false;
+    this.changed = [];           // texel boxes the GPU has not seen: [x0, x1, z0, z1]
     this.texture = this.createTexture();
     GROUND_COLUMNS.value = this.texture;
     GROUND_GRAVEL.value = this.resolveTile(GRAVEL, 2, 0, 0, 0);
@@ -667,9 +667,6 @@ export class GroundSurface {
     const texture = new THREE.DataTexture(data, W, D, THREE.RGBAFormat, THREE.UnsignedByteType);
     texture.name = 'ground-columns';
     texture.magFilter = texture.minFilter = THREE.NearestFilter;
-    // Partial uploads only once the whole image has reached the GPU: three
-    // would otherwise send the changed texels alone.
-    texture.onUpdate = () => { this.uploaded = true; };
     texture.needsUpdate = true;
     return texture;
   }
@@ -694,17 +691,33 @@ export class GroundSurface {
   /** Bring the column texels of the chunk at (x0, z0) up to the drawn voxels. */
   refresh(x0, z0) {
     const data = this.texture.image.data;
+    let left = Infinity, right = -1, near = Infinity, far = -1;
     for (let z = z0; z < Math.min(this.sz, z0 + 16); z++) {
-      let first = -1, last = -1;
       for (let x = x0; x < Math.min(this.sx, x0 + 16); x++) {
         if (!this.writeTexel(data, x, z)) continue;
-        if (first < 0) first = x;
-        last = x;
+        if (x < left) left = x;
+        if (x > right) right = x;
+        if (z < near) near = z;
+        far = z;
       }
-      if (first < 0) continue;
-      if (this.uploaded) this.texture.addUpdateRange((z * this.width + first) * 4, (last - first + 1) * 4);
-      this.texture.needsUpdate = true;
     }
+    if (far >= 0) this.changed.push([left, right, near, far]);
+  }
+
+  /** Send the changed texels to the GPU, before the frame that draws the new surfaces. */
+  upload(renderer) {
+    const { changed, texture, width } = this, { data } = texture.image;
+    if (!changed.length) return;
+    if (!textureLive(renderer, texture)) texture.needsUpdate = true;   // the whole image is still to come
+    else {
+      const gl = bindForUpload(renderer, texture, 'TEXTURE_2D');
+      for (const [x0, x1, z0, z1] of changed) {
+        const row = (x1 - x0 + 1) * 4, bytes = new Uint8Array(row * (z1 - z0 + 1));
+        for (let z = z0; z <= z1; z++) bytes.set(data.subarray((z * width + x0) * 4, (z * width + x0) * 4 + row), (z - z0) * row);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, z0, x1 - x0 + 1, z1 - z0 + 1, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+      }
+    }
+    changed.length = 0;
   }
 
   /**

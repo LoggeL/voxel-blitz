@@ -17,6 +17,9 @@
 // classifyMs, sky, sun, block, hue, data } with every array transferred back.
 // With voxels ({ blocks, sx, sy, sz }, a transferred copy of the raw y/z/x
 // array) the worker classifies the grid itself and also returns `emitters`.
+// With `keep` it holds the baked state and replies with copies of cls and data
+// only; every { type: 'patch', cells, classes, emitters, extra, clusters } then
+// updates that state and answers { type: 'patched', boxes: [{ box, bytes }] }.
 
 import {
   AIR, GLASS, LEAVES, MC_GLASS, MC_LEAVES, MC_WATER, MC_LAVA, MC_PORTAL,
@@ -417,7 +420,8 @@ export function flood(s, level, hue, x0, x1, z0, z1) {
 // ------------------------------------------------------------------ sun
 /** Sheared column coordinate of a cell: every cell on one sun ray shares it. */
 export function sunColumnOf(s, x, y, z) {
-  return [Math.round(x - s.shearX * y), Math.round(z - s.shearZ * y)];
+  // Rounded as the sweep rounds it: Math.round(x - 2.5) and x - Math.round(2.5) differ.
+  return [x - Math.round(s.shearX * y), z - Math.round(s.shearZ * y)];
 }
 
 export function rebuildAllSun(s) {
@@ -452,9 +456,10 @@ export function sweepSunColumn(s, u, w) {
  * RGBA per cell: sky 0..255, sun 0..255, block 0..255, block hue. Solid cells
  * take light from their open side (partial) or the brightest open neighbour
  * (full), so linear filtering across a face never pulls light down towards a
- * solid cell's zero, and never through a thin wall.
+ * solid cell's zero, and never through a thin wall. `bounds` grows around the
+ * texels whose bytes changed.
  */
-export function fillTexture(s, x0, x1, y0, y1, z0, z1) {
+export function fillTexture(s, x0, x1, y0, y1, z0, z1, bounds = null) {
   const { W, H, D, cls, sky, sun, block, hue, data } = s;
   x0 = Math.max(0, x0); z0 = Math.max(0, z0); y0 = Math.max(0, y0);
   x1 = Math.min(W - 1, x1); z1 = Math.min(D - 1, z1); y1 = Math.min(H - 1, y1);
@@ -495,13 +500,98 @@ export function fillTexture(s, x0, x1, y0, y1, z0, z1) {
           }
         }
         const o = i * 4;
-        data[o] = sk * 17;
+        sk *= 17; b *= 17;
+        if (bounds !== null) {
+          if (data[o] === sk && data[o + 1] === u && data[o + 2] === b && data[o + 3] === h) continue;
+          if (x < bounds.x0) bounds.x0 = x;
+          if (x > bounds.x1) bounds.x1 = x;
+          if (y < bounds.y0) bounds.y0 = y;
+          if (y > bounds.y1) bounds.y1 = y;
+          if (z < bounds.z0) bounds.z0 = z;
+          if (z > bounds.z1) bounds.z1 = z;
+        }
+        data[o] = sk;
         data[o + 1] = u;
-        data[o + 2] = b * 17;
+        data[o + 2] = b;
         data[o + 3] = h;
       }
     }
   }
+}
+
+/** Cells a light change travels sideways: each step costs one cell width of the 15 levels. */
+export const lightReach = (cell) => Math.ceil(LIGHT_MAX / cell) + 1;
+
+/** Layers filled together along a sheared sun ray, so the box follows the ray instead of enclosing it. */
+const SUN_SLAB = 8;
+
+/**
+ * Relight around changed cells. A cluster { x0, x1, y1, z0, z1, columns } holds the
+ * footprint of its changes, their highest layer and the sun columns they stand in
+ * ([u, w, ...]); clusters lie further apart than two reaches (mergeLightClusters).
+ * Returns the tight boxes of the texels that changed.
+ */
+export function patchLight(s, clusters) {
+  const { W, H, D } = s, reach = lightReach(s.cell), boxes = [];
+  const fill = (x0, x1, y0, y1, z0, z1) => {
+    const bounds = { x0: W, x1: -1, y0: H, y1: -1, z0: D, z1: -1 };
+    fillTexture(s, x0, x1, y0, y1, z0, z1, bounds);
+    if (bounds.x1 >= 0) boxes.push(bounds);
+  };
+  for (const { x0, x1, y1, z0, z1, columns } of clusters) {
+    const rx0 = Math.max(0, x0 - reach), rx1 = Math.min(W - 1, x1 + reach);
+    const rz0 = Math.max(0, z0 - reach), rz1 = Math.min(D - 1, z1 + reach);
+    rebuildSky(s, rx0, rx1, rz0, rz1);
+    rebuildBlock(s, rx0, rx1, rz0, rz1);
+    let u0 = Infinity, u1 = -Infinity, w0 = Infinity, w1 = -Infinity;
+    for (let i = 0; i < columns.length; i += 2) {
+      const u = columns[i], w = columns[i + 1];
+      sweepSunColumn(s, u, w);
+      if (u < u0) u0 = u;
+      if (u > u1) u1 = u;
+      if (w < w0) w0 = w;
+      if (w > w1) w1 = w;
+    }
+    fill(rx0 - 1, rx1 + 1, 0, y1 + reach, rz0 - 1, rz1 + 1);
+    if (!columns.length) continue;
+    // Below the change its shadow leaves the region along the sheared rays.
+    for (let top = Math.min(H - 1, y1 + 1); top >= 0; top -= SUN_SLAB) {
+      const low = Math.max(0, top - SUN_SLAB + 1);
+      const ax = s.shearX * low, bx = s.shearX * top, az = s.shearZ * low, bz = s.shearZ * top;
+      fill(Math.floor(u0 + Math.min(ax, bx)) - 1, Math.ceil(u1 + Math.max(ax, bx)) + 1, low, top,
+        Math.floor(w0 + Math.min(az, bz)) - 1, Math.ceil(w1 + Math.max(az, bz)) + 1);
+    }
+  }
+  return boxes;
+}
+
+/** Join clusters whose rebuild regions touch: one region must never read the stale light of another. */
+export function mergeLightClusters(clusters, cell) {
+  const gap = 2 * lightReach(cell) + 2, out = [];
+  for (let next of clusters) {
+    for (let i = 0; i < out.length;) {
+      const c = out[i];
+      if (next.x0 - c.x1 > gap || c.x0 - next.x1 > gap || next.z0 - c.z1 > gap || c.z0 - next.z1 > gap) { i++; continue; }
+      next = { x0: Math.min(c.x0, next.x0), x1: Math.max(c.x1, next.x1), y1: Math.max(c.y1, next.y1),
+        z0: Math.min(c.z0, next.z0), z1: Math.max(c.z1, next.z1), columns: [...c.columns, ...next.columns] };
+      out.splice(i, 1);
+      i = 0;                       // the grown one may reach a cluster already passed
+    }
+    out.push(next);
+  }
+  return out;
+}
+
+/** The texture bytes of one box, tightly packed. */
+export function packLightBox(s, { x0, x1, y0, y1, z0, z1 }) {
+  const { W, H, data } = s, w = (x1 - x0 + 1) * 4;
+  const bytes = new Uint8Array(w * (y1 - y0 + 1) * (z1 - z0 + 1));
+  let to = 0;
+  for (let z = z0; z <= z1; z++) for (let y = y0; y <= y1; y++, to += w) {
+    const from = (x0 + W * (y + H * z)) * 4;
+    bytes.set(data.subarray(from, from + w), to);
+  }
+  return bytes;
 }
 
 /** Full bake of a classified grid: sky, block light, sun and the texture bytes. */
@@ -520,30 +610,47 @@ export { lightClassOf, sideOf };
 const inWorker = typeof self !== 'undefined' && typeof self.postMessage === 'function'
   && typeof window === 'undefined' && typeof self.WorkerGlobalScope !== 'undefined';
 if (inWorker) {
+  let live = null;               // the baked state of a `keep` bake, patched in place
+  const bake = (message) => {
+    const started = performance.now();
+    // Wall-clock stamps (epoch ms) show the worker start-up and reply latency.
+    const startedAt = performance.timeOrigin + started;
+    const s = createLightState(message.state);
+    s.extra = message.state.extra || [];
+    // With the voxels attached the worker classifies the grid itself, so
+    // the main thread keeps meshing while the whole light volume bakes.
+    const voxels = message.voxels;
+    if (voxels) {
+      s.emitters.clear();
+      classifyVoxelArray(voxelArrayContext(voxels.blocks, voxels, s), s.cls, s.emitters, 0, s.D);
+    }
+    const classifyMs = performance.now() - started;
+    bakeLightState(s);
+    const arrays = message.keep ? { cls: s.cls.slice(), data: s.data.slice() }
+      : { cls: s.cls, sky: s.sky, sun: s.sun, block: s.block, hue: s.hue, data: s.data };
+    live = message.keep ? s : null;
+    self.postMessage({
+      type: 'baked', id: message.id, ms: performance.now() - started, classifyMs,
+      startedAt, finishedAt: performance.timeOrigin + performance.now(), ...arrays,
+      ...(voxels ? { emitters: [...s.emitters] } : {}),
+    }, Object.values(arrays).map(array => array.buffer));
+  };
+  const patch = (message) => {
+    const s = live, { cells, classes } = message;
+    for (let i = 0; i < cells.length; i++) s.cls[cells[i]] = classes[i];
+    for (const [i, packed] of message.emitters) {
+      if (packed < 0) s.emitters.delete(i);
+      else s.emitters.set(i, packed);
+    }
+    s.extra = message.extra;
+    const boxes = patchLight(s, message.clusters).map(box => ({ box, bytes: packLightBox(s, box) }));
+    self.postMessage({ type: 'patched', id: message.id, boxes }, boxes.map(({ bytes }) => bytes.buffer));
+  };
   self.onmessage = (event) => {
     const message = event.data || {};
-    if (message.type !== 'bake') return;
     try {
-      const started = performance.now();
-      // Wall-clock stamps (epoch ms) show the worker start-up and reply latency.
-      const startedAt = performance.timeOrigin + started;
-      const s = createLightState(message.state);
-      s.extra = message.state.extra || [];
-      // With the voxels attached the worker classifies the grid itself, so
-      // the main thread keeps meshing while the whole light volume bakes.
-      const voxels = message.voxels;
-      if (voxels) {
-        s.emitters.clear();
-        classifyVoxelArray(voxelArrayContext(voxels.blocks, voxels, s), s.cls, s.emitters, 0, s.D);
-      }
-      const classifyMs = performance.now() - started;
-      bakeLightState(s);
-      self.postMessage({
-        type: 'baked', id: message.id, ms: performance.now() - started, classifyMs,
-        startedAt, finishedAt: performance.timeOrigin + performance.now(),
-        cls: s.cls, sky: s.sky, sun: s.sun, block: s.block, hue: s.hue, data: s.data,
-        ...(voxels ? { emitters: [...s.emitters] } : {}),
-      }, [s.cls.buffer, s.sky.buffer, s.sun.buffer, s.block.buffer, s.hue.buffer, s.data.buffer]);
+      if (message.type === 'bake') bake(message);
+      else if (message.type === 'patch') patch(message);
     } catch (error) {
       self.postMessage({ type: 'error', id: message.id, message: String(error?.message || error) });
     }

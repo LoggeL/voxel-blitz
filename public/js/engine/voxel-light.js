@@ -7,23 +7,22 @@
 //   B  block light 0..15 glowstone, lava, portals and map lamps
 //   A  block light hue   palette coordinate of the brightest emitter
 // Everything is baked at load (large worlds in a module worker, see
-// voxel-light-worker.js) and patched locally after block deltas, then uploaded
-// as a Data3DTexture; patches upload only the changed box. The cell size lives
+// voxel-light-worker.js, which then keeps the levels) and patched locally after
+// block deltas, then uploaded as a Data3DTexture; patches upload only the
+// changed boxes. The cell size lives
 // in the voxelLightSize uniform (texture cells x cell = world extent), so the
 // GPU cost is one 3D texture fetch per fragment on the materials that opt in;
 // no light count, shadow map, define or program key ever changes in a match.
 
 import * as THREE from '../vendor/three.module.js';
+import { byLoad } from './load-level.js';
 import {
   LIGHT_MAX, LIGHT_HUE, LIGHT_EMITTERS as EMITTERS, lightClass,
   classifyLightCell, classifyLightRows,
-  createLightState, rebuildSky, rebuildBlock, rebuildAllSun, sweepSunColumn, fillTexture, bakeLightState,
+  createLightState, bakeLightState, lightReach, mergeLightClusters, packLightBox, patchLight, sunColumnOf,
 } from './voxel-light-worker.js';
 
 export { LIGHT_MAX };
-/** Horizontal reach (in light cells) of any light change; region rebuilds cover this radius. */
-const REACH = LIGHT_MAX + 1;
-
 export { LIGHT_HUE, lightClass };
 
 /** Brightness of a sky level with the per-map floor, matching the shader. */
@@ -77,6 +76,27 @@ function takeLightWorker() {
   spareWorker = null;
   return worker;
 }
+/** True once `texture` is on the GPU as it stands here, so changed texels can follow on their own. */
+export function textureLive(renderer, texture) {
+  if (!renderer?.properties?.has?.(texture) || typeof renderer.state?.bindTexture !== 'function') return false;
+  const { __version, __webglTexture } = renderer.properties.get(texture);
+  return !!__webglTexture && __version === texture.version;
+}
+
+/**
+ * Bind a live texture for texSubImage calls with tightly packed bytes. Straight
+ * to GL: three's own partial uploads (copyTextureToTexture, update ranges) first
+ * ask the GPU process for its unpack state and wait for the answer, up to 60 ms.
+ */
+export function bindForUpload(renderer, texture, target) {
+  const gl = renderer.getContext();
+  renderer.state.bindTexture(gl[target], renderer.properties.get(texture).__webglTexture);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  return gl;
+}
+
 export class VoxelLightVolume {
   /**
    * @param getBlock live voxel getter (x,y,z)->id
@@ -120,8 +140,8 @@ export class VoxelLightVolume {
     this.texture.wrapS = this.texture.wrapT = this.texture.wrapR = THREE.ClampToEdgeWrapping;
     this.texture.unpackAlignment = 1;
     this.texture.name = 'voxel-light';
-    this.pending = null;         // {x0,x1,z0,z1} union of changed cells
-    this.sunColumns = new Set(); // sheared columns touched by deltas
+    // Changed cells by neighbourhood: [{x0,x1,y1,z0,z1,columns:Set of sheared sun columns}] or null.
+    this.pending = null;
     this.lastUpload = -Infinity;
     this.uploads = 0;
     this.partialUploads = 0;
@@ -129,6 +149,12 @@ export class VoxelLightVolume {
     this.disposed = false;
     this._worker = null;
     this._workerReject = null;
+    // The bake worker of a large world stays: it owns the light state and relights around edits.
+    this._live = null;
+    this._edits = null;          // cells, classes and emitters changed since the last patch
+    this._patches = new Map();   // patch id -> resolve
+    this._touched = new Map();   // scratch of applyDeltas: cell -> an emitter was placed
+    this._patchId = 0;
     this.buildMs = 0; this.classifyMs = 0; this.bakeMs = 0; this.bakeMode = null;
   }
 
@@ -279,14 +305,19 @@ export class VoxelLightVolume {
           this._worker = null;
           this._workerReject = null;
         }
-        worker.terminate();
         if (error || this.disposed) {
+          worker.terminate();
           reject(error || new Error('light volume disposed'));
           return;
         }
-        // The arrays come back transferred; rebind them to the live state.
-        s.cls = message.cls; s.sky = message.sky; s.sun = message.sun; s.block = message.block; s.hue = message.hue;
-        s.data = message.data;
+        // Classes and texture bytes come back as copies; the levels stay in the worker.
+        s.cls = message.cls; s.data = message.data;
+        s.sky = s.sun = s.block = s.hue = s.queue = null;
+        this._live = worker;
+        this._edits = { cells: [], classes: [], emitters: [] };
+        worker.onmessage = ({ data }) => (data?.type === 'patched' ? this.applyPatch(data)
+          : this.relightOnMain(new Error(data?.message || 'light patch failed')));
+        worker.onerror = (event) => { event.preventDefault?.(); this.relightOnMain(new Error(event.message || 'light worker error')); };
         if (Array.isArray(message.emitters)) s.emitters = new Map(message.emitters);
         this.data = message.data;
         this.texture.image.data = message.data;
@@ -313,7 +344,7 @@ export class VoxelLightVolume {
       const voxels = blocks ? { blocks, sx: this.dims.sx, sy: this.dims.sy, sz: this.dims.sz } : null;
       postedAt = performance.timeOrigin + performance.now();
       try {
-        worker.postMessage({ type: 'bake', id: 1, state, ...(voxels ? { voxels } : {}) },
+        worker.postMessage({ type: 'bake', id: 1, keep: true, state, ...(voxels ? { voxels } : {}) },
           blocks ? [s.cls.buffer, s.data.buffer, blocks.buffer] : [s.cls.buffer, s.data.buffer]);
         s.cls = null; s.data = null;
       } catch (error) {
@@ -346,13 +377,18 @@ export class VoxelLightVolume {
     const { cell } = this;
     const { sx, sy, sz } = this.dims;
     const late = !this.built || !this.state;
+    // A crater touches the same coarse cell many times: classify each one once.
+    const touched = this._touched;
     for (const d of deltas) {
       const { x, y, z } = d;
       if (x < 0 || z < 0 || y < 0 || x >= sx || z >= sz || y >= sy) continue;
-      const cx = Math.floor(x / cell), cy = Math.floor(y / cell), cz = Math.floor(z / cell);
-      if (late) (this.lateCells ||= new Set()).add(this.index(cx, cy, cz));
-      else this.reclassifyCell(cx, cy, cz, EMITTERS.has(d.v));
+      const i = this.index(Math.floor(x / cell), Math.floor(y / cell), Math.floor(z / cell));
+      if (late) (this.lateCells ||= new Set()).add(i);
+      else touched.set(i, EMITTERS.has(d.v) || touched.get(i) === true);
     }
+    const { W, H } = this;
+    for (const [i, emitter] of touched) this.reclassifyCell(i % W, ((i / W) | 0) % H, (i / (W * H)) | 0, emitter);
+    touched.clear();
   }
 
   /** Re-derive one light cell from the live voxels; queue its region and sun column when it changed. */
@@ -365,9 +401,13 @@ export class VoxelLightVolume {
     const emitterChanged = hadEmitter !== s.emitters.has(i) || previous !== s.emitters.get(i) || emitterTouched;
     if (next === s.cls[i] && !emitterChanged) return false;
     s.cls[i] = next;
-    this.markPending(cx, cz);
-    const u = Math.round(cx - this.shearX * cy), w = Math.round(cz - this.shearZ * cy);
-    this.sunColumns.add(`${u},${w}`);
+    if (this._live) {
+      this._edits.cells.push(i);
+      this._edits.classes.push(next);
+      if (emitterChanged) this._edits.emitters.push([i, s.emitters.get(i) ?? -1]);
+    }
+    const [u, w] = sunColumnOf(this, cx, cy, cz);
+    this.markPending(cx, cy, cz).columns.add((u + 32768) * 65536 + w + 32768);
     return true;
   }
 
@@ -385,94 +425,110 @@ export class VoxelLightVolume {
     return changed;
   }
 
-  markPending(cx, cz) {
-    const p = this.pending ||= { x0: cx, x1: cx, z0: cz, z1: cz };
-    p.x0 = Math.min(p.x0, cx); p.x1 = Math.max(p.x1, cx);
-    p.z0 = Math.min(p.z0, cz); p.z1 = Math.max(p.z1, cz);
+  /** The cluster of pending changes a cell belongs to, grown around it. */
+  markPending(cx, cy, cz) {
+    const near = lightReach(this.cell);
+    const pending = this.pending ||= [];
+    let c = null;
+    for (const p of pending) {
+      if (cx >= p.x0 - near && cx <= p.x1 + near && cz >= p.z0 - near && cz <= p.z1 + near) { c = p; break; }
+    }
+    if (!c) pending.push(c = { x0: cx, x1: cx, y1: cy, z0: cz, z1: cz, columns: new Set() });
+    c.x0 = Math.min(c.x0, cx); c.x1 = Math.max(c.x1, cx);
+    c.z0 = Math.min(c.z0, cz); c.z1 = Math.max(c.z1, cz);
+    c.y1 = Math.max(c.y1, cy);
+    return c;
   }
 
   /** Emitters outside the voxel data (map lamps) changed: rebuild their neighbourhood. */
   touchEmitters(cells) {
-    for (const { x, z } of cells) this.markPending(Math.floor(x / this.cell), Math.floor(z / this.cell));
+    const { cell } = this;
+    for (const { x, y, z } of cells) this.markPending(Math.floor(x / cell), Math.floor(y / cell), Math.floor(z / cell));
   }
 
   /**
-   * Drain pending changes at most every `intervalMs`; returns true when the
-   * texture was re-uploaded. Big blasts fold into one rebuild.
+   * Drain pending changes at most every `intervalMs`; returns true when a
+   * relight started. Big blasts fold into one rebuild.
    */
-  update(nowMs, intervalMs = 120) {
-    if (!this.pending && !this.sunColumns.size) return false;
+  update(nowMs, intervalMs = byLoad(120, 160, 240, 320)) {
+    if (!this.pending || this._patches.size) return false;
     if (nowMs - this.lastUpload < intervalMs) return false;
     this.flush();
     this.lastUpload = nowMs;
     return true;
   }
 
+  /** Relight the pending changes now; in the worker, where it holds the state (then a promise). */
   flush() {
-    if (!this.state) { this.pending = null; this.sunColumns.clear(); return; }
     const s = this.state;
-    const { W, H, D } = this;
-    let fx0 = W, fx1 = -1, fz0 = D, fz1 = -1;
-    if (this.pending) {
-      const { x0, x1, z0, z1 } = this.pending;
-      const rx0 = Math.max(0, x0 - REACH), rx1 = Math.min(W - 1, x1 + REACH);
-      const rz0 = Math.max(0, z0 - REACH), rz1 = Math.min(D - 1, z1 + REACH);
-      s.extra = this.extraCells();
-      rebuildSky(s, rx0, rx1, rz0, rz1);
-      rebuildBlock(s, rx0, rx1, rz0, rz1);
-      fx0 = rx0; fx1 = rx1; fz0 = rz0; fz1 = rz1;
-      this.pending = null;
+    if (!s || !this.pending) { this.pending = null; return null; }
+    const clusters = mergeLightClusters(this.pending.map(c => ({ ...c, columns: [...c.columns] })), this.cell);
+    for (const c of clusters) c.columns = Int32Array.from(c.columns.flatMap(key => [Math.floor(key / 65536) - 32768, key % 65536 - 32768]));
+    this.pending = null;
+    s.extra = this.extraCells();
+    if (this._live) {
+      const { cells, classes, emitters } = this._edits;
+      this._edits = { cells: [], classes: [], emitters: [] };
+      const id = ++this._patchId;
+      const done = new Promise(resolve => this._patches.set(id, resolve));
+      this._live.postMessage({ type: 'patch', id, cells: Int32Array.from(cells), classes: Uint8Array.from(classes), emitters, extra: s.extra, clusters });
+      return done;
     }
-    for (const key of this.sunColumns) {
-      const [u, w] = key.split(',').map(Number);
-      sweepSunColumn(s, u, w);
-      for (const y of [0, H - 1]) {
-        const x = Math.round(u + this.shearX * y), z = Math.round(w + this.shearZ * y);
-        fx0 = Math.min(fx0, x); fx1 = Math.max(fx1, x);
-        fz0 = Math.min(fz0, z); fz1 = Math.max(fz1, z);
-      }
-    }
-    this.sunColumns.clear();
-    if (fx1 >= fx0 && fz1 >= fz0) {
-      const box = {
-        x0: Math.max(0, fx0 - 1), x1: Math.min(W - 1, fx1 + 1),
-        z0: Math.max(0, fz0 - 1), z1: Math.min(D - 1, fz1 + 1),
-      };
-      fillTexture(s, box.x0, box.x1, 0, H - 1, box.z0, box.z1);
-      this.upload(box);
+    const boxes = patchLight(s, clusters);
+    const live = this.textureLive();
+    for (const box of boxes) if (live) this.upload(box, packLightBox(s, box));
+    if (boxes.length) {
+      if (!live) this.texture.needsUpdate = true;
       this.uploads++;
     }
+    return null;
   }
 
-  /**
-   * Upload a changed box: a sub-box copy once the texture lives on the GPU
-   * (a blast never re-sends the whole large-world volume), else a full upload.
-   */
-  upload(box) {
-    const renderer = this.renderer;
-    const texture = this.texture;
-    const live = renderer?.properties?.has?.(texture) && renderer.properties.get(texture)?.__version === texture.version;
-    const cells = (box.x1 - box.x0 + 1) * this.H * (box.z1 - box.z0 + 1);
-    if (!live || typeof renderer.copyTextureToTexture !== 'function' || cells * 2 > this.N) {
-      texture.needsUpdate = true;
-      return;
+  /** The worker's answer: the changed texels, for the CPU samples and the GPU. */
+  applyPatch({ id, boxes }) {
+    if (this.disposed) return;
+    const { W, H, data } = this, live = this.textureLive();
+    for (const { box, bytes } of boxes) {
+      const w = (box.x1 - box.x0 + 1) * 4;
+      let from = 0;
+      for (let z = box.z0; z <= box.z1; z++) for (let y = box.y0; y <= box.y1; y++, from += w) {
+        data.set(bytes.subarray(from, from + w), (box.x0 + W * (y + H * z)) * 4);
+      }
+      if (live) this.upload(box, bytes);
     }
-    const w = box.x1 - box.x0 + 1, d = box.z1 - box.z0 + 1, H = this.H, W = this.W;
-    const patch = new Uint8Array(w * H * d * 4);
-    for (let z = 0; z < d; z++) for (let y = 0; y < H; y++) {
-      const from = ((box.x0) + W * (y + H * (box.z0 + z))) * 4;
-      patch.set(this.data.subarray(from, from + w * 4), (w * (y + H * z)) * 4);
+    if (boxes.length) {
+      if (!live) this.texture.needsUpdate = true;
+      this.uploads++;
     }
-    const source = new THREE.Data3DTexture(patch, w, H, d);
-    source.format = texture.format; source.type = texture.type; source.unpackAlignment = 1;
-    try {
-      renderer.copyTextureToTexture(source, texture, null, new THREE.Vector3(box.x0, 0, box.z0));
-      this.partialUploads++;
-    } catch {
-      texture.needsUpdate = true;
-    } finally {
-      source.dispose();
-    }
+    this._patches.get(id)?.();
+    this._patches.delete(id);
+  }
+
+  /** The worker died: rebuild the levels here from the classes and go on without it. */
+  relightOnMain(error) {
+    if (this.disposed || !this._live) return;
+    console.warn('[vb] light worker lost; relighting on the main thread', error);
+    this._live.terminate();
+    this._live = null;
+    this._edits = null;
+    const { cls, emitters, extra } = this.state;
+    this.state = null;
+    const s = this.ensureState();
+    s.cls = cls; s.emitters = emitters; s.extra = extra;
+    bakeLightState(s);
+    this.texture.needsUpdate = true;
+    for (const done of this._patches.values()) done();
+    this._patches.clear();
+  }
+
+  /** True once the texture is on the GPU as it stands here: from then on only changed boxes go up. */
+  textureLive() { return textureLive(this.renderer, this.texture); }
+
+  /** Upload one changed box. */
+  upload({ x0, x1, y0, y1, z0, z1 }, bytes) {
+    const gl = bindForUpload(this.renderer, this.texture, 'TEXTURE_3D');
+    gl.texSubImage3D(gl.TEXTURE_3D, 0, x0, y0, z0, x1 - x0 + 1, y1 - y0 + 1, z1 - z0 + 1, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+    this.partialUploads++;
   }
 
   /** Trilinear CPU sample for props, avatars and the viewmodel: {sky,sun,block,hue} 0..1. */
@@ -511,12 +567,15 @@ export class VoxelLightVolume {
     this._workerReject?.(new Error('light volume disposed'));
     this._worker = null;
     this._workerReject = null;
+    this._live?.terminate();
+    this._live = null;
+    for (const done of this._patches.values()) done();
+    this._patches.clear();
     this.texture.dispose();
     this.state = null;
     this.data = null;
     this.pending = null;
     this.lateCells = null;
-    this.sunColumns.clear();
     this.voxelSource = null;
   }
 }
