@@ -200,7 +200,8 @@ export function judge(report) {
   const saving = finite(machine.refreshHz) && machine.refreshHz <= LIMITS.idleHz;
   // Same severity: the part the match blamed first, then what a player can change most easily.
   const order = [...new Set([blamed, 'graphics', 'processor', 'connection', 'server'].filter(Boolean))];
-  const ranked = order.filter(part => severity[part] > 0).sort((a, b) => severity[b] - severity[a]);
+  const rank = (part) => severity[part] * 4 + (part === blamed ? 3 : ratings[part] ?? 0);
+  const ranked = order.filter(part => severity[part] > 0).sort((a, b) => rank(b) - rank(a));
   const limit = ranked[0];
 
   if (saving && severity[limit] !== 2) {
@@ -211,7 +212,7 @@ export function judge(report) {
         { text: 'Check the refresh rate of your screen in the system display settings.' }]);
   }
   if (!limit) {
-    if (!graphics && !processor && !match) return done('unknown', 'NOT ENOUGH MEASURED', 'The check could not measure this computer. Run it again with this tab in front.', []);
+    if (!graphics && !processor && !match) return done('unknown', 'NOT ENOUGH MEASURED', 'The check could not measure this computer. Run it from the main menu with this tab in front, or play a minute and run it again.', []);
     return done('none', 'NOTHING HOLDS YOU BACK',
       match ? 'Computer, connection and server kept up, in the check and in your last match.'
         : `This computer and its connection can handle a big wave on ${tier}${size}.`,

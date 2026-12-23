@@ -106,13 +106,13 @@ class SystemCheckPanel {
   _showIdle(notice = '') {
     this.report = null;
     const recording = !!this.recording?.running;
-    const start = ['START CHECK', () => void this.start(), !this.match];
+    const start = [this.match ? 'CHECK NOW' : 'START CHECK', () => void this.start(), !this.match];
     const close = ['CLOSE', () => this.close(), false];
     this._show('idle', {
       title: recording ? 'RECORDING YOUR MATCH' : 'WHAT SLOWS YOUR GAME DOWN?',
       text: recording ? 'Play on. The result is here as soon as the 60 seconds are over.'
         : notice || (this.match
-          ? 'Record 60 seconds of this match while it runs badly: start, play on, then open this panel again. Or run the 30 second check of computer and connection.'
+          ? 'Record 60 seconds of this match while it runs badly: start, play on, then open this panel again. Or check connection, server and the match so far right now. The benchmark of your computer runs from the main menu.'
           : 'Measures your computer, your connection and the game server, and tells you what to change. Takes 30 seconds; keep this tab in front.'),
       buttons: recording ? [['BACK TO THE MATCH', () => this._resume(), true], close]
         : this.match ? [['RECORD THE MATCH', () => void this.record(), true], start, close] : [start, close],
@@ -124,7 +124,7 @@ class SystemCheckPanel {
     const run = this.run = new AbortController();
     this.progress.value = 0;
     this._show('running', { title: 'MEASURING', text: '', buttons: [['STOP', () => { run.abort(); this._showIdle(); }, false]] });
-    const report = await runSystemCheck({ signal: run.signal, build: await fetchBuildLabel(), onProgress: (share, label) => {
+    const report = await runSystemCheck({ signal: run.signal, build: await fetchBuildLabel(), inMatch: !!this.match, known: this.lastRun, onProgress: (share, label) => {
       if (run.signal.aborted) return;
       this.progress.value = share;
       if (this.text.textContent !== label) this.text.textContent = label;
