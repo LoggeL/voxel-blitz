@@ -11,7 +11,7 @@
 }
 .inv-radio[hidden], .inv-radio [hidden] { display: none; }
 .inv-radio.is-in { opacity: 1; }
-.inv-radio[data-tone="enemy"], .inv-radio[data-tone="boss"] { --tone: #ff8a3d; }
+.inv-radio[data-tone="enemy"], .inv-radio[data-tone="boss"] { --tone: var(--side-enemy); }
 .inv-radio[data-tone="danger"] { --tone: #ff5b3d; }
 .inv-radio[data-tone="warn"] { --tone: #ffb020; }
 .inv-radio[data-tone="own"] { --tone: #5ad2ff; }
@@ -48,7 +48,7 @@ body.has-fpv.has-fpv .inv-radio { visibility: hidden; }
 }
 .inv-ping span { position: absolute; left: 0; top: -38px; padding: 2px 6px; transform: translateX(-50%); white-space: nowrap; background: #0b1016d9; border-radius: 3px; }
 .inv-ping span:empty { display: none; }
-.inv-ping[data-kind="mark"] { color: #ff8a3d; }
+.inv-ping[data-kind="mark"] { color: var(--side-enemy); }
 .inv-ping[data-kind="mark"] i { left: -9px; top: -20px; width: 18px; height: 18px; border-width: 3px 0 0 3px; box-shadow: 5px 5px 0 -2px currentColor; transform: rotate(225deg); }
 .inv-ping[data-kind="mark"] span { top: -44px; }
 .vb-touch-mode .inv-ping { font-size: 9px; }

@@ -2764,7 +2764,7 @@ html[data-reduced-motion="true"] .vb-vitals-dock .vb-buy-prompt::before { animat
 }
 
 :is(#scoreboard, #match-result-scoreboard) tr.vb-team-alpha {
-  background: rgba(56, 189, 248, 0.04);
+  background: color-mix(in srgb, var(--team-alpha) 4%, transparent);
 }
 
 :is(#scoreboard, #match-result-scoreboard) tr.vb-team-alpha td:first-child {
@@ -2772,7 +2772,7 @@ html[data-reduced-motion="true"] .vb-vitals-dock .vb-buy-prompt::before { animat
 }
 
 :is(#scoreboard, #match-result-scoreboard) tr.vb-team-bravo {
-  background: rgba(251, 146, 60, 0.04);
+  background: color-mix(in srgb, var(--team-bravo) 4%, transparent);
 }
 
 :is(#scoreboard, #match-result-scoreboard) tr.vb-team-bravo td:first-child {
@@ -2784,13 +2784,13 @@ html[data-reduced-motion="true"] .vb-vitals-dock .vb-buy-prompt::before { animat
 .vb-badge-alpha {
   background: var(--team-alpha-bg);
   color: var(--team-alpha);
-  border: 1px solid rgba(56, 189, 248, 0.4);
+  border: 1px solid color-mix(in srgb, var(--team-alpha) 40%, transparent);
 }
 
 .vb-badge-bravo {
   background: var(--team-bravo-bg);
   color: var(--team-bravo);
-  border: 1px solid rgba(251, 146, 60, 0.4);
+  border: 1px solid color-mix(in srgb, var(--team-bravo) 40%, transparent);
 }
 
 .vb-sb-bomb-badge {

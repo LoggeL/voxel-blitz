@@ -15,6 +15,7 @@ import { el } from '../hud-support.js';
 import { bindingLabel } from '../../keybindings.js';
 import { clampToEdge } from './projection.js';
 import { drawAaReticle } from './aa-hud.js';
+import { CQ_COLORS } from '../conquest-hud-state.js';
 
 const AMBER = '#ffcf5c', WHITE = '#f4f7f9', RED = '#ff4b4b', GREEN = '#7ef29a', CYAN = '#4cc3ff';
 /** Sight-guided missile status: `GUIDED MSL ×2 · READY`, the crosshair steers the round in flight. */
@@ -719,7 +720,7 @@ export class Reticles {
     // Compact optical corner gate framing on desktop (cleanly clear of radar scope & HUD panels).
     if (!touch && width >= 720 && height >= 480) {
       const gx = 92, gy = 62, arm = 12;
-      ctx.lineWidth = 1.25; ctx.strokeStyle = m.track ? '#ff8a3da8' : '#7ef29a70';
+      ctx.lineWidth = 1.25; ctx.strokeStyle = m.track ? `${CQ_COLORS.enemy}a8` : '#7ef29a70';
       shadowed(ctx, () => {
         ctx.beginPath();
         for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {

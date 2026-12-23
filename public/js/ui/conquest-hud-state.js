@@ -35,13 +35,15 @@ import {
   angleTo, ballisticAtTime, ballisticImpact, ballisticPoint, clampToEdge, forwardFromAngles, leadPoint, localPlanar,
 } from './conquest/projection.js';
 import { upgradeBadge, upgradeCards, upgradeChoice, upgradeRefusedText } from './conquest/upgrade-cards.js';
+import { teamPalette } from './team-colors.js';
 
 /* ------------------------------------------------------------------ teams */
 
-export const CQ_COLORS = Object.freeze({
+/** `own` and `enemy` follow the setting (team-colors.js): read them when drawing. */
+export const CQ_COLORS = teamPalette({
   own: '#4cc3ff', enemy: '#ff8a3d', neutral: '#d8d8d8', squad: '#7ef29a', self: '#ffffff',
   spotted: '#ff4b4b', down: '#ff6b6b', contested: '#ffd166',
-});
+}, { own: 'own', enemy: 'enemy' });
 export const VEHICLE_LABELS = Object.freeze({ jeep: 'JEEP', tank: 'TANK', gunship: 'GUNSHIP', helicopter: 'ATTACK HELI', transport: 'TRANSPORT', plane: 'JET', jeep_at: 'AT JEEP',
   aa: 'MOBILE AA', mortar: 'MORTAR', boat: 'PATROL BOAT', fpv: 'FPV DRONE', artillery: 'ROCKET TRUCK' });
 const ROLE_LABELS = Object.freeze({ driver: 'DRIVER', pilot: 'PILOT', gunner: 'GUNNER', passenger: 'PASSENGER' });

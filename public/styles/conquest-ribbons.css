@@ -91,10 +91,10 @@ body.has-conquest-board.has-conquest-board:not(#_) .vb-conquest-hud .cq-ribbon {
 .vb-debrief-value { font-size: 10px; font-weight: 700; letter-spacing: 1px; color: #9fb0bd; white-space: nowrap; }
 .vb-debrief-mvp-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .vb-debrief-mvp-card, .vb-debrief-squad { display: grid; align-content: start; min-width: 0; padding: 6px 9px; background: #ffffff06; border-left: 3px solid #9fb0bd; border-radius: 3px; }
-:is(.vb-debrief-mvp-card, .vb-debrief-squad)[data-rel="own"] { border-left-color: #4cc3ff; }
-:is(.vb-debrief-mvp-card, .vb-debrief-squad)[data-rel="enemy"] { border-left-color: #ff8a3d; }
-:is(.vb-debrief-mvp-card, .vb-debrief-squad)[data-rel="own"] .vb-debrief-eyebrow { color: #4cc3ff; }
-:is(.vb-debrief-mvp-card, .vb-debrief-squad)[data-rel="enemy"] .vb-debrief-eyebrow { color: #ff8a3d; }
+:is(.vb-debrief-mvp-card, .vb-debrief-squad)[data-rel="own"] { border-left-color: var(--side-own); }
+:is(.vb-debrief-mvp-card, .vb-debrief-squad)[data-rel="enemy"] { border-left-color: var(--side-enemy); }
+:is(.vb-debrief-mvp-card, .vb-debrief-squad)[data-rel="own"] .vb-debrief-eyebrow { color: var(--side-own); }
+:is(.vb-debrief-mvp-card, .vb-debrief-squad)[data-rel="enemy"] .vb-debrief-eyebrow { color: var(--side-enemy); }
 .vb-debrief-squad { margin-top: 6px; }
 .vb-debrief-squad-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: 8px; }
 .vb-debrief-squad-head .vb-debrief-eyebrow { grid-column: 1 / -1; }

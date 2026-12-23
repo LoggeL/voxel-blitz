@@ -24,9 +24,10 @@ import { isAircraftType, isDroneType } from '../../../../../shared/vehicle-defs.
 import { RADAR_SITES, RADAR_TUNING as T, radarCentre, radarOnline, radarSweepSeconds } from '../../../../../shared/map-events/radar.js';
 import { el, setHidden } from '../../hud-support.js';
 import { svgIcon } from '../icons.js';
+import { teamPalette } from '../../team-colors.js';
 
 /** The radar's colours, from the viewer's side (the world FX's antenna accent and sweep wave reuse them). */
-export const RADAR_COLORS = Object.freeze({ own: '#4cc3ff', enemy: '#ff8a3d', neutral: '#d8d8d8' });
+export const RADAR_COLORS = teamPalette({ own: '#4cc3ff', enemy: '#ff8a3d', neutral: '#d8d8d8' }, { own: 'own', enemy: 'enemy' });
 const COLORS = RADAR_COLORS;
 /** The flash round the ring after a sweep fires (presentation only). */
 const FLASH_MS = 1200;

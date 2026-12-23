@@ -24,6 +24,7 @@
 // sway with the cabin; phone portrait darkens the pods and the feed, the glass carries what matters there).
 import * as THREE from '../vendor/three.module.js';
 import { TITAN_CHASSIS } from '../../../shared/titan-contract.js';
+import { teamPalette } from '../ui/team-colors.js';
 
 /** Tuning (presentation only). */
 export const COCKPIT_HUD = Object.freeze({
@@ -48,8 +49,8 @@ const FONT = "'Rajdhani', 'Bahnschrift', 'Arial Narrow', 'Roboto Condensed', san
 const INK = Object.freeze({
   bg: '#04080b', dim: '#1d2a33', rule: '#173341', white: '#eef6fb', sub: '#9fb3c0', ok: '#7fe07a', shield: '#4fc3ff',
   amber: '#ffab2e', danger: '#ff3b4f', shadow: 'rgba(2,6,9,0.82)', glassDim: 'rgba(170,200,215,0.32)',
-  alpha: '#38bdf8', bravo: '#fb923c',
 });
+const TEAM_INK = teamPalette({ alpha: '#38bdf8', bravo: '#fb923c' }, { alpha: 'alpha', bravo: 'bravo' });
 const ACCENT = Object.freeze({ titan_ion: '#62d6ff', titan_scorch: '#ffa24a', titan_northstar: '#8ff5e6', titan_ronin: '#aab6ff', titan_legion: '#dfe76c' });
 
 // ---------------------------------------------------------------------------------- shared state
@@ -211,7 +212,7 @@ const chargeLabel = (type, w) => (w?.charge > 0 ? (type === 'titan_legion' ? (w.
 /** Charge / spin arc colour: building amber, full white-cyan (ready to fire); heat goes red near the top. */
 const chargeColor = w => ((w?.charge ?? 0) > 0 ? ((w.charge >= 1) ? '#c8f4ff' : INK.amber) : (w?.heat ?? 0) > 0.85 ? INK.danger : INK.amber);
 const firstWords = label => { const words = String(label ?? '').toUpperCase().split(/\s+/).filter(Boolean); return [words[0] ?? '', words.slice(1).join(' ')]; };
-const teamInk = team => (team === 'bravo' ? INK.bravo : INK.alpha);
+const teamInk = team => (team === 'bravo' ? TEAM_INK.bravo : TEAM_INK.alpha);
 
 // ---------------------------------------------------------------------------------- atlases
 
@@ -733,7 +734,7 @@ export function createCockpitHud({ type, cabin = null, group, eye, nearDepth = m
   const redrawPanels = (t, force) => {
     let dirty = false;
     const top = view.top;
-    if (sig.score.begin().p(top?.own?.score).p(top?.enemy?.score).p(top?.clock).p(top?.own?.team).p(top?.limit).p(q(top?.own?.frac, 24)).p(q(top?.enemy?.frac, 24))
+    if (sig.score.begin().p(top?.own?.score).p(top?.enemy?.score).p(top?.clock).p(top?.own?.team).p(TEAM_INK.alpha).p(top?.limit).p(q(top?.own?.frac, 24)).p(q(top?.enemy?.frac, 24))
       .p(top?.urgent ? Math.floor(t * 2) % 2 : -1).end() || force) { drawScore(panelTex.ctx, view, t); dirty = true; }
     const key = stock().feedKey?.() ?? 0;
     if (key !== state.feedKey || force) {

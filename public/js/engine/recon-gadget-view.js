@@ -9,6 +9,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { decodeReconGadgets } from '../../../shared/recon-gadgets.js';
 import { reconBodyMeshes, reconLampGeometry } from './gadget-models.js';
+import { teamMain } from '../ui/team-colors.js';
 
 const OWN_LAMP = 0x58e6ff, ENEMY_LAMP = 0xff4b4b;
 const BLINK_HZ = 1.4;
@@ -18,7 +19,7 @@ const BLINK_HZ = 1.4;
  * lens). `lamp` is the instance's own lamp material (the caller disposes it),
  * `bulb` the mesh wearing it.
  */
-export function buildReconGadgetModel(kind, lampColor = OWN_LAMP) {
+export function buildReconGadgetModel(kind, lampColor = teamMain('own', OWN_LAMP)) {
   const type = kind === 'beacon' ? 'beacon' : 'sensor';
   const group = new THREE.Group();
   group.name = `recon-${type}`;
@@ -45,7 +46,7 @@ export class ReconGadgetView {
   }
 
   _lampColor(team) {
-    return !this.viewerTeam || team === this.viewerTeam ? OWN_LAMP : ENEMY_LAMP;
+    return !this.viewerTeam || team === this.viewerTeam ? teamMain('own', OWN_LAMP) : teamMain('enemy', ENEMY_LAMP);
   }
 
   /** Raw `match.conquest.recon` or its decoded form; a missing block clears every gadget. */

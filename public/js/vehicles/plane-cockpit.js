@@ -9,6 +9,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { vehicleDef } from '../../../shared/vehicle-defs.js';
 import { seatWeaponList } from '../../../shared/conquest-contract.js';
+import { teamPalette } from '../ui/team-colors.js';
 import {
   COCKPIT_COLORS as C,
   createCockpitGlassMaterial,
@@ -48,6 +49,7 @@ function rowAoa(row) {
   return Math.atan2(-upFlow, Math.max(0.001, flow));
 }
 
+const BLIPS = teamPalette({ own: '#4cc3ff', air: '#ff5252', ground: '#ff9f43' }, { own: 'own', air: 'enemy', ground: 'enemy' });
 function projectRadarContacts(row, contacts) {
   if (!row || !Array.isArray(contacts) || !contacts.length) return [];
   const ox = finite(row.x), oz = finite(row.z), yaw = finite(row.yaw);
@@ -64,7 +66,7 @@ function projectRadarContacts(row, contacts) {
     if (mag > 0.92) { bx = (bx / mag) * 0.92; by = (by / mag) * 0.92; }
     const friendly = c.team && row.team && c.team === row.team;
     const air = c.type === 'plane' || c.type === 'helicopter' || c.type === 'gunship' || c.type === 'transport';
-    blips.push([bx, by, friendly ? '#4cc3ff' : air ? '#ff5252' : '#ff9f43']);
+    blips.push([bx, by, friendly ? BLIPS.own : air ? BLIPS.air : BLIPS.ground]);
   }
   return blips;
 }

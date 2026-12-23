@@ -21,8 +21,7 @@ export function setOverviewMap(mapId) {
   overviewUrl = OVERVIEW_URLS[mapId] ?? OVERVIEW_URL;
   return overviewUrl;
 }
-const TONE = Object.freeze({ own: CQ_COLORS.own, enemy: CQ_COLORS.enemy, neutral: CQ_COLORS.neutral,
-  squad: CQ_COLORS.squad, spotted: CQ_COLORS.spotted, self: CQ_COLORS.self, contested: CQ_COLORS.contested });
+const TONE = CQ_COLORS;
 export const toneColor = rel => TONE[rel] ?? TONE.neutral;
 /** Supply crate glyph colours: the ammo crate's stencil yellow, the medical crate's red cross. */
 export const CRATE_TONE = Object.freeze({ ammocrate: '#ffd166', medcrate: '#ff6b6b' });

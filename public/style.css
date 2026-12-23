@@ -17,16 +17,23 @@
   --txt:      #e8ecf1;
   --sub:      #93a0ad;
 
-  /* team colors */
+  /* The colours of the two sides; public/js/ui/team-colors.js repaints them for the other pairs.
+     --team-*: WEST and EAST. --side-*: the viewer's own side and the enemy. */
+  --side-own:        #4cc3ff;
+  --side-own-dim:    #0e3a52;
+  --side-own-deep:   #1f8fc4;
+  --side-enemy:      #ff8a3d;
+  --side-enemy-dim:  #55260a;
+  --side-enemy-deep: #c45a1f;
   --team-alpha:      #38bdf8;
   --team-alpha-dim:  #0c4a6e;
-  --team-alpha-bg:   rgba(56, 189, 248, 0.12);
-  --team-alpha-glow: rgba(56, 189, 248, 0.35);
+  --team-alpha-bg:   color-mix(in srgb, var(--team-alpha) 12%, transparent);
+  --team-alpha-glow: color-mix(in srgb, var(--team-alpha) 35%, transparent);
 
   --team-bravo:      #fb923c;
   --team-bravo-dim:  #7c2d12;
-  --team-bravo-bg:   rgba(251, 146, 60, 0.12);
-  --team-bravo-glow: rgba(251, 146, 60, 0.35);
+  --team-bravo-bg:   color-mix(in srgb, var(--team-bravo) 12%, transparent);
+  --team-bravo-glow: color-mix(in srgb, var(--team-bravo) 35%, transparent);
 
   /* weapon tints */
   --w-rifle:    #ff9f1c;
@@ -3568,7 +3575,7 @@ html[data-reduced-motion="true"] .vb-vitals-dock .vb-buy-prompt::before { animat
 }
 
 :is(#scoreboard, #match-result-scoreboard) tr.vb-team-alpha {
-  background: rgba(56, 189, 248, 0.04);
+  background: color-mix(in srgb, var(--team-alpha) 4%, transparent);
 }
 
 :is(#scoreboard, #match-result-scoreboard) tr.vb-team-alpha td:first-child {
@@ -3576,7 +3583,7 @@ html[data-reduced-motion="true"] .vb-vitals-dock .vb-buy-prompt::before { animat
 }
 
 :is(#scoreboard, #match-result-scoreboard) tr.vb-team-bravo {
-  background: rgba(251, 146, 60, 0.04);
+  background: color-mix(in srgb, var(--team-bravo) 4%, transparent);
 }
 
 :is(#scoreboard, #match-result-scoreboard) tr.vb-team-bravo td:first-child {
@@ -3588,13 +3595,13 @@ html[data-reduced-motion="true"] .vb-vitals-dock .vb-buy-prompt::before { animat
 .vb-badge-alpha {
   background: var(--team-alpha-bg);
   color: var(--team-alpha);
-  border: 1px solid rgba(56, 189, 248, 0.4);
+  border: 1px solid color-mix(in srgb, var(--team-alpha) 40%, transparent);
 }
 
 .vb-badge-bravo {
   background: var(--team-bravo-bg);
   color: var(--team-bravo);
-  border: 1px solid rgba(251, 146, 60, 0.4);
+  border: 1px solid color-mix(in srgb, var(--team-bravo) 40%, transparent);
 }
 
 .vb-sb-bomb-badge {

@@ -22,6 +22,7 @@ import { titanFrame } from '../../../shared/vehicle-handling/titan.js';
 import { vehicleDef, vehicleLocalPoint, mountPose } from '../../../shared/vehicle-defs.js';
 import { vehicleHullParts, rayHullPartSpan, solidHull } from '../../../shared/vehicle-collision.js';
 import { raycastVoxels } from '../../../shared/raycast.js';
+import { teamPalette } from '../ui/team-colors.js';
 
 /**
  * Server guard volumes (server/sim/titanfall/titan-abilities.js guardSphere / ABILITY_TUNING;
@@ -69,11 +70,11 @@ export const TITAN_FLAME = Object.freeze({
 });
 const flameColor = (key, gain = TITAN_FLAME.gain) => TITAN_FLAME[key].map(c => c * gain);
 
-export const TEAM_FX_COLORS = Object.freeze({
+export const TEAM_FX_COLORS = teamPalette({
   alpha: Object.freeze([0.22, 0.74, 0.97]),
   bravo: Object.freeze([0.98, 0.57, 0.24]),
   neutral: Object.freeze([0.85, 0.88, 0.9]),
-});
+}, { alpha: 'alpha', bravo: 'bravo' });
 const ENERGY = Object.freeze({
   vortex: [0.35, 0.72, 1.6], fire: [1.9, 0.75, 0.18], parry: [0.45, 0.8, 1.7], shield: [1.4, 0.95, 0.35],
   core: { titan_ion: [0.3, 0.75, 1.8], titan_scorch: [1.9, 0.7, 0.2], titan_northstar: [0.35, 1.3, 1.6],

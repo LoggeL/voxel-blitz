@@ -1,7 +1,7 @@
 /* Conquest HUD — design "Option 2 / Immersive command" (docs/design/conquest/redesign/hud/).
    Team-relative colours: own blue, enemy orange, neutral grey. */
 .vb-conquest-hud {
-  --cq-own: #4cc3ff; --cq-own-dim: #0e3a52; --cq-enemy: #ff8a3d; --cq-enemy-dim: #55260a;
+  --cq-own: var(--side-own); --cq-own-dim: var(--side-own-dim); --cq-enemy: var(--side-enemy); --cq-enemy-dim: var(--side-enemy-dim);
   --cq-neutral: #d8d8d8; --cq-squad: #7ef29a; --cq-contested: #ffd166; --cq-danger: #ff4b4b;
   --cq-panel: rgba(9, 15, 20, 0.86); --cq-panel-solid: #0b1319; --cq-line: rgba(140, 166, 186, 0.28);
   --cq-text: #eef3f6; --cq-sub: #9fb0bd;
@@ -31,9 +31,9 @@ body[data-flight-aim="true"] #crosshair { display: none !important; }
 .cq-team-enemy .cq-team-head { flex-direction: row-reverse; }
 .cq-ticket-track { height: 8px; background: #ffffff14; border-radius: 3px; box-shadow: inset 0 0 0 1px #ffffff0a; overflow: hidden; }
 .cq-ticket-fill { display: block; height: 100%; border-radius: 3px; transition: width 300ms linear; }
-.cq-team-own .cq-ticket-fill { background: linear-gradient(90deg, #1f8fc4, var(--cq-own)); box-shadow: 0 0 10px #4cc3ff66; }
+.cq-team-own .cq-ticket-fill { background: linear-gradient(90deg, var(--side-own-deep), var(--cq-own)); box-shadow: 0 0 10px color-mix(in srgb, var(--side-own) 40%, transparent); }
 .cq-team-enemy .cq-ticket-track { transform: scaleX(-1); }
-.cq-team-enemy .cq-ticket-fill { background: linear-gradient(90deg, #c45a1f, var(--cq-enemy)); box-shadow: 0 0 10px #ff8a3d66; }
+.cq-team-enemy .cq-ticket-fill { background: linear-gradient(90deg, var(--side-enemy-deep), var(--cq-enemy)); box-shadow: 0 0 10px color-mix(in srgb, var(--side-enemy) 40%, transparent); }
 .cq-bleed { min-height: 13px; font-size: 12px; font-weight: 800; letter-spacing: 0.6px; color: var(--cq-danger); }
 .cq-team-enemy .cq-bleed { text-align: right; }
 .cq-team[data-bleeding="true"] .cq-ticket-fill { animation: cq-bleed 1s ease-in-out infinite; }
@@ -171,7 +171,7 @@ body.has-conquest-board.has-conquest-board:not(#_) .vb-conquest-hud .cq-weather 
 .cq-view-item { position: relative; padding: 2px 0 3px; font-size: 11px; font-weight: 700; letter-spacing: 1.4px; color: var(--cq-sub); }
 .cq-view-item + .cq-view-item::before { content: "\00b7"; position: absolute; left: -6px; color: #ffffff40; }
 .cq-view-item[data-active="true"] { color: #fff; }
-.cq-view-item[data-active="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 1px; background: var(--cq-own); box-shadow: 0 0 6px #4cc3ff88; }
+.cq-view-item[data-active="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 1px; background: var(--cq-own); box-shadow: 0 0 6px color-mix(in srgb, var(--side-own) 53%, transparent); }
 @keyframes cq-view-in { from { opacity: 0; transform: translateX(-50%) translateY(-4px); } }
 /* A banner owns the slot under the ticket bar: the strip steps below it. */
 .has-banner.has-banner .vb-conquest-hud .cq-view { top: calc(max(14px, env(safe-area-inset-top)) + 150px); }
@@ -380,13 +380,13 @@ body.has-conquest.has-conquest.has-ring.has-ring #reload-hint { top: -58px; }
   background: #1c2a34; border: 1px solid #ffffff2a; color: #fff; font: 800 10px/1 var(--font-ui);
 }
 .cq-seat em { font-style: normal; color: var(--cq-sub); opacity: 0.8; }
-.cq-seat.is-you { background: #4cc3ff2a; color: #fff; }
+.cq-seat.is-you { background: color-mix(in srgb, var(--side-own) 16%, transparent); color: #fff; }
 .cq-seat.is-you em { color: var(--cq-own); opacity: 1; }
 .cq-seat.is-free { opacity: 0.6; }
 .cq-vehicle-main { display: grid; grid-template-columns: 52px 1fr; gap: 10px; align-items: center; }
 .cq-hull { width: 52px; height: 78px; }
 .cq-hull-svg { width: 100%; height: 100%; overflow: visible; }
-.cq-hull-zone { fill: #4cc3ff22; transition: fill 160ms; }
+.cq-hull-zone { fill: color-mix(in srgb, var(--side-own) 13%, transparent); transition: fill 160ms; }
 .cq-hull-outline { fill: none; stroke: #9fc6dd; stroke-width: 1.6; }
 .cq-hull-zone.is-hit { fill: #ffcf5c; transition: none; }
 .cq-hull-zone.is-spark { fill: #ffffffaa; transition: none; }
@@ -721,7 +721,7 @@ html:not(.vb-touch-mode) .vb-conquest-hud[data-vehicle-view="driver"] .cq-intera
 .cq-spawn-row { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .cq-spawn { flex: 1 0 auto; display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 7px; align-items: center; min-height: 34px; padding: 3px 7px; text-align: left; cursor: pointer;
   border: 1px solid var(--cq-line); border-radius: 3px; background: linear-gradient(180deg, #15242fe6, #0b141be6); box-shadow: inset 0 1px 0 #ffffff0d; color: #fff; font: 700 12px/1.1 var(--font-ui); }
-.cq-spawn:hover:not(:disabled) { border-color: #4cc3ff88; }
+.cq-spawn:hover:not(:disabled) { border-color: color-mix(in srgb, var(--side-own) 53%, transparent); }
 .cq-spawn.is-selected { border-color: #ffd166; background: #2b2410f0; box-shadow: inset 3px 0 0 #ffd166; }
 .cq-spawn:disabled { opacity: 0.5; cursor: not-allowed; }
 .cq-spawn-icon, .cq-spawn-letter { width: 22px; height: 22px; color: var(--cq-own); }
@@ -735,7 +735,7 @@ html:not(.vb-touch-mode) .vb-conquest-hud[data-vehicle-view="driver"] .cq-intera
 /* Pointer only: a five-seat hull (the transport) condenses its chips to keep one line. Touch keeps the larger, wrapping chips. */
 html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not(.is-takeover) { padding: 2px 1px; font-size: 9px; letter-spacing: 0; }
 /* A seat a bot holds: taking it puts the bot out. */
-.cq-spawn-seat.is-takeover:not(.is-selected) { border-style: dashed; color: var(--cq-own, #4cc3ff); }
+.cq-spawn-seat.is-takeover:not(.is-selected) { border-style: dashed; color: var(--side-own); }
 .cq-deploy-side { display: grid; gap: 8px; }
 .cq-deploy-section { margin: 0; font-size: 12px; letter-spacing: 3px; color: var(--cq-sub); }
 .cq-deploy-section-unlock { margin-top: 2px; }
@@ -825,7 +825,7 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
 .cq-upg-options { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
 .cq-upg-option { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; min-height: 32px; padding: 2px 4px;
   border: 1px solid var(--cq-line); border-radius: 3px; background: #0b141b; color: #c3d3de; font: 700 10px/1.15 var(--font-ui); letter-spacing: 0.5px; text-align: center; cursor: pointer; }
-.cq-upg-option:hover:not(.is-locked):not(.is-selected) { border-color: #4cc3ff88; color: #fff; }
+.cq-upg-option:hover:not(.is-locked):not(.is-selected) { border-color: color-mix(in srgb, var(--side-own) 53%, transparent); color: #fff; }
 .cq-upg-option.is-selected { color: #04131c; background: var(--cq-own); border-color: var(--cq-own); }
 .cq-upg-option.is-locked { border-style: dashed; background: #0b1218d9; color: #7d8b96; cursor: not-allowed; }
 .cq-upg-text { display: grid; min-width: 0; }
@@ -1243,8 +1243,8 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
 }
 
 /* --------------------------------------------- scoreboard + result (conquest) */
-.vb-mode-scoreboard[data-mode="conquest"] .vb-scoreboard-team[data-rel="own"] .vb-sb-team-heading { color: #4cc3ff; }
-.vb-mode-scoreboard[data-mode="conquest"] .vb-scoreboard-team[data-rel="enemy"] .vb-sb-team-heading { color: #ff8a3d; }
+.vb-mode-scoreboard[data-mode="conquest"] .vb-scoreboard-team[data-rel="own"] .vb-sb-team-heading { color: var(--side-own); }
+.vb-mode-scoreboard[data-mode="conquest"] .vb-scoreboard-team[data-rel="enemy"] .vb-sb-team-heading { color: var(--side-enemy); }
 /* The base board styles cells through #scoreboard (id specificity); these carry it too. */
 :is(#scoreboard, #match-result-scoreboard).vb-mode-scoreboard[data-mode="conquest"] .vb-sb-squad-row td { padding: 12px 8px 3px; text-align: left; font-size: 10px; font-weight: 800; letter-spacing: 2px; color: #7ef29a; border-bottom: 1px solid #7ef29a33; }
 :is(#scoreboard, #match-result-scoreboard).vb-mode-scoreboard[data-mode="conquest"] td.vb-sb-squad { width: 22px; text-align: center; font-weight: 800; color: #7ef29a; }
@@ -1292,8 +1292,8 @@ body.has-conquest-board.has-conquest-board:not(#_) :is(.vb-conquest-hud :is(.cq-
 /* The result screen replaces the live HUD: the world layer, banners and touch buttons (drawn above #hud) step aside. */
 body.has-conquest-result.has-conquest-result:not(#_) :is(.vb-conquest-hud, .vb-touch-controls > :not(.vb-touch-pause)) { visibility: hidden; }
 .vb-touch-mode .vb-match-result[data-mode="conquest"] .vb-match-result-eyebrow { padding-left: 50px; }
-.vb-match-result[data-mode="conquest"] .vb-result-alpha-score[data-rel="own"], .vb-match-result[data-mode="conquest"] .vb-result-bravo-score[data-rel="own"] { color: #4cc3ff; }
-.vb-match-result[data-mode="conquest"] .vb-result-alpha-score[data-rel="enemy"], .vb-match-result[data-mode="conquest"] .vb-result-bravo-score[data-rel="enemy"] { color: #ff8a3d; }
+.vb-match-result[data-mode="conquest"] .vb-result-alpha-score[data-rel="own"], .vb-match-result[data-mode="conquest"] .vb-result-bravo-score[data-rel="own"] { color: var(--side-own); }
+.vb-match-result[data-mode="conquest"] .vb-result-alpha-score[data-rel="enemy"], .vb-match-result[data-mode="conquest"] .vb-result-bravo-score[data-rel="enemy"] { color: var(--side-enemy); }
 .vb-result-conquest { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 340px); gap: 14px; margin: 4px 0 10px; }
 .vb-result-conquest[hidden] { display: none; }
 .vb-result-graph { margin: 0; padding: 8px 10px; background: #0b1319c0; border: 1px solid #8ca6ba33; border-radius: 4px; }
@@ -1302,12 +1302,12 @@ body.has-conquest-result.has-conquest-result:not(#_) :is(.vb-conquest-hud, .vb-t
 .vb-result-graph-svg { display: block; width: 100%; height: 110px; overflow: visible; }
 .vb-result-graph-grid { stroke: #ffffff14; stroke-width: 1; }
 .vb-result-graph-line { fill: none; stroke-width: 2.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
-.vb-result-graph-line.is-own { stroke: #4cc3ff; }
-.vb-result-graph-line.is-enemy { stroke: #ff8a3d; }
+.vb-result-graph-line.is-own { stroke: var(--side-own); }
+.vb-result-graph-line.is-enemy { stroke: var(--side-enemy); }
 .vb-result-mvps { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; align-content: start; }
 .vb-result-mvp { display: grid; padding: 6px 9px; background: #0b1319c0; border-left: 3px solid #9fb0bd; border-radius: 3px; }
-.vb-result-mvp[data-rel="own"] { border-left-color: #4cc3ff; }
-.vb-result-mvp[data-rel="enemy"] { border-left-color: #ff8a3d; }
+.vb-result-mvp[data-rel="own"] { border-left-color: var(--side-own); }
+.vb-result-mvp[data-rel="enemy"] { border-left-color: var(--side-enemy); }
 .vb-result-mvp-title { font-size: 9px; font-weight: 800; letter-spacing: 2px; color: #ffd166; }
 .vb-result-mvp-name { font-size: 14px; letter-spacing: 0.6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vb-result-mvp-value { font-size: 10px; font-weight: 700; color: #9fb0bd; }

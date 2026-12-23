@@ -13,8 +13,10 @@ import { isAircraftType } from '../../../../shared/vehicle-defs.js';
 import { AA_RADAR } from '../../../../shared/vehicle-handling/aa.js';
 import { angleTo, leadPoint } from './projection.js';
 import { FPV_RULES } from '../../../../shared/fpv-rules.js';
+import { teamPalette } from '../team-colors.js';
 
-const AMBER = '#ffcf5c', WHITE = '#f4f7f9', RED = '#ff4b4b', GREEN = '#7ef29a', CYAN = '#4cc3ff', ORANGE = '#ff8a3d';
+const AMBER = '#ffcf5c', WHITE = '#f4f7f9', RED = '#ff4b4b', GREEN = '#7ef29a', ORANGE = '#ff8a3d';
+const SIDES = teamPalette({ own: '#4cc3ff', enemy: '#ff8a3d' }, { own: 'own', enemy: 'enemy' });
 const SCOPE = '#7ef29a', SCOPE_DIM = '#7ef29a55', SCOPE_FAINT = '#7ef29a26', SCOPE_GLASS = '#04140bd0';
 const TAU = Math.PI * 2;
 const finite = (value, fallback = 0) => (Number.isFinite(value) ? value : fallback);
@@ -147,12 +149,12 @@ export function drawAaReticle(ctx, m, width, height, { touch = false, text, shad
   if (t?.box) {
     const tb = t.box, s = 15;
     ctx.save();
-    ctx.lineWidth = 1.5; ctx.strokeStyle = ORANGE;
+    ctx.lineWidth = 1.5; ctx.strokeStyle = SIDES.enemy;
     shadowed(ctx, () => { ctx.strokeRect(tb.x - s, tb.y - s, s * 2, s * 2); });
-    text(ctx, `TRK ${t.range} M`, tb.x, tb.y - s - 6, ORANGE);
+    text(ctx, `TRK ${t.range} M`, tb.x, tb.y - s - 6, SIDES.enemy);
     if (t.lead) {
-      const lp = t.lead, color = t.onTarget ? GREEN : ORANGE;
-      ctx.setLineDash([3, 4]); ctx.lineWidth = 1.2; ctx.strokeStyle = '#ff8a3dc0';
+      const lp = t.lead, color = t.onTarget ? GREEN : SIDES.enemy;
+      ctx.setLineDash([3, 4]); ctx.lineWidth = 1.2; ctx.strokeStyle = `${SIDES.enemy}c0`;
       ctx.beginPath(); ctx.moveTo(tb.x, tb.y); ctx.lineTo(lp.x, lp.y); ctx.stroke();
       ctx.setLineDash([]);
       ctx.lineWidth = 2; ctx.strokeStyle = color;
@@ -202,13 +204,13 @@ export function drawAaReticle(ctx, m, width, height, { touch = false, text, shad
   ctx.fillStyle = WHITE; ctx.strokeStyle = '#000000a0'; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(5, 5); ctx.lineTo(0, 2.5); ctx.lineTo(-5, 5); ctx.closePath(); ctx.stroke(); ctx.fill();
   ctx.restore();
-  // Contacts: triangles pointing up, enemy orange, friendly blue; the tracked one boxed.
+  // Contacts: triangles pointing up in the colour of their side; the tracked one boxed.
   for (const c of r.contacts) {
     const d = Math.min(1, c.range / r.range) * (radius - 6), a = -c.rel;
     const px = cx + Math.sin(a) * d, py = cy - Math.cos(a) * d;
-    ctx.fillStyle = c.enemy ? ORANGE : CYAN; ctx.strokeStyle = '#000000b0'; ctx.lineWidth = 1.5;
+    ctx.fillStyle = c.enemy ? SIDES.enemy : SIDES.own; ctx.strokeStyle = '#000000b0'; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(px, py - 5); ctx.lineTo(px + 4.5, py + 3.5); ctx.lineTo(px - 4.5, py + 3.5); ctx.closePath(); ctx.stroke(); ctx.fill();
-    if (t && c.id === t.id) { ctx.strokeStyle = ORANGE; ctx.lineWidth = 1; ctx.strokeRect(px - 7.5, py - 7.5, 15, 15); }
+    if (t && c.id === t.id) { ctx.strokeStyle = SIDES.enemy; ctx.lineWidth = 1; ctx.strokeRect(px - 7.5, py - 7.5, 15, 15); }
   }
   ctx.restore();
   ctx.save();

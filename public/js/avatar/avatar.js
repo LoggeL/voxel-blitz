@@ -7,6 +7,7 @@ import { imagegenMap } from '../engine/blender-assets.js';
 import { bindRivetDetail } from '../engine/rivet-detail.js';
 import { clamp01 } from '../util/math.js';
 import { hashHue, hashInt } from '../util/hash.js';
+import { teamColorPair, teamPalette } from '../ui/team-colors.js';
 import { AvatarWeaponModel } from './avatar-weapon.js';
 import { prepareDeathPart, stepDeathPart } from './death-physics.js';
 import { AvatarMotion } from './avatar-motion.js';
@@ -17,8 +18,8 @@ const LEAN_TURN = new THREE.Quaternion();
 const LEAN_POINT = [0, 0, 0];
 
 export const TEAM_AVATAR_COLORS = Object.freeze({
-  alpha: Object.freeze({ suit: 0x38bdf8, dark: 0x0c4a6e, accent: 0x2aa4f4, visor: 0x62c3ff }),
-  bravo: Object.freeze({ suit: 0xfb923c, dark: 0x7c2d12 }),
+  alpha: teamPalette({ suit: 0x38bdf8, dark: 0x0c4a6e, accent: 0x2aa4f4, visor: 0x62c3ff }, 'alpha'),
+  bravo: teamPalette({ suit: 0xfb923c, dark: 0x7c2d12, accent: 0xf0852f, visor: 0xffa24d }, 'bravo'),
 });
 
 export function disposeAvatar(av) {
@@ -31,8 +32,8 @@ export function disposeAvatar(av) {
   else disposeObjectTree(av.group);
 }
 
-// The authored enamel and mirror coating are orange, bravo's colour. A team with
-// its own accent repaints both over neutral scans; other rows get the authored pair.
+// The authored enamel and mirror coating are orange, bravo's shipped colour. A team
+// in another colour repaints both over neutral scans; other rows get the authored pair.
 function paintFinish({ material, map, color }, teamColor, neutralMap) {
   material.color.setHex(teamColor ?? color);
   // Only ever swap one map for another: dropping it would change the shader program.
@@ -41,12 +42,15 @@ function paintFinish({ material, map, color }, teamColor, neutralMap) {
 
 export function setAvatarTeam(av, team) {
   const normalized = team === 'alpha' || team === 'bravo' ? team : null;
-  if (av.team === normalized) return;
+  const pair = teamColorPair();
+  if (av.team === normalized && (!normalized || av.teamColors === pair)) return;
   av.team = normalized;
+  av.teamColors = pair;
   const palette = normalized ? TEAM_AVATAR_COLORS[normalized] : null;
+  const authored = !palette || (normalized === 'bravo' && pair.id === 'standard');
   const [accent, visor] = av.finishes;
-  paintFinish(accent, palette?.accent, 'palette/ivory-ceramic');
-  paintFinish(visor, palette?.visor, 'rivet/silver-lens');
+  paintFinish(accent, authored ? undefined : palette.accent, 'palette/ivory-ceramic');
+  paintFinish(visor, authored ? undefined : palette.visor, 'rivet/silver-lens');
   if (palette) {
     av.suitMaterial.color.setHex(palette.suit);
     av.darkMaterial.color.setHex(palette.dark);
