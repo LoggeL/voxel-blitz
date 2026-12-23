@@ -79,9 +79,10 @@ const wireBytes = text => (text.length < 300 ? text.length : text.length * 0.35)
  * Plays `room(seconds)`, a generator of ticks, for one player.
  * `code`: { NetClient, snapshot, backlog, lines }, the modules of the checkout to play; without `lines` there is one line.
  * `beat(n)`: when tick n is made. `urgent`: an input that changes is sent with the next frame, not in the next 60 Hz slot.
+ * `firstFrame`: the page draws nothing before that time (ms), as while a map loads.
  * `cut`: times (ms) at which the second line is closed. `hitches`: [[ms, length], ...], times in which the page does nothing.
  */
-export async function play({ code, line, room, seconds, seed = 1, frameMs = 1000 / 60, beat = n => n * STEP_MS, urgent = false, twoLines = true, cut = [], hitches = [], onTick = null, onNet = null }) {
+export async function play({ code, line, room, seconds, seed = 1, frameMs = 1000 / 60, beat = n => n * STEP_MS, urgent = false, twoLines = true, cut = [], hitches = [], firstFrame = 0, onTick = null, onNet = null }) {
   clock = 0; order = 0; queue = []; timers.clear();
   const rng = mulberry32(seed * 7919), outages = outagesOf(line, seconds, rng);
   const { serializeTick, tickTextFor } = code.snapshot, { coalesceTick, linkMeasured, tickSent, tickSettled, ticksRead } = code.backlog;
@@ -218,7 +219,7 @@ export async function play({ code, line, room, seconds, seed = 1, frameMs = 1000
     }
     at(clock + frameMs, () => page(frame));
   };
-  at(clock + 5, frame);
+  at(Math.max(clock + 5, firstFrame), frame);
   for (const ms of cut) at(ms, () => server.side?.ws.socket.close(1006));
 
   const end = over + 5000;
@@ -235,6 +236,7 @@ export async function play({ code, line, room, seconds, seed = 1, frameMs = 1000
     dry: +(stats.dry / stats.frames * 100).toFixed(1), stalled: +(stats.stale * frameMs / 1000 / span * 60).toFixed(2),
     downKBs: +(traffic.down / 1024 / span).toFixed(1), upKBs: +(traffic.up / 1024 / span).toFixed(1), sockets: traffic.sockets,
   };
+  stats.start = start;
   net.close();
   return { report, seen, net, server, stats };
 }

@@ -1189,6 +1189,9 @@ on simulated lines, `node tools/second-line-test.mjs` proves that nothing is los
   would have sufficed for the moment before it came, and covers 97 % of the last four
   seconds (`network-timing.js`). A clean line needs 19 ms instead of 30. When the page
   itself stood still for a moment, what had queued up meanwhile does not count.
+  Neither do the first three seconds after a map has loaded, nor a room clock that fell
+  behind: a match starts with 40 ms, where it used to start with 180 and take ten
+  seconds to come down.
 - **Presses do not wait.** An input with something new in it (a key, the trigger,
   another weapon) goes out with the frame it was made in, not in the next of the 60
   slots per second (`local-player.js`).

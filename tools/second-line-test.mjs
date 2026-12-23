@@ -3,7 +3,7 @@
 // in order, the state is exact, and a lost packet no longer holds up the game.
 import assert from 'node:assert/strict';
 
-import { LINES, play, sampleRoom } from './lib/line-simulator.mjs';
+import { LINES, STEP_MS, play, sampleRoom } from './lib/line-simulator.mjs';
 import { NetClient } from '../public/js/engine/netclient.js';
 import { OWNER_ONLY_FIELDS } from '../server/protocol/snapshot.js';
 import * as snapshot from '../server/protocol/snapshot.js';
@@ -43,7 +43,10 @@ async function match(name, options) {
       got.structures = tick.match.conquest.invasion.structures ?? got.structures;
       got.units = tick.units ?? got.units;
     } });
-  assert.deepEqual(got.events, sent.events, `${name}: every event once, in order`);
+  // What happened long before the first frame is not played afterwards (the snapshot ring).
+  const unseen = options.firstFrame ? sent.events.length - got.events.length : 0;
+  assert.ok(unseen < 200, `${name}: ${unseen} events unseen`);
+  assert.deepEqual(got.events, sent.events.slice(unseen), `${name}: every event once, in order`);
   assert.deepEqual(got.blocks, sent.blocks, `${name}: every block edit once, in order`);
   assert.deepEqual(got.damage, sent.damage, `${name}: exact block damage`);
   assert.deepEqual(got.structures, sent.structures, `${name}: state that rides only some ticks is not lost`);
@@ -78,6 +81,9 @@ for (const [name, seed] of [['mobile', 1], ['mobile', 2], ['bad', 3], ['bad', 4]
 // The page itself stands still now and then: that is not the line's fault, and the buffer stays.
 const hitched = await match('hitches', { line: LINES.cable, seed: 1, hitches: [[8000, 200], [15000, 300], [22000, 700]] });
 assert.ok(hitched.buffer[1] <= cable.buffer[1] + 6, `a hitch leaves the buffer at ${hitched.buffer.join('/')} ms (${cable.buffer.join('/')} without)`);
+// A map loads for three seconds, then the first frames stutter and the room stands still for a moment: the match still starts with a small buffer.
+const loaded = await match('loading', { line: LINES.cable, seed: 1, firstFrame: 3000, hitches: [[600, 900], [1700, 1200], [3050, 400], [3500, 300], [3850, 250], [4150, 300]] , beat: n => n * STEP_MS + (n > 190 ? 1200 : 0) });
+assert.ok(loaded.buffer[1] <= 45, `the buffer after loading: ${loaded.buffer.join('/')} ms`);
 // A page that draws 20 frames a second asks for fewer snapshots; both lines still take turns.
 const slow = await match('slow page', { line: LINES.wifi, seed: 6, frameMs: 50 });
 assert.ok(slow.downKBs < cable.downKBs * 0.75, 'fewer snapshots, less traffic');
