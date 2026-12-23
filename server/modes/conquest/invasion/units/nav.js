@@ -47,11 +47,11 @@ function standable(solid, x, y, z, clear) {
   return true;
 }
 
-/** 32 levels of an integer column from y0 up as bits: `columns` is the world's SolidColumns, or null for a plain `solid`. */
-function levels(columns, solid, x, z, y0) {
+/** At least `n` levels of an integer column from y0 up as bits: `columns` is the world's SolidColumns, or null for a plain `solid`. */
+function levels(columns, solid, x, z, y0, n) {
   if (columns) return columns.window(x, z, y0);
   let bits = 0;
-  for (let i = 0; i < 32; i++) if (solid(x, y0 + i, z)) bits |= 1 << i;
+  for (let i = 0; i < n; i++) if (solid(x, y0 + i, z)) bits |= 1 << i;
   return bits;
 }
 
@@ -234,13 +234,13 @@ export class FlowField {
     if (this.pits[id]) return this.pits[id] - 1;
     const { columns, solid } = this;
     let depth = 0;
-    if (!(levels(columns, solid, x, z, h) & 0b100100000)) {
+    if (!(levels(columns, solid, x, z, h, 9) & 0b100100000)) {
       // Levels with a wall on every side looked at so far, and on all but one.
       let all = 7, most = 7;
       for (let side = 0; side < 4 && most; side++) {
         const dx = side < 2 ? 2 - side * 4 : 0, dz = side < 2 ? 0 : 10 - side * 4;
         let wall = 0;
-        for (let r = 1; r <= 4 && (wall & most) !== most; r++) wall |= levels(columns, solid, x + dx * r, z + dz * r, h + 1);
+        for (let r = 1; r <= 4 && (wall & most) !== most; r++) wall |= levels(columns, solid, x + dx * r, z + dz * r, h + 1, 3);
         most &= all | wall;
         all &= wall;
       }
@@ -252,7 +252,7 @@ export class FlowField {
   /** Expand up to `budget` cells. Returns true once the field is complete. */
   step(budget) {
     if (this.done) return true;
-    const { solid, columns, cls, heap } = this, { clear, drop, stepUp } = cls, up = stepUp * 2;
+    const { solid, columns, cls, heap } = this, { clear, drop, stepUp } = cls, up = stepUp * 2, span = drop + up + clear + 1;
     const structures = this.structures() ?? null;
     for (let n = 0; n < budget; n++) {
       if (!heap.size) { this.done = true; return true; }
@@ -286,8 +286,8 @@ export class FlowField {
           extra = wall;
         } else {
           // The unit walks neighbour -> here: it may drop `drop` and climb `stepUp` per metre.
-          nh = floorIn(levels(columns, solid, nx, nz, h - up - 1), h, drop, up, clear);
-          const mh = nh < 0 ? -1 : floorIn(levels(columns, solid, mx, mz, nh - drop - 1), nh, stepUp, drop, clear);
+          nh = floorIn(levels(columns, solid, nx, nz, h - up - 1, span), h, drop, up, clear);
+          const mh = nh < 0 ? -1 : floorIn(levels(columns, solid, mx, mz, nh - drop - 1, span), nh, stepUp, drop, clear);
           if (mh < 0) {
             // Another cell behind a rammed one would make it a tunnel.
             if (this.rammed[id] || !this._rams(mx, mz, nx, nz, h)) continue;

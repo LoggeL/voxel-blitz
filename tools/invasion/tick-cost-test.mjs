@@ -24,6 +24,9 @@ const deps = { solid, blockAt: (x, y, z) => world.getBlock(x, y, z), structures:
 const goal = { x: 497, y: world.heightAt(497, 160), z: 160, radius: 12 }, entries = [{ x: 564, z: 46 }, { x: 640, z: 156 }, { x: 563, z: 287 }];
 const full = new FlowField(deps, 'infantry', region, goal), short = new FlowField(deps, 'infantry', region, goal, entries);
 while (!full.step(1e6));
+const slow = new FlowField({ ...deps, solid: plain }, 'infantry', region, goal);
+while (!slow.step(1e6));
+assert.ok(slow.cost.every((cost, id) => cost === full.cost[id] && slow.height[id] === full.height[id]), 'with or without the columns');
 while (!short.step(700));
 assert.ok(!short.done && short.cells < full.cells * 0.7, `the short field ends early (${short.cells} of ${full.cells} cells)`);
 for (const { x, z } of entries) assert.ok(short.beside(short.index(x, z)), `the entry at ${x},${z} is covered`);
