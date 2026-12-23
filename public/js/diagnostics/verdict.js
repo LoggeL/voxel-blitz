@@ -40,19 +40,21 @@ export const LIMITS = Object.freeze({
 });
 
 /**
- * What a 40-unit wave costs on the reference machine (Apple M5 Pro, 1920x1080) and what it draws: medians of
- * tools/invasion/perf-bench.mjs, scene horde, 2026-12-22, before that week's performance round. `scriptMs` of LOW and
- * MEDIUM is one number, their difference was noise; ULTRA is estimated. Set these again from the same bench whenever
- * the game gets faster, or the check blames computers that keep up.
+ * What a 50-unit wave costs on the reference machine (Apple M5 Pro, 1920x1080) and what it draws:
+ * tools/invasion/perf-bench.mjs, scene horde, 2026-12-23, after the performance round, load governor on AUTO.
+ * `scriptMs` is the median frame beside other programs: the slower of two runs, on HIGH the middle of three (11.1, 14.5,
+ * 16.6). GPU times beside other programs are worthless, so `gpuMs` is the quiet run of 2026-12-22 times the saving
+ * measured on one frozen frame (0.8). ULTRA is estimated from HIGH. Set these again from the same bench whenever the
+ * game gets faster, or the check blames computers that keep up.
  * `scale` is the pixel ratio cap of the tier (engine/graphics-quality.js).
  */
-const LOW_WAVE = { gpuMs: 4.0, scriptMs: 14.6, mtris: 1.7, draws: 586, scale: 1 };
+const LOW_WAVE = { gpuMs: 3.2, scriptMs: 7.2, mtris: 1.2, draws: 320, scale: 1 };
 export const WAVE = Object.freeze({
   minimum: Object.freeze({ ...LOW_WAVE, scale: 0.72 }), // LOW with fewer pixels
   low: Object.freeze(LOW_WAVE),
-  medium: Object.freeze({ gpuMs: 4.9, scriptMs: 14.6, mtris: 1.8, draws: 708, scale: 1 }),
-  high: Object.freeze({ gpuMs: 11.5, scriptMs: 19.9, mtris: 3.0, draws: 1100, scale: 1.35 }),
-  ultra: Object.freeze({ gpuMs: 14, scriptMs: 19.9, mtris: 3.4, draws: 1100, scale: 2 }),
+  medium: Object.freeze({ gpuMs: 3.9, scriptMs: 9.5, mtris: 1.6, draws: 410, scale: 1 }),
+  high: Object.freeze({ gpuMs: 9.3, scriptMs: 14.5, mtris: 2.4, draws: 530, scale: 1.35 }),
+  ultra: Object.freeze({ gpuMs: 11.3, scriptMs: 14.5, mtris: 2.8, draws: 530, scale: 2 }),
 });
 /** The same machine in the check's own benchmarks (gpu-bench.js, cpu-bench.js): middle of five runs in Chrome, 2026-12-22. */
 export const REFERENCE = Object.freeze({ fillMs: 0.04, triMs: 0.67, drawMs: 0.5, workMs: 1.6, megapixels: 1920 * 1080 / 1e6 });

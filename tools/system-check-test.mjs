@@ -40,7 +40,7 @@ const fine = check(sample());
 assert.equal(fine.limit, 'none');
 assert.deepEqual(fine.actions, []);
 
-const weakGpu = check(sample({ graphics: gpu(3) }));
+const weakGpu = check(sample({ graphics: gpu(4) }));
 assert.equal(weakGpu.limit, 'graphics');
 assert.equal(weakGpu.actions[0], 'tier=low', 'the first step is a level that fits');
 assert.equal(check(sample({ graphics: gpu(1.6) })).actions[0], 'tier=medium', 'no further down than needed');
@@ -49,7 +49,7 @@ assert.equal(hopelessGpu.limit, 'graphics');
 assert.ok(!hopelessGpu.actions.some(id => id.startsWith('tier')), 'no level below LOW');
 assert.equal(hopelessGpu.actions[0], 'dynamicResolution=true');
 
-const weakCpu = check(sample({ processor: cpu(2) }));
+const weakCpu = check(sample({ processor: cpu(3) }));
 assert.equal(weakCpu.limit, 'processor');
 assert.ok(weakCpu.actions[0].startsWith('tier=') && weakCpu.actions.includes('fps=30'));
 assert.ok(!check(sample({ processor: cpu(6) })).actions.includes('fps=30'), 'no cap that frames never reach');
