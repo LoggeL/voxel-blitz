@@ -16,6 +16,8 @@ const GLOW = 0.4;
 const LENGTH = 0.45, WIDTH = 0.1, FLAT = 0.15;
 /** How far the outer cells are pushed out to the piece's edge, against the shrinking of a mean. */
 const PUSH = 0.38;
+/** A bent wire (a halo, a hoop) fills less than HOLLOW of its box. Its own axes do not follow it: cells BEND of its thickness, until that is under THREAD cells. */
+const HOLLOW = 0.2, BEND = 0.7, THREAD = 0.1;
 const WELD = 2000;             // cells per metre in which two vertices are the same point
 
 const tableFor = n => { let size = 64; while (size < n * 2) size *= 2; return new Int32Array(size).fill(-1); };
@@ -45,7 +47,7 @@ function axesOf(m, out) {
   }
 }
 
-/** The connected pieces of a mesh: which one a vertex belongs to, and per piece its axes and its box along them. */
+/** The connected pieces of a mesh: which one a vertex belongs to, and per piece its axes, its box along them and, for a bent wire, its thickness. */
 export function piecesOf({ position: p, surf: s, index }) {
   const count = p.length / 3, table = tableFor(count), mask = table.length - 1, up = new Int32Array(count);
   const find = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
@@ -90,7 +92,22 @@ export function piecesOf({ position: p, surf: s, index }) {
     if (!fits) for (let e = 0; e < 9; e++) axes[k * 9 + e] = e % 4 ? 0 : 1;
     for (let e = 0; e < 3; e++) { low[k * 3 + e] = from[k * 6 + e]; high[k * 3 + e] = from[k * 6 + 3 + e]; }
   }
-  return { count: n, of, axes, low, high, glows };
+  // Four times volume over surface is the thickness of a tube.
+  const volume = new Float64Array(n), skin = new Float64Array(n), wire = new Float32Array(n);
+  for (let i = 0; i < index.length; i += 3) {
+    const a = index[i] * 3, b = index[i + 1] * 3, d = index[i + 2] * 3, k = of[index[i]];
+    const x = p[a], y = p[a + 1], z = p[a + 2], ux = p[b] - x, uy = p[b + 1] - y, uz = p[b + 2] - z, vx = p[d] - x, vy = p[d + 1] - y, vz = p[d + 2] - z;
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const cx = (low[k * 3] + high[k * 3]) / 2, cy = (low[k * 3 + 1] + high[k * 3 + 1]) / 2, cz = (low[k * 3 + 2] + high[k * 3 + 2]) / 2, r = k * 9;
+    const mx = cx * axes[r] + cy * axes[r + 3] + cz * axes[r + 6], my = cx * axes[r + 1] + cy * axes[r + 4] + cz * axes[r + 7], mz = cx * axes[r + 2] + cy * axes[r + 5] + cz * axes[r + 8];
+    volume[k] += ((x - mx) * nx + (y - my) * ny + (z - mz) * nz) / 6;
+    skin[k] += Math.sqrt(nx * nx + ny * ny + nz * nz) / 2;
+  }
+  for (let k = 0; k < n; k++) {
+    const o = k * 3, room = (high[o] - low[o]) * (high[o + 1] - low[o + 1]) * (high[o + 2] - low[o + 2]);
+    if (volume[k] > 0 && volume[k] < room * HOLLOW) wire[k] = 4 * volume[k] / skin[k];
+  }
+  return { count: n, of, axes, low, high, glows, wire };
 }
 
 export function simplify({ position: p, normal: n, color: c, surf: s, index }, pieces, size) {
@@ -98,7 +115,8 @@ export function simplify({ position: p, normal: n, color: c, surf: s, index }, p
   // The grid of every piece: cells along its three axes, 0 for one that goes.
   const grid = new Int32Array(pieces.count * 3), sorted = [0, 0, 0];
   for (let k = 0; k < pieces.count; k++) {
-    const cell = pieces.glows[k] ? size * GLOW : size;
+    let cell = pieces.glows[k] ? size * GLOW : size;
+    if (pieces.wire[k] > cell * THREAD) cell = Math.min(cell, pieces.wire[k] * BEND);
     for (let e = 0; e < 3; e++) sorted[e] = high[k * 3 + e] - low[k * 3 + e];
     sorted.sort((a, b) => b - a);
     if (sorted[0] < cell * LENGTH || sorted[1] < cell * WIDTH) continue;
