@@ -85,10 +85,12 @@ const governed = check(sample({ processor: cpu(3), machine: { performanceMode: '
 assert.equal(governed.limit, 'processor');
 assert.deepEqual(governed.actions.slice(0, 2), ['tier=minimum', 'performance=max']);
 // Busy is not weak: repeats that swing, a card far below its name, or a match far below what the check just measured.
-const busyPc = check(sample({ processor: { ...cpu(2), swing: 2.6 }, graphics: { ...gpu(1.1), swing: 1.1 } }));
+const busyPc = check(sample({ processor: { ...cpu(2), swing: 2.6 }, graphics: { ...gpu(1.1), swing: 1.6 } }));
 assert.equal(busyPc.limit, 'busy');
 assert.deepEqual(busyPc.actions, [], 'no setting is at fault');
-assert.equal(check(sample({ processor: { ...cpu(2), swing: 1.2 } })).limit, 'processor', 'slow every time is weak');
+assert.equal(check(sample({ processor: { ...cpu(2), swing: 1.3 }, graphics: { ...gpu(1.1), swing: 1.6 } })).limit, 'processor', 'slow every time is weak');
+assert.equal(check(sample({ graphics: { ...gpu(1.1), swing: 3.1 } })).sign, 'swing', 'a shared card shows even when its middle run is quick');
+assert.equal(check(sample({ graphics: { ...gpu(1.1), swing: 3.1 }, link: line(240) })).limit, 'connection');
 const busyCard = sample({ graphics: gpu(6), machine: { gpu: 'Apple M5 Pro', os: 'macOS', gpuPower: 1 } });
 assert.equal(check(busyCard).sign, 'card');
 assert.equal(check({ ...busyCard, machine: { ...busyCard.machine, gpuPower: 0.2 } }).limit, 'graphics', 'a small card is simply slow');

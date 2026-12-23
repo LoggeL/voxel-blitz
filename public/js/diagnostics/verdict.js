@@ -27,12 +27,14 @@ export const LIMITS = Object.freeze({
   /** Frames per second an idle page gets. Browsers in power saving stop at 30. */
   idleHz: 35,
   /**
-   * Signs of other programs on the same computer, as factors. `swing`: average over quickest repeat of one benchmark
-   * step (a first guess, not calibrated yet). `card`: measured over expected cost for a card of this name; names are only
-   * good for about a factor of two. `match`: FPS the benchmark promises over FPS of the worst ten seconds; the bench with
-   * the CPU slowed 4x missed the promise by up to 3.1 (MEDIUM: 4.1 instead of 12.8), and that is weak, not busy.
+   * Signs of other programs on the same computer, as factors.
+   * `gpuSwing`, `cpuSwing`: average over quickest repeat of one benchmark step. M5 Pro, 2026-12-23: graphics up to 1.6
+   * alone and 3.1 to 3.9 beside a second GPU load; processor up to 1.3, even at load 60 on 18 cores and slowed 4x, so
+   * only a much worse crowd shows there. `card`: measured over expected cost for a card of this name; names are only good
+   * for about a factor of two. `match`: FPS the benchmark promises over FPS of the worst ten seconds; the bench with the
+   * CPU slowed 4x missed the promise by up to 3.1 (MEDIUM: 4.1 instead of 12.8), and that is weak, not busy.
    */
-  busy: Object.freeze({ swing: 1.8, card: 3, match: 4 }),
+  busy: Object.freeze({ gpuSwing: 2.3, cpuSwing: 1.8, card: 3, match: 4 }),
   /** ms of ping that only exist inside the page before the check says so. */
   pageDelay: 80,
 });
@@ -135,7 +137,7 @@ function busySign(report) {
   const { machine, graphics, processor, match } = report;
   const { busy } = LIMITS;
   const times = (n) => (n >= 9.5 ? int(n) : n.toFixed(1).replace(/\.0$/, ''));
-  const swings = [['processor', processor?.swing], ['graphics card', graphics?.swing]].filter(([, swing]) => swing >= busy.swing).sort((a, b) => b[1] - a[1]);
+  const swings = [['graphics card', graphics?.swing, busy.gpuSwing], ['processor', processor?.swing, busy.cpuSwing]].filter(([, swing, limit]) => swing >= limit);
   if (swings.length) return { sign: 'swing', text: `The same small test took the ${swings[0][0]} ${times(swings[0][1])} times as long on average as at its quickest. A weak computer is slow every time; this one is being used by something else.` };
   if (graphics && machine.gpuPower > 0) {
     const own = estimateGraphics({ fillMs: REFERENCE.fillMs / machine.gpuPower, triMs: REFERENCE.triMs / machine.gpuPower, drawMs: REFERENCE.drawMs }, machine);
@@ -232,6 +234,8 @@ export function judge(report) {
   const rank = (part) => severity[part] * 4 + (part === blamed ? 3 : ratings[part] ?? 0);
   const ranked = order.filter(part => severity[part] > 0).sort((a, b) => rank(b) - rank(a));
   const limit = ranked[0];
+  // A smooth match needs no excuse, and a bad line or server is not the computer's fault.
+  const busy = ratings.match === 0 || limit === 'connection' || limit === 'server' ? null : busySign(report);
 
   if (saving && severity[limit] !== 2) {
     return done('power', 'YOUR BROWSER IS SAVING POWER',
@@ -240,7 +244,7 @@ export function judge(report) {
         { text: 'Turn off Energy Saver in the browser (Settings, Performance) and Low Power Mode of the system.' },
         { text: 'Check the refresh rate of your screen in the system display settings.' }]);
   }
-  if (!limit) {
+  if (!limit && !busy) {
     if (!graphics && !processor && !match) return done('unknown', 'NOT ENOUGH MEASURED', 'The check could not measure this computer. Run it from the main menu with this tab in front, or play a minute and run it again.', []);
     return done('none', 'NOTHING HOLDS YOU BACK',
       match ? 'Computer, connection and server kept up, in the check and in your last match.'
@@ -253,7 +257,6 @@ export function judge(report) {
   const matchText = blamed === limit ? `In the worst ten seconds of your last match the game drew ${int(low.fps)} FPS` : '';
   const expect = (value, limits) => `Expect about ${fpsText(value, limits)} FPS in a big wave on ${tier}${size}.`;
   const pingText = pageWait ? ` The ping of ${int(pageWait.pingMs)} ms comes from that too: ${pageWait.lineMs === null ? '' : `the line answers in ${int(pageWait.lineMs)} ms, `}the rest is replies waiting for this computer.` : '';
-  const busy = limit === 'graphics' || limit === 'processor' ? busySign(report) : null;
   let result;
   if (busy) {
     const tool = machine.os === 'Windows' ? 'Task Manager (Ctrl+Shift+Esc)' : machine.os === 'macOS' ? 'Activity Monitor' : '';
