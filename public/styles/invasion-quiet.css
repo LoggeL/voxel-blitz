@@ -58,6 +58,11 @@ body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-rebuild { di
 body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-calls { flex: 1; gap: 2px; }
 /* While a call is aimed the keys stand beside the bar, not in it. */
 body[data-inv-phase="assault"] .invb:not([data-mode="build"])[data-touch="0"] .invb-hints { position: absolute; bottom: 2px; left: calc(100% + 14px); flex-wrap: nowrap; padding: 0; }
+/* No room beside the icons: a large HUD or a narrow window would put them into the health bar. */
+html.vb-hud-large body[data-inv-phase="assault"] .invb:not([data-mode="build"])[data-touch="0"] .invb-hints { bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); }
+@media (max-width: 1180px) {
+  body[data-inv-phase="assault"] .invb:not([data-mode="build"])[data-touch="0"] .invb-hints { bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); }
+}
 body[data-inv-phase="assault"] .invb:not([data-mode="build"])[data-touch="0"] .invb-calls { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-divider, body[data-inv-phase="assault"] .invb:not([data-mode="build"]) :is(.invb-name, .invb-cost) { display: none; }
 body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-slot { border-color: transparent; background: none; box-shadow: none; }
