@@ -242,6 +242,14 @@ function patchObject(object) {
   } else if (patchCharacterMaterial(material)) patchedThisPass++;
 }
 
+/** traverseVisible that also passes by what stands still (scene-walk.js): nothing new hangs there. */
+function patchVisible(object) {
+  if (object.visible === false || object.still === true) return;
+  patchObject(object);
+  const { children } = object;
+  for (let i = 0; i < children.length; i++) patchVisible(children[i]);
+}
+
 /**
  * Patch every lit material under `root` that will render this frame. Cheap
  * enough to run per frame over the character roots (WeakSet lookups, no
@@ -252,7 +260,7 @@ export function prepareCharacterTree(root, visibleOnly = true, view = null) {
   if (!root) return 0;
   patchedThisPass = 0;
   detailView = view;
-  if (visibleOnly) root.traverseVisible(patchObject);
+  if (visibleOnly) patchVisible(root);
   else root.traverse(patchObject);
   detailView = null;
   return patchedThisPass;

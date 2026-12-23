@@ -94,7 +94,7 @@ export class CameraShake {
     camera.rotateX(out.pitch);
     camera.rotateZ(out.roll);
     camera.translateX(out.x); camera.translateY(out.y); camera.translateZ(out.z);
-    camera.updateMatrixWorld?.();
+    camera.updateWorldMatrix?.(true, false);    // not the viewmodel below it
     return out;
   }
 

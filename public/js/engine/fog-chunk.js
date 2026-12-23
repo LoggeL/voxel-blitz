@@ -27,13 +27,14 @@ export function installFarFog() {
 
 /**
  * Bind a large-world far fade to every fogged material under `scene`, now and
- * (through scene.onBeforeRender) for materials added later. Returns a release
+ * (through `walk`, the scene's installSceneWalk, or without one through
+ * scene.onBeforeRender) for materials added later. Returns a release
  * function that restores the original defines; its `sync()` binds materials
  * added since construction right away. Call it before shader warm-up:
  * renderer.compile never runs onBeforeRender, so a late root would otherwise
  * be compiled without the defines and relinked on the first live frame.
  */
-export function configureSceneFarFog(scene, profile) {
+export function configureSceneFarFog(scene, profile, walk = null) {
   if (profile.fadeStart === FAR_FADE_START && profile.fadeEnd === FAR_FADE_END) {
     const noop = () => {};
     noop.sync = () => 0;
@@ -59,6 +60,8 @@ export function configureSceneFarFog(scene, profile) {
   let changed = 0;
   const configure = (material) => {
     if (material.fog !== true) return;
+    const bound = material.defines;
+    if (bound && bound.VB_FAR_FADE_START === start && bound.VB_FAR_FADE_END === end && touched.has(material)) return;
     if (!touched.has(material)) {
       touched.set(material, {
         defines: material.defines,
@@ -74,9 +77,8 @@ export function configureSceneFarFog(scene, profile) {
     material.needsUpdate = true;
     changed++;
   };
-  // Every frame walks the whole scene (~5k nodes on Frontier), so this is the
-  // same pre-order pass as scene.traverse, without a call per node or an array
-  // per material. The stack is reused; nothing here allocates per frame.
+  // The same pre-order pass as scene.traverse, without a call per node or an
+  // array per material. The stack is reused; nothing here allocates.
   const stack = [];
   const configureScene = () => {
     stack.length = 0;
@@ -99,9 +101,11 @@ export function configureSceneFarFog(scene, profile) {
     // onBeforeCompile handlers and their program keys remain untouched.
     configureScene();
   };
-  scene.onBeforeRender = beforeRender;
+  if (walk) walk.bindMaterial = configure;
+  else scene.onBeforeRender = beforeRender;
   configureScene();
   const release = () => {
+    if (walk?.bindMaterial === configure) walk.bindMaterial = null;
     if (scene.onBeforeRender === beforeRender) scene.onBeforeRender = previous;
     for (const material of touched.keys()) restore(material);
   };

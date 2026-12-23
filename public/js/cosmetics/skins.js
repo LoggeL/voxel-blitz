@@ -43,6 +43,7 @@ export function applyAvatarCosmetics(avatar, value) {
   const loadout = normalizeCosmeticLoadout(value);
   avatar.weaponModel?.setCosmetics(loadout);
   if (avatar._skinId === loadout.characterSkin) return;
+  avatar.bodyBatch?.release();    // the layer paints the parts; the roster batches them again
   avatar._skinLayer?.clear();
   avatar._skinLayer = new SkinLayer();
   CHARACTER_SKINS[loadout.characterSkin]?.apply(avatar, avatar._skinLayer);

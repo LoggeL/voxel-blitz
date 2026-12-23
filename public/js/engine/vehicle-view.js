@@ -71,6 +71,7 @@ export const VEHICLE_VIEW = Object.freeze({
   rockImpulse: 18.5,       // spring velocity per radian of rock (peak ~= tankRock)
   tankRecoil: 0.6,         // barrel recoil travel, metres
   recoilReturn: 0.22,      // seconds time constant
+  wheelFitRange: 70,       // metres: each wheel and link follows the ground up to here
   hpBarRange: 80,          // friendly crewed hulls only
   wreckTilt: 0.09,
   // NetClient keeps this many raw snapshots for event draining (RING_LEN). A
@@ -78,6 +79,8 @@ export const VEHICLE_VIEW = Object.freeze({
   // hidden tab) can never be presented, so the hull turns into a wreck then.
   destructionHorizon: 32,
   insideGlassOpacity: 0.07, // canopy glass seen from the local first-person seat
+  parkedSettle: 1.5,        // seconds a far, empty, unmoved hull keeps updating every frame
+  parkedEvery: 12,          // then one frame in this many
   prewarmPriorityHp: 0.3,   // below this hp ratio a hull's wreck and fragments are prebuilt first
 });
 
@@ -367,7 +370,7 @@ export class VehicleView {
     for (const mount of Object.values(model.mounts)) restYaw.set(mount.yawNode, mount.yawNode.rotation.y);
     return {
       kind, team, root, model, materials, hpBar, hull: model.group, turret: model.turret, gun: model.gun,
-      wheels: model.wheels, row: null, wreck: false, wreckAge: 0, lampLevel: 1, walker: isWalkerType(kind),
+      wheels: model.wheels, row: null, wreck: false, wreckAge: 0, idle: 0, lampLevel: 1, walker: isWalkerType(kind),
       crew: new Map(), driver: null, pendingDestruction: null, cancelledDestructions: new Set(),
       mounts: new Map(), restYaw, recoil: new Map(), sideRecoil: new Map(), spinners: new Map(),
       animState: {
@@ -462,11 +465,17 @@ export class VehicleView {
   update(dt = 0, camera = null) {
     const step = Math.max(0, Math.min(0.1, finite(dt))), alpha = 1 - Math.exp(-step * VEHICLE_VIEW.follow);
     this._clock = finite(this._clock) + step;
+    this._frame = finite(this._frame) + 1;
     if (camera) camera.getWorldQuaternion(this._cameraRotation);
     const cameraPosition = camera ? camera.getWorldPosition(this._vector) : null;
     for (const item of this.items.values()) {
       const row = item.row; if (!row) continue;
       if (item.pendingDestruction) { this._billboard(item, camera); continue; }
+      if (this._parked(item, row, cameraPosition)) {
+        item.idle += step;
+        item.root.still = item.idle > VEHICLE_VIEW.parkedSettle && (this._frame + item.root.id) % VEHICLE_VIEW.parkedEvery !== 0;
+        if (item.root.still) continue;
+      } else { item.idle = 0; item.root.still = false; }
       // The FPV drone flies like an aircraft: the row's pitch and roll tilt it.
       const root = item.root, aircraft = isAircraftType(item.kind) || item.kind === 'fpv';
       // A predicted pose (own titan) is already smooth: it is presented as is.
@@ -574,6 +583,15 @@ export class VehicleView {
       this._hpBar(item, row, cameraPosition);
       this._billboard(item, camera);
     }
+  }
+
+  /** Empty, whole, unmoved and out of the wheels' own range: nothing on it moves until its row does. */
+  _parked(item, row, cameraPosition) {
+    if (!cameraPosition || item.wreck || item.occupied || item.crew.size || item.walker || item.status?.burning || item.status?.engine) return false;
+    if (item.kind === 'boat' || item.kind === 'fpv' || isAircraftType(item.kind) || row.engineOn || row.speed || item.hpBar.visible) return false;
+    const { position, rotation } = item.root;
+    return Math.abs(row.x - position.x) < 0.01 && Math.abs(row.y - position.y) < 0.01 && Math.abs(row.z - position.z) < 0.01
+      && Math.abs(angleDelta(row.yaw, rotation.y)) < 0.002 && cameraPosition.distanceToSquared(position) > VEHICLE_VIEW.wheelFitRange ** 2;
   }
 
   _motionRates(item, row, step) {
@@ -774,7 +792,7 @@ export class VehicleView {
     spring.speed = speed; spring.yaw = row.yaw;
     // Sample the residual under individual links/wheels only up close. The root and
     // its authoritative ground attitude remain independent of this spring.
-    const near = !cameraPosition || cameraPosition.distanceToSquared(item.root.position) < 70 * 70;
+    const near = !cameraPosition || cameraPosition.distanceToSquared(item.root.position) < VEHICLE_VIEW.wheelFitRange ** 2;
     const sampler = tracked ? item.model.suspension : item.model.wheelSuspension;
     const support = sampler?.update(near ? this.getBlock : null, item.root, step) ?? null;
     const scale = tracked ? 0.75 : item.kind === 'boat' ? 0.3 : item.kind === 'artillery' ? 0.85 : 1;

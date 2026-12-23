@@ -93,7 +93,8 @@ export class Killcam {
    */
   constructor({ scene, getBlock, worldview = null, mapBytes = null, blockDamage = [],
     terrainTime = -Infinity, audio = null, now = () => performance.now(), onActivate = null, structureTier = 'medium',
-    createVehicleView = null, presentation = null, mapId = null }) {
+    createVehicleView = null, presentation = null, mapId = null, batchBodies = false }) {
+    this.batchBodies = batchBodies;
     this.mapId = mapId;
     this.scene = scene;
     this.getBlock = (x, y, z) => this.clip?.terrain
@@ -219,7 +220,7 @@ export class Killcam {
       this.presentation = this.presentationFactory?.({ parent: this.actors, getBlock: this.getBlock,
         viewerTeam: () => this.sample?.players?.get(clip.killer)?.team ?? null }) ?? null;
     } catch (error) { this.presentation = null; console.warn('[vb] killcam presentation', error); }
-    this.roster = new AvatarRoster({ scene: this.actors, mapId: this.mapId, getBlock: this.getBlock, getMyId: () => ownId, presentation: this.presentation });
+    this.roster = new AvatarRoster({ scene: this.actors, mapId: this.mapId, getBlock: this.getBlock, getMyId: () => ownId, presentation: this.presentation, batchBodies: this.batchBodies });
     if (!this.vehicles && this.createVehicleView && clip.frames.some(frame => frame.vehicles?.length)) {
       try {
         this.vehicles = this.createVehicleView({ getBlock: this.getBlock });

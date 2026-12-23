@@ -49,6 +49,7 @@ import {
 import { configureScorchPool } from '../weapons/scorch-decals.js';
 import { bakeEnvironment } from './environment-map.js';
 import { installFarFog, configureSceneFarFog } from './fog-chunk.js';
+import { installSceneWalk } from './scene-walk.js';
 import { renderDistanceProfile } from './render-distance.js';
 import { DynamicShadows, configureShadowRenderer } from './dynamic-shadows.js';
 import { ContactShadows, presentCharacterFrame } from './contact-shadows.js';
@@ -507,7 +508,9 @@ export class WorldView {
       for (const group of [this.tttSupplies.group, this.bastion?.group, this.conquest?.group]) this.dynamicShadows.addCasterRoot(group);
       for (const group of [this.mapDetails?.group, this.ladderVisuals?.group]) this.dynamicShadows.addStaticRoot(group);
     }
-    this.releaseFarFog = configureSceneFarFog(this.scene, this.renderDistanceProfile);
+    const walk = installSceneWalk(this.scene);
+    this.releaseFarFog = configureSceneFarFog(this.scene, this.renderDistanceProfile, walk);
+    this.releaseCasters = this.dynamicShadows ? walk.castFor(renderer) : null;
   }
 
   /**
@@ -808,6 +811,7 @@ export class WorldView {
     this.replayTouched.clear();
     this.meshPieces = null;
     this.releaseFarFog?.();
+    this.releaseCasters?.();
     this.releaseShaderWarmup();
     this.chunkStore.dispose();
     this.farTerrain?.dispose();

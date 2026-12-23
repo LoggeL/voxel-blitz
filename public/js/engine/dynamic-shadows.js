@@ -26,6 +26,7 @@
 // blobs under every character (contact-shadows.js).
 
 import * as THREE from '../vendor/three.module.js';
+import { byLoad } from './load-level.js';
 
 export const SHADOW_PROFILE = Object.freeze({
   radius: 36,          // half extent of the ortho box, metres
@@ -228,6 +229,11 @@ export class DynamicShadows {
       for (let i = 0; i < roots.length; i++) roots[i].traverse(coarse[i] ? this._markCoarse : this._markCaster);
     }
     this.frames++;
+    // A struggling machine redraws the map every second or third frame; shadows
+    // and their box then stand still in between, they do not swim.
+    const every = byLoad(1, 2, 3), { shadow } = sun;
+    shadow.autoUpdate = every === 1;
+    if (this.frames % every === 0 || !shadow.map) shadow.needsUpdate = true;
   }
 
   get stats() {
@@ -292,7 +298,17 @@ export class DynamicShadows {
     };
     for (const material of synthetic) addProxy(material);
     const collect = (object) => {
-      if (!object.isMesh || object.isSkinnedMesh || object.isSprite) return;
+      if (!object.isMesh || object.isSprite) return;
+      if (object.isSkinnedMesh) {
+        // Batched operator bodies (avatar/body-batch.js) share one depth material of their own.
+        if (!object.customDepthMaterial || keys.has(object.customDepthMaterial.uuid)) return;
+        keys.add(object.customDepthMaterial.uuid);
+        const mesh = new THREE.Mesh(object.geometry, object.material);
+        Object.assign(mesh, { isSkinnedMesh: true, skeleton: object.skeleton, customDepthMaterial: object.customDepthMaterial, castShadow: true });
+        mesh.position.set((keys.size % 8) - 4, 0, 50);
+        scene.add(mesh);
+        return;
+      }
       if (object.isBatchedMesh) {
         // One more variant of the shared program (the Invasion's towers).
         if (keys.has('batched')) return;
