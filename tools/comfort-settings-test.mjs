@@ -187,6 +187,14 @@ let resumed = 0;
 const applied = [], settings = new SettingsController();
 const byId = id => page.document.getElementById(id);
 const input = (id, value, type = 'input') => { byId(id).value = value; fire(byId(id), type); };
+{
+  const match = new SettingsController();
+  match.openSettings();
+  assert.ok(!menu.hasAttribute('inert'), 'the pause menu leaves the main menu alone');
+  match.closeSettings();
+  assert.ok(!menu.hasAttribute('inert'), 'and quitting a match returns to a menu that answers');
+  byId('settings-overlay').remove();
+}
 settings.openFromMenu({ apply: next => applied.push(next.volume), device: { touch: false } });
 assert.equal(settings.isOpen, true);
 assert.equal(byId('settings-overlay').dataset.from, 'menu');
