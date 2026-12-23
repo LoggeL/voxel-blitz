@@ -1,0 +1,32 @@
+/* Team pings (public/js/ui/team-pings.js): marks in the world and Conquest's comm rose (styles/conquest.css) in the other team modes. */
+.vb-team-pings {
+  --cq-own: #4cc3ff; --cq-squad: #7ef29a; --cq-text: #eef3f6; --cq-sub: #9fb0bd;
+  position: fixed; inset: 0; z-index: calc(var(--z-menu, 100) - 9); pointer-events: none;
+  color: var(--cq-text); font-family: var(--font-ui, system-ui, sans-serif);
+}
+.vb-team-pings[hidden], .vb-team-pings [hidden] { display: none !important; }
+.tp-mark { position: absolute; left: 0; top: 0; color: #8fdcff; will-change: transform; }
+.tp-mark[data-kind="enemy"] { color: #ff7a63; }
+.tp-mark:is([data-kind="help"], [data-kind="bomb"], [data-kind="site"]) { color: #ffd166; }
+/* The glyph's foot is the pinged point; pinned to the edge, its middle is. */
+.tp-body {
+  position: absolute; left: 0; bottom: 0; transform: translateX(-50%); display: grid; justify-items: center; gap: 2px;
+  white-space: nowrap; animation: tp-in 140ms ease-out;
+}
+/* White on any ground: the colour is the glyph's, the outline carries the text over sand and snow. */
+.tp-text {
+  color: var(--cq-text); font-size: 12px; font-weight: 700; line-height: 1.2; letter-spacing: 1px;
+  text-shadow: 0 0 2px #000, 0 1px 3px #000, 0 0 8px #000a;
+}
+.tp-distance { margin-left: 6px; font-weight: 600; font-variant-numeric: tabular-nums; opacity: 0.85; }
+.tp-glyph { display: block; width: 20px; height: 20px; filter: drop-shadow(0 0 1px #000) drop-shadow(0 1px 2px #000a); }
+.tp-mark[data-edge="true"] .tp-body { bottom: -10px; }
+.tp-mark[data-edge="true"] b { display: none; }
+.tp-mark[data-edge="true"] .tp-distance { margin-left: 0; }
+@keyframes tp-in { from { opacity: 0; transform: translateX(-50%) translateY(-6px); } }
+html[data-reduced-motion="true"] .tp-body { animation: none; }
+.kf-row.kf-ping span { letter-spacing: 0.6px; }
+/* Touch: PING and COMMS in one row over the stick, on its side of the screen; the mode cards own the top. */
+body[data-pings] :is(.vb-touch-spot, .vb-touch-comms) { --tp-column: 0px; top: auto; bottom: calc(var(--touch-edge-y) + var(--touch-stick) + 14px); left: calc(var(--touch-edge-x) + var(--tp-column)); }
+body[data-pings] .vb-touch-comms.vb-touch-comms { --tp-column: 52px; }
+body[data-pings] .vb-touch-controls.is-left-handed :is(.vb-touch-spot, .vb-touch-comms) { left: auto; right: calc(var(--touch-edge-r) + var(--tp-column)); bottom: calc(var(--touch-edge-y) + var(--touch-stick) + 14px); }

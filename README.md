@@ -139,6 +139,8 @@ These are the default keys. **Settings → Keyboard** lets you rebind 39 actions
 
 WASD drives Conquest ground vehicles, Space brakes, the mouse aims and left click fires a tank's cannon. Moving vehicles coast after the driver exits. Helicopters use W/S cyclic movement, Space/Shift climb/descent and Ctrl/C hover braking. Jets use W/S throttle and Space/Shift pitch assistance. In both aircraft, mouse movement controls pitch and bank, A/D banks and Q/E applies rudder or yaw pedals. Thrust, bank, airspeed and momentum govern flight. Left click fires mounted rockets or cannon; T enters or exits. Jeeps and Helicopters carry four people; Tanks have a driver and independent gunner. Each team has two of every vehicle, providing eight hulls and 22 seats. Destroyed vehicles break into model parts and leave a wreck until respawn. Aircraft touch controls provide UP, DOWN, FIRE and BRAKE. See [Conquest](docs/conquest.md) for flight and bot behavior.
 
+In Team Deathmatch, Search and Destroy and Bastion, Y pings what you aim at for your team and U held opens six quick calls; see [team pings](docs/pings.md).
+
 See the [full controls](docs/development.md#controls) for charge weapons, sniper zoom, ladders and spectator controls.
 
 ## Run and develop

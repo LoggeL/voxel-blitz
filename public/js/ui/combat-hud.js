@@ -277,6 +277,16 @@ export class CombatHudController {
     this._appendFeedRow(row);
   }
 
+  /** A mate's ping (or the own answer): "NAME ENEMY HERE", one ordinary feed row. */
+  pingCalled({ id, text }) {
+    if (!this.dom.kf || this._disposed) return;
+    const row = el('div', 'kf-row kf-ping');
+    el('b', '', row).textContent = this.nameFor(id);
+    el('span', '', row).textContent = text;
+    row.setAttribute('role', 'status');
+    this._appendFeedRow(row);
+  }
+
   _appendFeedRow(row) {
     const kf = this.dom.kf;
     kf.insertBefore(row, kf.firstChild);

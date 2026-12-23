@@ -628,6 +628,20 @@ export class LobbyManager {
     }
   }
 
+  /** Team ping (parsePing). The arrival gap keeps a flood away from the rays; the rules sit in server/sim/pings.js. */
+  teamPing(meta, intent) {
+    const found = this._memberFor(meta);
+    if (!found || found.room.phase !== 'live' || !intent) return false;
+    const now = performance.now();
+    if (now - (found.member.pingAt ?? -Infinity) < 300) return false;
+    found.member.pingAt = now;
+    try {
+      return found.room.engine.teamPing(found.member.id, intent) === true;
+    } catch {
+      return false;
+    }
+  }
+
   /**
    * Titanfall intent (parseTitanfallIntent) with the same per-type rate gaps as
    * conquest(). A loadout choice is also taken outside the live phase.
@@ -1054,6 +1068,9 @@ export class LobbyManager {
         // Titanfall: a small self-only frame after each tick (§3.2); other modes return nothing.
         const self = obj.t === 'tick' ? room.engine?.mode.policy.selfFrame?.(member.id, obj) : null;
         if (self) this.sendJson(member.meta, self);
+        // Team pings: each member gets their own team's list, only when it changed.
+        const pings = obj.t === 'tick' ? room.engine?.mode.pings?.frameFor(member.id) : null;
+        if (pings) this.sendJson(member.meta, pings);
       } catch { /* socket cleanup owns failures */ }
     }
   }

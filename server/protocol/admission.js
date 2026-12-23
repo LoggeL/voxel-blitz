@@ -6,6 +6,7 @@ import { MAX_BOTS } from '../../shared/lobby-limits.js';
 import { KIT_IDS, KITS } from '../../shared/conquest-contract.js';
 import { SPAWN_CHOICE_PATTERN } from '../../shared/conquest.js';
 import { COMM_KINDS } from '../../shared/conquest-comms.js';
+import { PING_KINDS } from '../../shared/pings.js';
 import { vehicleUpgrade } from '../../shared/vehicle-upgrades.js';
 import { MAP_FINGERPRINT_PATTERN } from '../../shared/world/serialize.js';
 // Wire protocol constants and strict client-frame parsers. Pure data
@@ -339,6 +340,17 @@ export function parseConquestIntent(raw) {
   const upgrades = Object.hasOwn(value, 'upgrades') ? parseUpgradeChoice(value.upgrades) : undefined;
   if (upgrades === null) return null;
   return { type: 'deploy', spawn: value.spawn, kit, variant: value.variant ?? 0, gadget: value.gadget ?? 0, ...(upgrades ? { upgrades } : {}) };
+}
+
+/**
+ * Team ping (shared/pings.js), `{t:'teamPing'}` for whatever the crosshair is on or
+ * `{t:'teamPing', call:<kind>}` for a pick from the rose. The aim is the server's own.
+ * Returns `{call: null | kind}` or null.
+ */
+export function parsePing(raw) {
+  if (!isRecord(raw) || raw.t !== 'teamPing') return null;
+  if (hasExactKeys(raw, ['t'])) return { call: null };
+  return hasExactKeys(raw, ['t', 'call']) && PING_KINDS.includes(raw.call) ? { call: raw.call } : null;
 }
 
 /** Most hull types a deploy's `upgrades` map may name (the table has six today; room for new hulls). */

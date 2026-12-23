@@ -1,0 +1,42 @@
+/* Conquest first-match tips (public/js/ui/conquest/tips/): one plain line, no box, where Invasion's text line stands,
+   between the squad list and the weapon card. */
+.vb-cq-tips {
+  position: fixed; left: 50%; bottom: max(84px, calc(env(safe-area-inset-bottom) + 78px)); transform: translateX(-50%); z-index: calc(var(--z-menu, 100) - 9);
+  display: flex; align-items: center; gap: 4px; width: max-content; max-width: min(560px, calc(100vw - 880px)); pointer-events: none;
+  color: #eef3f6; font-family: var(--font-ui, system-ui, sans-serif); animation: cqt-in 180ms ease-out;
+}
+.vb-cq-tips[hidden], .vb-cq-tips [hidden] { display: none; }
+.cqt-line { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.45; text-align: center; text-wrap: balance; text-shadow: 0 0 2px #000, 0 1px 3px #000, 0 0 10px #000b; }
+.cqt-line kbd {
+  display: inline-block; min-width: 18px; padding: 0 5px; font: 800 12px/18px var(--font-ui, system-ui, sans-serif); text-align: center; text-shadow: none;
+  color: #fff; background: #1c2a34d9; border-radius: 3px;
+}
+.cqt-foot { display: block; font-size: 12px; white-space: nowrap; opacity: 0.75; }
+.cqt-foot kbd { font-size: 10px; line-height: 15px; }
+.cqt-close {
+  appearance: none; display: none; flex: none; width: 40px; height: 40px; margin: 0; padding: 0; border: 0; background: none; color: #eef3f6; font: 400 22px/40px system-ui, sans-serif;
+  text-shadow: 0 1px 3px #000; pointer-events: auto; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.cqt-close:focus-visible { outline: 2px solid #fff; outline-offset: -4px; border-radius: 4px; }
+@keyframes cqt-in { from { opacity: 0; } }
+/* In the deploy screen's header, between the title and the killer's card. */
+.cq-deploy-head > .vb-cq-tips { position: static; transform: none; order: 1; flex: 1 1 260px; width: auto; max-width: 620px; }
+.cq-deploy-head > .vb-cq-tips .cqt-line { font-size: 14px; text-align: left; }
+.cq-deploy-head > .vb-cq-tips .cqt-foot { font-size: 11px; }
+.cq-deploy-head:has(> .vb-cq-tips) > .cq-deploy-killer { order: 2; }
+/* One line of advice at a time: the key reminder over the minimap waits. */
+body[data-cq-tip] .cq-map-hint { visibility: hidden; }
+body.has-board:not(#_) .vb-cq-tips { visibility: hidden; }
+.vb-touch-mode .cqt-close:not([hidden]) { display: block; }
+/* Phones and tablets: between the aim and the thumbs, clear of the interact prompt. */
+.vb-touch-mode .vb-cq-tips { top: calc(50% + 172px); bottom: auto; max-width: min(420px, calc(100vw - 24px)); }
+.vb-touch-mode .cqt-line { font-size: 13px; line-height: 1.35; }
+/* The deploy header keeps its height: rows must not move under the finger when the line goes. */
+.vb-touch-mode .cq-deploy-head > .vb-cq-tips { position: absolute; top: 2px; right: 0; left: 176px; max-width: none; }
+.vb-touch-mode .cq-deploy-head > .vb-cq-tips .cqt-line { flex: 1; font-size: 11px; line-height: 1.3; }
+/* Held sideways: the bottom edge between the stick and the buttons; in the deploy header the line stands over the countdown, left of the killer's card. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .vb-touch-mode .vb-cq-tips { top: auto; bottom: max(4px, env(safe-area-inset-bottom)); }
+  .vb-touch-mode .cq-deploy-head > .vb-cq-tips { top: -6px; right: 214px; bottom: auto; }
+}
+html[data-reduced-motion="true"] .vb-cq-tips { animation: none; }

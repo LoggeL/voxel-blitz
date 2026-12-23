@@ -23,6 +23,8 @@ import { BastionPolicy } from './modes/bastion.js';
 import { TrainingPolicy } from './modes/training.js';
 import { TitanfallPolicy } from './modes/titanfall.js';
 import { RoundContinuation } from './modes/round-continuation.js';
+import { hasPings } from '../shared/pings.js';
+import { TeamPings } from './sim/pings.js';
 
 
 class DuelPolicy extends FunPolicy {
@@ -201,6 +203,8 @@ export class ModeController {
     else if (modeId === 'training') this.policy = new TrainingPolicy(context);
     else if (modeId === 'titanfall') this.policy = new TitanfallPolicy(context, engine);
     else this.policy = new FunPolicy(context);
+    /** Team pings (Team Deathmatch, Search and Destroy, Bastion), or null. */
+    this.pings = hasPings(modeId) ? new TeamPings({ engine, policy: this.policy, mode: modeId }) : null;
   }
 
   get mode() { return this.policy.mode; }
@@ -221,6 +225,7 @@ export class ModeController {
   beforeTick(dt) { return this.policy.beforeTick?.(dt); }
   tick() {
     this._syncContinuation();
+    this.pings?.tick();
     if (this.phase === 'post') {
       if (this.phaseEndsAt === null || this.engine.now < this.phaseEndsAt) return;
       const next = this.continuation.nextMap;
@@ -262,7 +267,10 @@ export class ModeController {
   canMelee(player) { return this.policy.canMelee?.(player) ?? this.canFire(player); }
   canMove(player) { return this.phase !== 'post' && this.policy.canMove?.(player) !== false; }
   onPlayerAdd(player) { return this.policy.onPlayerAdd(player); }
-  onPlayerRemove(player) { return this.policy.onPlayerRemove(player); }
+  onPlayerRemove(player) {
+    this.pings?.forget(player);
+    return this.policy.onPlayerRemove(player);
+  }
   onPlayerDeath(victim, killer, context) {
     return this.policy.onPlayerDeath(victim, killer, context);
   }
@@ -289,7 +297,11 @@ export class ModeController {
   }
   playerSnapshot(player) { return this.policy.playerSnapshot(player); }
   /** Bots ask the registered director first; policies keep their own fallback. */
-  botGoal(player) { return this.policy.botGoal(player); }
+  botGoal(player) {
+    const goal = this.policy.botGoal(player);
+    // A mate's NEED HELP or DEFEND HERE close by comes before roaming and guarding.
+    return this.pings?.botGoal(player, goal) ?? goal;
+  }
   /** Conquest weather multipliers (spot, lock, vision, recognition, drift), or null in modes without weather. */
   weatherEffects() { return this.policy.weatherEffects?.() ?? null; }
   /** Conquest `{t:'conquest'}` intent (deploy, spot, support, redeploy) parsed by parseConquestIntent. */
