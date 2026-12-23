@@ -119,6 +119,8 @@ export class ServerDiagnostics {
       tick: meta.room?.engine?.tickTiming.read(at) ?? null,
       process: this.latest ? { ...this.latest, ageMs: round(at - this.at) } : null,
       queuedBytes: meta.ws.bufferedAmount,
+      // Sockets this client plays on (protocol/tick-lines.js).
+      lines: meta.side ? 2 : 1,
       // Snapshots this socket skipped under backpressure (their deltas rode the next one).
       skippedTicks: meta.skippedTicks ?? 0,
       // Snapshots sent carrying such held deltas.

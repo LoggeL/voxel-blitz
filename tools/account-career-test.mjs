@@ -14,8 +14,10 @@ const directory = mkdtempSync(path.join(tmpdir(), 'vb-account-career-'));
 // interval is faster in this child process so minute rewards need not make
 // logout/reset regression tests take several real minutes.
 const bootstrap = path.join(directory, 'accelerated-ticks.mjs');
-writeFileSync(bootstrap, `const interval = globalThis.setInterval;
-globalThis.setInterval = (callback, ms, ...args) => interval(callback, Math.abs(ms - 1000 / 60) < 0.01 ? 1 : ms, ...args);\n`);
+// The room's clock (server/sim/ticker.js) runs sixteen times as fast; longer timers stay as they are.
+writeFileSync(bootstrap, `const { setTimeout: timeout } = globalThis, now = performance.now.bind(performance);
+performance.now = () => now() * 16;
+globalThis.setTimeout = (callback, ms, ...args) => timeout(callback, ms < 17 ? ms / 16 : ms, ...args);\n`);
 let server;
 let base;
 const sockets = new Set();

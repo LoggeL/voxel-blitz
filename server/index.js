@@ -1,6 +1,7 @@
 // voxel-blitz entrypoint: one HTTP port serving /public statically and hosting
 // the authoritative game WebSocket. `node server/index.js` (PORT env, default 8070).
 import http from 'node:http';
+import { randomBytes } from 'node:crypto';
 import { CareerService } from './career.js';
 import { RecordService } from './records.js';
 import { careerLevel } from '../shared/career.js';
@@ -20,14 +21,19 @@ import { warmStructureTemplates } from './sim/structure.js';
 import { afterRoomTick } from './game.js';
 import { prepareBattlefield, prepareBattlefieldAsync, warmConquestRoom, warmGroundGrids } from './boot-warmup.js';
 import { coalesceTick, linkMeasured, resetHeldTicks, tickSent, tickSettled, ticksRead } from './protocol/tick-backlog.js';
+import { offerTick, openSide, sideWaits, takeCopies, tickNumber } from './protocol/tick-lines.js';
 import { serializeTick, tickTextFor } from './protocol/snapshot.js';
 import { SNAPSHOT_RATES } from '../shared/networking.js';
 import { QUICK_PLAY } from '../shared/quick-play.js';
 import { TICK_MS, parseAdmissionFrame, parseBuyFrame, parseConquestIntent, parsePing, parseTitanfallIntent, sanitizeName } from './protocol/admission.js';
 
 const MAX_CONNECTIONS = 256;
+// Each player may hold a second socket (protocol/tick-lines.js).
+const MAX_SOCKETS = MAX_CONNECTIONS * 2;
 const MAX_MESSAGE_BYTES = 64 * 1024;
 const MAX_MESSAGES_PER_SECOND = 180;
+// What a stalled line brings at once when it recovers: the game went on for a while on the other one.
+const MESSAGE_BURST = 900;
 // Allow two complete mega-battlefield replacements plus snapshots during host edits.
 const MAX_QUEUED_BYTES = 12 * 1024 * 1024;
 // Server-initiated closes that a rejoin would only repeat (bad join, ban, stale page).
@@ -66,6 +72,7 @@ async function main() {
   const port = resolvePort();
 
   const clients = new Map();   // id -> connection metadata
+  const lineKeys = new Map();  // key from the welcome -> the client that may open a second line
   const diagnostics = new ServerDiagnostics();
   const persistence = process.env.VB_PERSISTENCE || (process.env.DATABASE_URL ? 'postgres' : 'file');
   if (!['postgres', 'file'].includes(persistence)) throw new Error('VB_PERSISTENCE must be postgres or file');
@@ -99,11 +106,20 @@ async function main() {
 
   // Server-side drops name their cause once, so a reconnect loop can be traced.
   function terminateClient(c, reason = 'terminated') {
+    // Losing the second line costs nothing: the first one carries everything it held.
+    if (c.owner) { closeSide(c.owner); return; }
     if (!c.dropReason) {
       c.dropReason = reason;
       console.warn(`[voxel-blitz] dropping ${c.id} (${c.room?.code || 'no room'}): ${reason}, queued ${c.ws.bufferedAmount} B`);
     }
     try { c.ws.terminate(); } catch { /* already down */ }
+  }
+
+  function closeSide(c) {
+    const side = c.side;
+    if (!side) return;
+    c.side = null;
+    try { side.ws.terminate(); } catch { /* already down */ }
   }
 
   function closeClient(c, code, reason) {
@@ -157,25 +173,34 @@ async function main() {
     return text;
   }
 
-  function sendTick(c, tick) {
+  function sendTick(c, tick, source) {
+    // A client with a second line: from its next clean tick on, both lines are numbered.
+    if (c.side && !c.numbered && !c.heldTick) c.numbered = true;
     // A client that is behind skips this one; its deltas ride along with the
     // next snapshot sent.
-    const out = c.ws.readyState === WebSocket.OPEN ? coalesceTick(c, tick) : tick;
-    if (out === null) {
-      // Held edits have not reached ws.bufferedAmount yet. If even the
-      // deltas exceed a sendable frame, reconnect for a fresh map rather
-      // than growing the queue or silently discarding part of the world.
-      if (c.heldTick.bytes <= MAX_QUEUED_BYTES) return true;
+    let line = c, out = tick;
+    if (c.numbered) {
+      const offer = offerTick(c, tick, tickNumber(c.room, source));
+      line = offer?.line ?? null;
+      out = offer?.tick ?? null;
+    } else if (c.ws.readyState === WebSocket.OPEN) out = coalesceTick(c, tick);
+    c.lastLine = out && line;
+    if (c.side?.heldTick?.bytes > MAX_QUEUED_BYTES) closeSide(c);
+    // Held edits have not reached ws.bufferedAmount yet. If even the
+    // deltas exceed a sendable frame, reconnect for a fresh map rather
+    // than growing the queue or silently discarding part of the world.
+    if (c.heldTick?.bytes > MAX_QUEUED_BYTES) {
       const heldBytes = c.heldTick.bytes;
       resetHeldTicks(c);
       terminateClient(c, `send queue full (${heldBytes} B held)`);
       return false;
     }
+    if (out === null) return true;
     let text;
-    try { text = tickText(c, out); } catch { return false; }
-    tickSent(c);
-    if (sendFrame(c, text, tickSettled)) return true;
-    tickSettled(c);
+    try { text = tickText(line, out); } catch { return false; }
+    tickSent(line);
+    if (sendFrame(line, text, tickSettled)) return true;
+    tickSettled(line);
     return false;
   }
 
@@ -200,13 +225,21 @@ async function main() {
       c.careerErrorLogged = true;
     }
     if (obj.t === 'welcome' || obj.t === 'lobbyConfig') {
-      // Another world: nothing held back counts any more, and its first snapshot is sent in full.
+      // Another world: nothing held back counts any more, its first snapshot is sent in full,
+      // and the client opens its second line again once it has the map.
       resetHeldTicks(c);
       c.lastTick = null;
+      closeSide(c);
+      if (obj.t === 'welcome') lineKeys.set(obj.line = c.lineKey = randomBytes(12).toString('hex'), c);
     }
-    if (obj.t === 'tick') return sendTick(c, obj);
-    // Titanfall's self frame belongs to the tick before it: skipped along with it.
-    if (obj.t === 'tfs' && c.heldTick) return true;
+    if (obj.t === 'tick') return sendTick(c, obj, source);
+    // Titanfall's self frame belongs to the tick before it: it follows on the same line, or is skipped along with it.
+    if (obj.t === 'tfs') {
+      if (c.lastLine === null) return true;
+      if (c.lastLine) c = c.lastLine;
+    }
+    // The match begins or ends with this frame; no snapshot may overtake it on the other line.
+    if (obj.t === 'lobbyState' && obj.phase !== c.phaseSent) { c.phaseSent = obj.phase; sideWaits(c); }
     if (obj.t === 'scene' && !sceneTexts.has(obj)) sceneTexts.set(obj, JSON.stringify(obj));
     try { return sendFrame(c, sceneTexts.get(obj) ?? JSON.stringify(obj)); } catch { return false; }
   }
@@ -317,7 +350,7 @@ async function main() {
           }
         } catch { accept(false, 403, 'Origin not allowed'); return; }
       }
-      if (wss.clients.size >= MAX_CONNECTIONS) {
+      if (wss.clients.size >= MAX_SOCKETS) {
         accept(false, 503, 'Arena full');
         return;
       }
@@ -346,7 +379,7 @@ async function main() {
       admittedProfileId,
       profileId: admittedProfileId,
       alive: true,
-      messageTokens: MAX_MESSAGES_PER_SECOND,
+      messageTokens: MESSAGE_BURST,
       messageRefillAt: Date.now(),
       rateLimited: false,
     };
@@ -358,17 +391,21 @@ async function main() {
       console.error('[career] cosmetic profile unavailable:', error.message);
     });
 
+    // `owner` is this client; `line` is it, or its second line once this socket turned out to be one.
+    let owner = meta, line = meta;
     ws.on('pong', (payload) => {
-      meta.alive = true;
-      if (meta.pingSentAt != null && payload.toString() === meta.pingPayload) {
-        const player = meta.room?.engine?.entities.get(meta.id);
-        meta.ping = Math.max(0, Math.round(performance.now() - meta.pingSentAt));
-        linkMeasured(meta, meta.ping);
-        meta.pingMeasuredAt = performance.now();
-        meta.pingSequence = (meta.pingSequence || 0) + 1;
-        if (player) player.ping = meta.ping;
-        manager.updatePing(meta);
-        meta.pingSentAt = null;
+      line.alive = true;
+      if (line.pingSentAt != null && payload.toString() === line.pingPayload) {
+        const at = performance.now(), player = owner.room?.engine?.entities.get(owner.id);
+        line.roundTrip = Math.max(0, Math.round(at - line.pingSentAt));
+        linkMeasured(line, line.roundTrip);
+        line.pingSentAt = null;
+        // What a player waits is the faster line.
+        owner.ping = Math.min(owner.roundTrip ?? Infinity, owner.side?.roundTrip ?? Infinity);
+        owner.pingMeasuredAt = at;
+        owner.pingSequence = (owner.pingSequence || 0) + 1;
+        if (player) player.ping = owner.ping;
+        manager.updatePing(owner);
       }
     });
     ws.on('error', () => { /* 'close' always follows */ });
@@ -383,9 +420,9 @@ async function main() {
       const now = Date.now();
       const elapsed = now - meta.messageRefillAt;
       meta.messageTokens = elapsed < 0
-        ? MAX_MESSAGES_PER_SECOND
+        ? MESSAGE_BURST
         : Math.min(
-          MAX_MESSAGES_PER_SECOND,
+          MESSAGE_BURST,
           meta.messageTokens + elapsed * MAX_MESSAGES_PER_SECOND / 1000,
         );
       meta.messageRefillAt = now;
@@ -401,6 +438,7 @@ async function main() {
         if (isBinary) return;                       // binaries from clients are ignored
         let msg;
         try { msg = JSON.parse(data.toString('utf8')); } catch { msg = null; }
+        if (msg?.t === 'line') { becomeSecondLine(msg); return; }
 
         const admission = parseAdmissionFrame(msg);
         if (!admission) {
@@ -486,50 +524,73 @@ async function main() {
       try { msg = JSON.parse(data.toString('utf8')); } catch { return; }
       if (!msg || typeof msg.t !== 'string') return;
 
-      if (msg.ack !== undefined) ticksRead(meta, msg.ack);
-      // How this client takes its snapshots: as diffs, at a rate, read so far (`ack`).
+      // Snapshots read so far, on the first line and on the second.
+      if (msg.ack !== undefined) ticksRead(owner, msg.ack);
+      if (msg.ack2 !== undefined && owner.side) ticksRead(owner.side, msg.ack2);
+      // How this client takes its snapshots: as diffs, at a rate.
       if (msg.t === 'net') {
-        if (msg.diff === true) meta.tickDiffs = true;
-        if (SNAPSHOT_RATES.includes(msg.hz)) meta.snapshotHz = msg.hz;
+        if (msg.diff === true) owner.tickDiffs = true;
+        if (SNAPSHOT_RATES.includes(msg.hz)) owner.snapshotHz = msg.hz;
         return;
       }
+      if (msg.t === 'ping') { answerPing(msg); return; }
+      const { u, ...message } = msg;
+      for (const copy of takeCopies(owner, line, u, message)) owner.take(copy);
+    });
 
+    // The key came with the welcome of a client that is in a room: this socket is its second line.
+    function becomeSecondLine(msg) {
+      clearTimeout(joinTimer);
+      clients.delete(id);
+      const target = typeof msg.key === 'string' ? lineKeys.get(msg.key) : null;
+      if (!target || target.closed || !target.joined) {
+        closeClient(meta, 4011, 'no such game');
+        return;
+      }
+      meta.joined = true;
+      closeSide(target);
+      owner = target;
+      line = Object.assign(openSide(target, ws), { owner: target });
+      sendFrame(line, '{"t":"line"}');
+    }
+
+    function answerPing(msg) {
+      if (!Number.isSafeInteger(msg.nonce)) return;
+      // `link`: the round trip the browser's network stack answers by itself.
+      const pong = { t: 'pong', nonce: msg.nonce, ...(line.roundTrip != null ? { link: line.roundTrip } : {}) };
+      const at = performance.now();
+      if (msg.diagnostics === true && (owner.lastDiagnosticsAt == null || at - owner.lastDiagnosticsAt >= 1000)) {
+        owner.lastDiagnostics = { nonce: msg.nonce, read: diagnostics.read(owner, at) };
+        owner.lastDiagnosticsAt = at;
+      }
+      // A ping comes on both lines, and either answer may be the first.
+      if (msg.diagnostics === true && owner.lastDiagnostics.nonce === msg.nonce) pong.diagnostics = owner.lastDiagnostics.read;
+      sendFrame(line, JSON.stringify(pong));
+      if (line.pingSentAt == null) {
+        line.pingSentAt = performance.now();
+        line.pingPayload = String(msg.nonce);
+        ws.ping(line.pingPayload);
+      }
+    }
+
+    /** A gameplay message of this client, whichever line brought it. */
+    meta.take = (msg) => {
       // A host switching the lobby to a map that is not prepared yet waits for it,
       // and this client's later messages (a START) keep their place behind it.
-      if (msg.t !== 'ping') {
-        const preparing = meta.mapWait
-          ?? (msg.t === 'configure' && meta.room?.phase === 'waiting' && meta.room.host === id ? mapPreparation(msg.map) : null);
-        if (preparing) {
-          const held = meta.mapWait = preparing.then(() => {
-            if (meta.mapWait === held) meta.mapWait = null;
-            if (!meta.closed) handleMessage(msg);
-          });
-          return;
-        }
+      const preparing = meta.mapWait
+        ?? (msg.t === 'configure' && meta.room?.phase === 'waiting' && meta.room.host === id ? mapPreparation(msg.map) : null);
+      if (preparing) {
+        const held = meta.mapWait = preparing.then(() => {
+          if (meta.mapWait === held) meta.mapWait = null;
+          if (!meta.closed) handleMessage(msg);
+        });
+        return;
       }
       handleMessage(msg);
-    });
+    };
 
     function handleMessage(msg) {
       try {
-        if (msg.t === 'ping') {
-          if (Number.isSafeInteger(msg.nonce)) {
-            // `link`: the round trip the browser's network stack answers by itself.
-            const pong = { t: 'pong', nonce: msg.nonce, ...(meta.ping != null ? { link: meta.ping } : {}) };
-            const at = performance.now();
-            if (msg.diagnostics === true && (meta.lastDiagnosticsAt == null || at - meta.lastDiagnosticsAt >= 1000)) {
-              pong.diagnostics = diagnostics.read(meta, at);
-              meta.lastDiagnosticsAt = at;
-            }
-            sendJson(meta, pong);
-            if (meta.pingSentAt == null) {
-              meta.pingSentAt = performance.now();
-              meta.pingPayload = String(msg.nonce);
-              ws.ping(meta.pingPayload);
-            }
-          }
-          return;
-        }
         if (msg.t === 'configure') {
           manager.configure(meta, msg);
           return;
@@ -579,7 +640,13 @@ async function main() {
     }
 
     ws.on('close', (code, reason) => {
+      if (owner !== meta) {
+        if (owner.side === line) owner.side = null;
+        return;
+      }
       meta.closed = true;
+      lineKeys.delete(meta.lineKey);
+      closeSide(meta);
       clearTimeout(joinTimer);
       const room = meta.room?.code;
       // 1000/1001 are a normal goodbye or a closed tab; anything else is worth tracing.
@@ -604,6 +671,10 @@ async function main() {
       if (!c.alive) { terminateClient(c, 'heartbeat timeout (no pong in 30 s)'); continue; }
       c.alive = false;
       try { c.ws.ping(); } catch { terminateClient(c, 'heartbeat ping failed'); }
+      if (!c.side) continue;
+      if (!c.side.alive) { closeSide(c); continue; }
+      c.side.alive = false;
+      try { c.side.ws.ping(); } catch { closeSide(c); }
     }
   }, 30000);
   heartbeat.unref();

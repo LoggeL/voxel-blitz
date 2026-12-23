@@ -16,7 +16,7 @@ import { MODE_RULES } from '../shared/modes.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const FRAME_TIMEOUT_MS = 5_000;
-const START_TIMEOUT_MS = 8_000;
+const START_TIMEOUT_MS = Number(process.env.VB_TEST_PORT_TIMEOUT) || 8_000;
 const STOP_TIMEOUT_MS = 2_000;
 const OVERALL_TIMEOUT_MS = 60_000;
 const SND_PHASE_TIMEOUT_MS = 15_000;
@@ -86,7 +86,7 @@ function validMap(bytes, advertisedLength) {
 
 function assertWelcome(welcome, selection, label) {
   pass(welcome?.t === 'welcome' &&
-    Object.keys(welcome).sort().join(',') === 'blockDamage,gameMode,id,lobby,map,mapBytes,mastery,phase,spawn,t,tickRate,weaponLoadout' &&
+    Object.keys(welcome).sort().join(',') === 'blockDamage,gameMode,id,line,lobby,map,mapBytes,mastery,phase,spawn,t,tickRate,weaponLoadout' &&
     Array.isArray(welcome.blockDamage) &&
     Object.keys(welcome.lobby || {}).sort().join(',') === 'code,role' &&
     Object.keys(welcome.spawn || {}).sort().join(',') === 'x,y,z',

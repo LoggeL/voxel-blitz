@@ -74,8 +74,8 @@ export function startServer({
   args,
   env = {},
   portPattern = DEFAULT_PORT_PATTERN,
-  // A busy computer prepares the first battlefield more slowly: VB_TEST_PORT_TIMEOUT_MS=30000.
-  portTimeout = Number(process.env.VB_TEST_PORT_TIMEOUT_MS) || 8_000,
+  // A busy computer may need longer to start a server: VB_TEST_PORT_TIMEOUT (ms).
+  portTimeout = Number(process.env.VB_TEST_PORT_TIMEOUT) || 8_000,
   portTimeoutMessage = 'server did not advertise its listening port',
   ringBuffer = 8_000,
   failureContext = 'smoke',

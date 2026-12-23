@@ -11,7 +11,7 @@ import { Client, SocketTracker } from './lib/ws-client.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const FRAME_TIMEOUT_MS = 5_000;
-const START_TIMEOUT_MS = Number(process.env.VB_TEST_PORT_TIMEOUT_MS) || 8_000;
+const START_TIMEOUT_MS = Number(process.env.VB_TEST_PORT_TIMEOUT) || 8_000;
 const STOP_TIMEOUT_MS = 2_000;
 const OVERALL_TIMEOUT_MS = 60_000;
 const CODE_RE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{5}$/;
@@ -115,7 +115,8 @@ function assertWelcome(welcome, { gameMode = DEFAULT_GAME_MODE, map = DEFAULT_MA
   const lobbyKeys = Object.keys(welcome?.lobby || {}).sort().join(',');
   const spawnKeys = Object.keys(welcome?.spawn || {}).sort().join(',');
   pass(welcome?.t === 'welcome' &&
-    topKeys === 'blockDamage,gameMode,id,lobby,map,mapBytes,mastery,phase,spawn,t,tickRate,weaponLoadout' &&
+    topKeys === 'blockDamage,gameMode,id,line,lobby,map,mapBytes,mastery,phase,spawn,t,tickRate,weaponLoadout' &&
+    /^[0-9a-f]{24}$/.test(welcome.line) &&
     Array.isArray(welcome.blockDamage) &&
     lobbyKeys === 'code,role' &&
     spawnKeys === 'x,y,z',

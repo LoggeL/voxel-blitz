@@ -24,6 +24,8 @@ import { decodeTitanfallPlayer, decodeTitanfallSelf } from '../../../shared/tita
 const NO_LEAN = Object.freeze({ x: 0, y: 0, z: 0 });
 
 const DEFAULT_SEND_HZ = 60;
+/** The least time between two inputs, whatever is pressed. */
+const MIN_SEND_GAP_S = 0.004;
 const DEFAULT_FOV = 75;
 // Reach 95% of the crouched camera height in about 0.2 seconds.
 const CROUCH_CAMERA_FOLLOW = 15;
@@ -189,6 +191,7 @@ export class LocalPlayer {
     /** 0..1 spin of the death head flight; the composition root lowers it for reduced motion. */
     this.deathCamMotion = 1;
     this.sendAccum = 0;
+    this._sentPresses = 0;
     this.pendingShotIntent = null;
     this.fireTapLatched = false;
     this._acceptedFireSlot = null;
@@ -411,6 +414,7 @@ export class LocalPlayer {
     this.deathSide = 1;
     this.deathHead.stop();
     this.sendAccum = 0;
+    this._sentPresses = 0;
     this.pendingShotIntent = null;
     this.fireTapLatched = false;
     this._acceptedFireSlot = null;
@@ -965,14 +969,29 @@ export class LocalPlayer {
     });
   }
 
+  /** Everything a player can press or set off, one bit each. */
+  _presses(intents) {
+    const k = this.keys || {}, { weapon } = intents, shot = this.pendingShotIntent;
+    return (k.forward ? 1 : 0) | (k.back ? 2 : 0) | (k.left ? 4 : 0) | (k.right ? 8 : 0) | (k.jump ? 16 : 0) | (k.sprint ? 32 : 0)
+      | (k.crouch ? 64 : 0) | (k.prone ? 128 : 0) | (k.leanLeft ? 256 : 0) | (k.leanRight ? 512 : 0) | (k.interact ? 1024 : 0)
+      | (shot?.held || this.fireTapLatched || this._acceptedFireSlot !== null ? 2048 : 0) | (this.wantAds ? 4096 : 0)
+      | (weapon?.quickMeleeRequest ? 8192 : 0) | (weapon?.isReloading ?? weapon?.reloadState ? 16384 : 0)
+      | (this.grenadeThrowLatched ? 32768 : 0) | (this.grenadeHandling ? 65536 : 0) | (this.medkit.pendingId ? 131072 : 0)
+      // One of the slots 0..9: another one is always a new press.
+      | (Number.isInteger(weapon?.slot) && weapon.slot < 10 ? 1 << (18 + weapon.slot) : 0);
+  }
+
   _sendInputMaybe(dt, intents) {
     // A brief wheel/menu interruption may fall between network sends. Dropping
     // a held field must reach the server before it sees a trigger release.
     if (this._quarryTrigger === 'held' && !isAllowed(intents.fireAllowed)) this._quarryTrigger = 'cancel';
-    const interval = 1 / this.sendHz;
+    // 60 slots a second. Something new is not kept waiting for its slot, which takes its place:
+    // on a fast screen that is up to 16 ms earlier. A release can wait; the server must see the press first.
+    const interval = 1 / this.sendHz, presses = this._presses(intents);
     this.sendAccum += dt;
-    if (this.sendAccum < interval) return false;
-    this.sendAccum %= interval;
+    const urgent = this.sendAccum >= MIN_SEND_GAP_S && (presses & ~this._sentPresses) !== 0;
+    if (this.sendAccum < interval && !urgent) return false;
+    this.sendAccum = this.sendAccum < interval ? 0 : this.sendAccum % interval;
 
     const fireAllowed = isAllowed(intents.fireAllowed);
     const meleeAllowed = intents.meleeAllowed == null ? fireAllowed : isAllowed(intents.meleeAllowed);
@@ -1049,6 +1068,7 @@ export class LocalPlayer {
       this._quarryTrigger = quarry && wantFire ? (this.pendingShotIntent.held ? 'held' : 'tap') : null;
       if (this._quarryTrigger !== 'tap') this._pendingShotAim = null;
     }
+    if (sent) this._sentPresses = presses;
     if (sent) this.medkit.cancelQueued = false;
     if (sent && payload.quickMelee) weapon.acknowledgeQuickMelee();
     if (sent && wantFire) {

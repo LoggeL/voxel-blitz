@@ -19,6 +19,7 @@ import { TITANFALL_CONTRACT_VERSION } from '../../../shared/titan-contract.js';
 import { DEFAULT_QUICK_PLAY, isQuickPlayId } from '../../../shared/quick-play.js';
 import { applyTickDiff } from '../../../shared/networking.js';
 import { NetworkTiming, SnapshotRate } from './network-timing.js';
+import { SecondLine } from './second-line.js';
 import {
   findSnapshotWindow,
   sampleRemoteTransform,
@@ -271,9 +272,7 @@ export class NetClient {
     this._timing = new NetworkTiming({ tickRate: this.tickRate });
     this._rate = new SnapshotRate();
     /** The tick read last (a diff builds on it), how many were read on this socket, and when the server was told. */
-    this._tickBase = null;
-    this._ticksRead = 0;
-    this._ackAt = -Infinity;
+    this._resetLines();
     this._playerIndexes = new WeakMap();
     this._snapshotWindow = [null, null];
     this._pingNonce = 0;
@@ -397,9 +396,8 @@ export class NetClient {
     this.spawn = null;
     this.latestLobbyState = null;
     this._rate.reset();
+    this._resetLines();
     this._resetArenaState();
-    this._ticksRead = 0;
-    this._ackAt = -Infinity;
     this._pingNonce = 0;
     this._seq = 0;
     this._snapSeq = 1;
@@ -421,8 +419,25 @@ export class NetClient {
     this._drainState.snapSeq = -1;
     this._timing.reset(this.tickRate);
     this._timing.requestedHz = this._rate.hz; // asked of the socket, not of the arena
-    this._tickBase = null;
+    // The server closes the second line with the arena; what was sent, read and counted goes on.
+    this._second?.close();
+    this._second = null;
+    this._first.base = null;
+    this._tickNumber = null;
+    this._tickAt = NaN;
     this._playerIndexes = new WeakMap();
+  }
+
+  _resetLines() {
+    this._second?.close();
+    this._second = null;
+    this._lineKey = this._url = null;
+    /** Each line: the tick its next diff builds on, the ticks read, and when the server was last told. */
+    this._first = { base: null, read: 0, ackAt: -Infinity };
+    this._other = { base: null, read: 0, ackAt: -Infinity };
+    this._tickNumber = null;     // the newest tick taken from either line
+    this._tickAt = NaN;          // and its room time
+    this._messageNumber = null;  // counts what is sent once the server offers a second line
   }
 
   _detachSocket(ws) {
@@ -492,6 +507,7 @@ export class NetClient {
       const pendingBinaries = [];
       const ws = new WSCtor(url);
       this.ws = ws;
+      this._url = url;
       const isCurrent = () =>
         this.ws === ws && this._sessionGeneration === generation;
       const detach = () => this._detachSocket(ws);
@@ -543,6 +559,7 @@ export class NetClient {
         if (this._connectAbort === rejectConnect) this._connectAbort = null;
         this._reattach(ws, generation);
         this.dirty = false;
+        this._openSecondLine();
         resolve(pairedWelcome);
       };
 
@@ -676,9 +693,10 @@ export class NetClient {
       cancelMedkit: !!input.cancelMedkit,
       viewAge: Math.round(this._timing.interpolationDelayMs + this._timing.rttMs),
       // Ticks read so far: the server sends no more than this page keeps up with.
-      ack: this._ticksRead,
+      ack: this._first.read,
+      ...(this._second?.up ? { ack2: this._other.read } : {}),
     };
-    this._ackAt = now();
+    this._first.ackAt = this._other.ackAt = now();
     for (const field of ['vehicleThrottle', 'vehicleSteer', 'vehicleLift', 'vehicleRudder']) {
       if (Number.isFinite(input[field])) msg[field] = Math.max(-1, Math.min(1, input[field]));
     }
@@ -754,7 +772,7 @@ export class NetClient {
   }
 
   _onTitanfallSelf(msg) {
-    if (!Array.isArray(msg.d) || !Number.isFinite(msg.s)) return;
+    if (!Array.isArray(msg.d) || !Number.isFinite(msg.s) || msg.s <= this.latestTitanfallSelf?.s) return;
     const frame = immutableWireCopy({ t: 'tfs', s: msg.s, d: msg.d });
     this.latestTitanfallSelf = frame;
     this.titanfallSelfFrames.push(frame);
@@ -792,12 +810,35 @@ export class NetClient {
   /** Send one JSON frame; true only when the open socket accepted it. */
   _sendJson(msg) {
     if (!this.isOpen()) return false;
+    const u = this._messageNumber === null ? undefined : this._messageNumber + 1;
     try {
-      this.ws.send(JSON.stringify(msg));
+      const text = JSON.stringify(u === undefined ? msg : { ...msg, u });
+      this.ws.send(text);
+      if (u !== undefined) this._messageNumber = u;
+      // The copy that arrives first counts.
+      this._second?.send(text);
       return true;
     } catch {
       return false;
     }
+  }
+
+  /** `{t:'net'}`: what concerns one line, or may arrive twice. */
+  _sendNet(fields, line = this._first) {
+    const ws = line === this._first ? this.ws : this._second?.up ? this._second.ws : null;
+    if (ws?.readyState !== 1) return false;
+    try { ws.send(JSON.stringify({ t: 'net', ...fields })); return true; } catch { return false; }
+  }
+
+  /** A second socket for the same game, so that one lost packet does not hold up everything (second-line.js). */
+  _openSecondLine() {
+    if (!this._lineKey || this._second) return;
+    this._second = new SecondLine({ url: this._url, key: this._lineKey,
+      onChange: (up) => {
+        this._timing.lines = up ? 2 : 1;
+        if (up) this._other = { base: null, read: 0, ackAt: -Infinity };
+      },
+      onText: text => this._onText(text, false, this._other) });
   }
 
   /** Set this human's waiting-lobby readiness. */
@@ -882,7 +923,8 @@ export class NetClient {
    */
   interpolate(renderNowMs, delayMs = this._timing.interpolationDelayMs) {
     const snaps = this.latestSnapshots;
-    if (this._rate.frame(renderNowMs)) this._sendJson({ t: 'net', hz: this._timing.requestedHz = this._rate.hz });
+    this._timing.frame(renderNowMs, this._rate.frameMs);
+    if (this._rate.frame(renderNowMs)) this._sendNet({ hz: this._timing.requestedHz = this._rate.hz });
     // All snapshots now live on the local performance clock (see _onTick).
     const target = renderNowMs - delayMs;
     const players = new Map();
@@ -956,7 +998,7 @@ export class NetClient {
 
   // ----- internal message plumbing -----
 
-  _onText(text, acceptWelcome = true) {
+  _onText(text, acceptWelcome = true, line = this._first) {
     let msg;
     try {
       msg = JSON.parse(text);
@@ -964,6 +1006,7 @@ export class NetClient {
       return null; // malformed frame: ignore, keep the socket alive
     }
     if (!msg || typeof msg !== 'object') return null;
+    if (line !== this._first && !['tick', 'tfs', 'pong'].includes(msg.t)) return msg.t;
     switch (msg.t) {
       case 'welcome': {
         if (!acceptWelcome) return null;
@@ -982,6 +1025,8 @@ export class NetClient {
           blockDamage: Array.isArray(msg.blockDamage) ? msg.blockDamage : [],
           ...(Array.isArray(msg.falling) ? { falling: msg.falling } : {}),
         });
+        this._lineKey = typeof msg.line === 'string' ? msg.line : null;
+        if (this._lineKey) this._messageNumber = 0;
         this.welcome = w;
         this.id = w.id;
         this.mapBytes = w.mapBytes || 0;
@@ -989,7 +1034,7 @@ export class NetClient {
         this._timing.reset(this.tickRate);
         this.spawn = w.spawn;
         this._applyBlockDamage(w.blockDamage, true);
-        this._sendJson({ t: 'net', diff: true, ack: this._ticksRead });
+        this._sendNet({ diff: true, ack: this._first.read });
         this._startPing(this.ws, this._sessionGeneration);
         this._emit('welcome', w);
         break;
@@ -1000,6 +1045,7 @@ export class NetClient {
         this._pendingLobbyConfig = immutableWireCopy({ ...msg,
           weaponLoadout: msg.weaponLoadout || this.welcome?.weaponLoadout || {},
           mastery: msg.mastery && typeof msg.mastery === 'object' ? msg.mastery : this.welcome?.mastery || {} });
+        // Another world: the ticks before this are void.
         this._resetArenaState();
         break;
       }
@@ -1030,7 +1076,7 @@ export class NetClient {
         this._emit('serverError', immutableWireCopy({ msg: msg.msg }));
         break;
       case 'tick':
-        this._onTick(msg);
+        this._onTick(msg, line);
         break;
       case 'tfs':
         this._onTitanfallSelf(msg);
@@ -1044,7 +1090,8 @@ export class NetClient {
       case 'pong': {
         const atMs = now();
         const rttMs = this._timing.resolvePong(msg.nonce, atMs, msg.link);
-        if (rttMs !== null || this._diagnosticsEnabled) this._emit('latency', {
+        // The slower line's answer to the same ping says nothing new.
+        if (rttMs !== null || (this._diagnosticsEnabled && !this._second?.up)) this._emit('latency', {
           nonce: msg.nonce, atMs, rttMs,
           server: msg.diagnostics ? immutableWireCopy(msg.diagnostics) : null,
         });
@@ -1078,18 +1125,39 @@ export class NetClient {
     this.spawn = config.spawn;
     this._applyBlockDamage(config.blockDamage, true);
     if (this.onMap) this.onMap(bytes);
+    this._openSecondLine();
   }
 
-  _onTick(msg) {
+  /**
+   * With two lines a snapshot may repeat what the other one brought, come late, or come before
+   * something it needs. Returns it without what is known already; null when it brings nothing,
+   * or when an earlier tick is still on its way on the first line (which carries all of them).
+   */
+  _freshTick(msg, line) {
+    const covered = Array.isArray(msg.k) ? msg.k.length / 2 : 0, before = msg.n - covered - 1, known = this._tickNumber;
+    if (known !== null && msg.n <= known) return null;
+    if (line !== this._first && (known === null || before > known)) return null;
+    this._tickNumber = msg.n;
+    let events = 0, blocks = 0;
+    if (known !== null) for (let i = 0; i < Math.min(covered, known - before); i++) { events += msg.k[2 * i]; blocks += msg.k[2 * i + 1]; }
+    return events || blocks ? { ...msg, events: msg.events.slice(events), blocks: msg.blocks.slice(blocks) } : msg;
+  }
+
+  _onTick(msg, line = this._first) {
     const recvLocal = now();
-    this._ticksRead++;
-    if (recvLocal - this._ackAt >= ACK_GAP_MS && this._sendJson({ t: 'net', ack: this._ticksRead })) this._ackAt = recvLocal;
+    line.read++;
+    if (recvLocal - line.ackAt >= ACK_GAP_MS && this._sendNet({ [line === this._first ? 'ack' : 'ack2']: line.read }, line)) line.ackAt = recvLocal;
     if (msg.d) {
-      if (!this._tickBase) return;
-      msg = applyTickDiff(this._tickBase, msg);
+      if (!line.base) return;
+      msg = applyTickDiff(line.base, msg);
     }
-    const step = msg.now - this._tickBase?.now;
-    this._tickBase = msg;
+    line.base = msg;
+    if (Number.isSafeInteger(msg.n)) {
+      msg = this._freshTick(msg, line);
+      if (!msg) return;
+    }
+    const step = msg.now - this._tickAt;
+    this._tickAt = msg.now;
     // Single-timeline rule: bracket search, blending and event draining live
     // on the local performance clock. The room's fixed-step `msg.now` is
     // mapped into that clock without inheriting packet-arrival compression.
@@ -1154,7 +1222,10 @@ export class NetClient {
         const nonce = ++this._pingNonce;
         const sentAt = now();
         this._timing.beginPing(nonce, sentAt);
-        ws.send(JSON.stringify({ t: 'ping', nonce, ...(this._diagnosticsEnabled ? { diagnostics: true } : {}) }));
+        const text = JSON.stringify({ t: 'ping', nonce, ...(this._diagnosticsEnabled ? { diagnostics: true } : {}) });
+        ws.send(text);
+        // The first answer counts, as it does for everything else.
+        if (this._second?.up) this._second.ws.send(text);
         if (this._diagnosticsEnabled) this._emit('diagnosticProbe', { nonce, atMs: sentAt });
       } catch { /* socket raced shut; next session re-arms */ }
     };

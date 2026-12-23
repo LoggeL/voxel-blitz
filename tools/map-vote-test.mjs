@@ -91,7 +91,8 @@ try {
 
   // Another map: new arena, same room, sockets, teams and host; the client forgets the old arena only.
   vote = finish(room);
-  host.net.latestSnapshots.push({}); host.net._ticksRead = 7;
+  host.net.latestSnapshots.push({}); Object.assign(host.net._first, { read: 7, base: {} });
+  const second = host.net._second = { closed: false, close() { this.closed = true; } }; host.net._tickNumber = 900;
   const mapsBefore = host.maps;
   manager.approveContinuation(host, vote.id, vote.maps[1]);
   manager.approveContinuation(guest, vote.id, vote.maps[1]);
@@ -103,7 +104,8 @@ try {
   assert.deepEqual(host.lobbies.slice(-2), ['waiting', 'live']);
   assert.equal(host.maps, mapsBefore + 1);
   assert.deepEqual([host.net.id, host.net.welcome.map], ['host', vote.maps[1]]);
-  assert.ok(host.net._ticksRead >= 7, 'the socket keeps its counters');
+  assert.ok(host.net._first.read >= 7, 'the socket keeps its counters');
+  assert.ok(second.closed && host.net._second !== second && host.net._tickNumber !== 900, 'the second line opens anew with the new map');
   assert.ok(host.net.latestSnapshots.every(snapshot => snapshot.match), 'nothing of the old arena is left');
   assert.deepEqual(room.recentMaps, ['foundry']);
 
