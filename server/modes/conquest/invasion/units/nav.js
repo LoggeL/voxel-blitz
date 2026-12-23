@@ -31,13 +31,15 @@ export const NAV_CELL = 2;
 export const PIT_COST = 12;
 /** Extra cost of scrambling onto a heap of loose rubble higher than a step, and how high that goes. */
 const SCRAMBLE_COST = 60, SCRAMBLE_UP = 3;
-const SIDES = Object.freeze([[1, 0], [-1, 0], [0, 1], [0, -1]]);
 const UNREACHED = 1e9;
+/** A field with places to cover ends this far (share, and tenths of a cell) past the dearest of them. */
+const COVER_SHARE = 1.1, COVER_MARGIN = 60;
 // dx, dz, cost in tenths of a cell.
 const NEIGHBOURS = Object.freeze([[1, 0, 10], [-1, 0, 10], [0, 1, 10], [0, -1, 10], [1, 1, 14], [1, -1, 14], [-1, 1, 14], [-1, -1, 14]]);
 // The same, flat: the field expansion runs hundreds of times a tick.
 const NX = Int8Array.from(NEIGHBOURS, n => n[0]), NZ = Int8Array.from(NEIGHBOURS, n => n[1]), NC = Int8Array.from(NEIGHBOURS, n => n[2]);
-export const fluid = id => (FLUID_BLOCKS?.has ? FLUID_BLOCKS.has(id) : Array.isArray(FLUID_BLOCKS) && FLUID_BLOCKS.includes(id));
+const FLUID = Uint8Array.from({ length: 256 }, (_, id) => (FLUID_BLOCKS.has(id) ? 1 : 0));
+export const fluid = id => FLUID[id] === 1;
 
 function standable(solid, x, y, z, clear) {
   if (y < 1 || !solid(x, y - 1, z)) return false;
@@ -45,8 +47,30 @@ function standable(solid, x, y, z, clear) {
   return true;
 }
 
+/** At least `n` levels of an integer column from y0 up as bits: `columns` is the world's SolidColumns, or null for a plain `solid`. */
+function levels(columns, solid, x, z, y0, n) {
+  if (columns) return columns.window(x, z, y0);
+  let bits = 0;
+  for (let i = 0; i < n; i++) if (solid(x, y0 + i, z)) bits |= 1 << i;
+  return bits;
+}
+
+/** findFloor over `levels` from `ref - down - 1` up; up + down + clear stays below 32. */
+function floorIn(bits, ref, up, down, clear) {
+  let floors = (bits << 1) & ~bits;
+  for (let i = 1; i < clear; i++) floors &= ~(bits >>> i);
+  // Nothing stands on or below bedrock's own level.
+  const low = down + 1 - ref;
+  if (low >= 0) floors &= low > 30 ? 0 : -2 << low;
+  const above = (floors >>> (down + 1)) & ((2 << up) - 1), below = floors & ((2 << down) - 1);
+  const rise = above ? 31 - Math.clz32(above & -above) : 64, fall = below ? down - 30 + Math.clz32(below) : 64;
+  return rise <= fall ? (above ? ref + rise : -1) : ref - fall;
+}
+
 /** Standable floor level of column (x, z) closest to `ref`, within [ref - down, ref + up]; -1 for none. */
 export function findFloor(solid, x, z, ref, up, down, clear) {
+  const columns = up >= 0 && up + down + clear < 32 ? solid.columns?.() : null;
+  if (columns) return floorIn(columns.window(x, z, ref - down - 1), ref, up, down, clear);
   for (let k = 0, max = Math.max(up, down); k <= max; k++) {
     if (k <= up && standable(solid, x, ref + k, z, clear)) return ref + k;
     if (k > 0 && k <= down && standable(solid, x, ref - k, z, clear)) return ref - k;
@@ -55,12 +79,15 @@ export function findFloor(solid, x, z, ref, up, down, clear) {
 }
 
 class Heap {
-  constructor() { this.ids = []; this.keys = []; }
-  get size() { return this.ids.length; }
+  constructor() { this.ids = new Int32Array(1024); this.keys = new Float64Array(1024); this.size = 0; }
   push(id, key) {
+    if (this.size === this.ids.length) {
+      const ids = new Int32Array(this.size * 2), keys = new Float64Array(this.size * 2);
+      ids.set(this.ids); keys.set(this.keys);
+      this.ids = ids; this.keys = keys;
+    }
     const ids = this.ids, keys = this.keys;
-    let i = ids.length;
-    ids.push(id); keys.push(key);
+    let i = this.size++;
     while (i > 0) {
       const p = (i - 1) >> 1;
       if (keys[p] <= key) break;
@@ -69,29 +96,30 @@ class Heap {
     ids[i] = id; keys[i] = key;
   }
   pop() {
-    const ids = this.ids, keys = this.keys, top = ids[0], topKey = keys[0];
-    const id = ids.pop(), key = keys.pop();
-    const n = ids.length;
-    if (n) {
-      let i = 0;
-      for (;;) {
-        let c = i * 2 + 1;
-        if (c >= n) break;
-        if (c + 1 < n && keys[c + 1] < keys[c]) c++;
-        if (keys[c] >= key) break;
-        ids[i] = ids[c]; keys[i] = keys[c]; i = c;
-      }
-      ids[i] = id; keys[i] = key;
+    const ids = this.ids, keys = this.keys, top = ids[0], n = --this.size;
+    const id = ids[n], key = keys[n];
+    let i = 0;
+    for (;;) {
+      let c = i * 2 + 1;
+      if (c >= n) break;
+      if (c + 1 < n && keys[c + 1] < keys[c]) c++;
+      if (keys[c] >= key) break;
+      ids[i] = ids[c]; keys[i] = keys[c]; i = c;
     }
-    this.topKey = topKey;
+    ids[i] = id; keys[i] = key;
     return top;
   }
 }
 
-/** One class's cost field toward `goal` {x, y, z, radius} over `region` {x0, z0, x1, z1}. */
+/**
+ * One class's cost field toward `goal` {x, y, z, radius} over `region` {x0, z0, x1, z1}. With `cover` (points {x, z})
+ * it ends once it has reached all of them and a margin beyond: half the region lies behind the entries.
+ */
 export class FlowField {
-  constructor({ solid, blockAt, structures, loose = null }, cls, region, goal) {
+  constructor({ solid, blockAt, structures, loose = null }, cls, region, goal, cover = null) {
     this.solid = solid;
+    /** Solid levels per column as bits (SolidColumns, shared/world/state.js); null where the world has none. */
+    this.columns = solid.columns?.() ?? null;
     this.blockAt = blockAt;
     this.structures = structures;
     this.loose = loose;
@@ -111,6 +139,12 @@ export class FlowField {
     this.goal = goal;
     this.done = false;
     this.cells = 0;
+    /** Cells dearer than this stay out; `short`: a body asked its way from beyond them. */
+    this.limit = Infinity;
+    this.short = false;
+    this.wanted = null;
+    this.missing = 0;
+    if (cover?.length) this._cover(cover);
     const r = Math.max(2, Math.min(6, (goal.radius ?? 12) * 0.5));
     const gy = Math.floor(goal.y + 0.01);
     for (let x = goal.x - r; x <= goal.x + r; x += NAV_CELL) {
@@ -130,6 +164,31 @@ export class FlowField {
   index(x, z) {
     const i = Math.floor((x - this.x0) / NAV_CELL), j = Math.floor((z - this.z0) / NAV_CELL);
     return i < 0 || j < 0 || i >= this.w || j >= this.d ? -1 : j * this.w + i;
+  }
+
+  /** Note the places the field has to reach: any cell of the 3 x 3 around one will do. */
+  _cover(points) {
+    const wanted = this.wanted = new Uint8Array(this.w * this.d);
+    for (const p of points) {
+      const id = this.index(p.x, p.z), i = id % this.w, j = (id - i) / this.w;
+      if (id < 0 || wanted[id] || this.missing === 255) continue;
+      this.missing++;
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        if (i + di < 0 || j + dj < 0 || i + di >= this.w || j + dj >= this.d) continue;
+        const nid = id + dj * this.w + di;
+        if (!wanted[nid]) wanted[nid] = this.missing;
+      }
+    }
+    this.covered = new Uint8Array(256);
+  }
+
+  /** Did the field reach a neighbour of cell `id`? */
+  beside(id) {
+    const i = id % this.w, j = (id - i) / this.w;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      if (i + di >= 0 && j + dj >= 0 && i + di < this.w && j + dj < this.d && this.closed[id + dj * this.w + di]) return true;
+    }
+    return false;
   }
 
   /** The integer column sampled for cell `id`. */
@@ -173,18 +232,19 @@ export class FlowField {
    */
   _pit(id, x, z, h) {
     if (this.pits[id]) return this.pits[id] - 1;
+    const { columns, solid } = this;
     let depth = 0;
-    const { solid } = this;
-    if (!solid(x, h + 5, z) && !solid(x, h + 8, z)) {
-      for (const rise of [1, 2, 3]) {
-        let open = 0;
-        for (const [dx, dz] of SIDES) {
-          let wall = false;
-          for (let r = 2; r <= 8 && !wall; r += 2) wall = solid(x + dx * r, h + rise, z + dz * r);
-          if (!wall && ++open > 1) return (this.pits[id] = depth + 1) - 1;
-        }
-        depth++;
+    if (!(levels(columns, solid, x, z, h, 9) & 0b100100000)) {
+      // Levels with a wall on every side looked at so far, and on all but one.
+      let all = 7, most = 7;
+      for (let side = 0; side < 4 && most; side++) {
+        const dx = side < 2 ? 2 - side * 4 : 0, dz = side < 2 ? 0 : 10 - side * 4;
+        let wall = 0;
+        for (let r = 1; r <= 4 && (wall & most) !== most; r++) wall |= levels(columns, solid, x + dx * r, z + dz * r, h + 1, 3);
+        most &= all | wall;
+        all &= wall;
       }
+      depth = most & 1 ? most & 2 ? most & 4 ? 3 : 2 : 1 : 0;
     }
     return (this.pits[id] = depth + 1) - 1;
   }
@@ -192,15 +252,24 @@ export class FlowField {
   /** Expand up to `budget` cells. Returns true once the field is complete. */
   step(budget) {
     if (this.done) return true;
-    const { solid, cls, heap } = this;
+    const { solid, columns, cls, heap } = this, { clear, drop, stepUp } = cls, up = stepUp * 2, span = drop + up + clear + 1;
     const structures = this.structures() ?? null;
     for (let n = 0; n < budget; n++) {
       if (!heap.size) { this.done = true; return true; }
+      // The rest stays in the heap: a field that turns out too short goes on from here.
+      if (heap.keys[0] > this.limit) return true;
       const id = heap.pop();
       if (this.closed[id]) continue;
       this.closed[id] = 1;
       this.cells++;
       const base = this.cost[id], h = this.height[id];
+      if (this.missing) {
+        const k = this.wanted[id];
+        if (k && !this.covered[k]) {
+          this.covered[k] = 1;
+          if (--this.missing === 0) this.limit = base * COVER_SHARE + COVER_MARGIN;
+        }
+      }
       const i = id % this.w, j = (id - i) / this.w;
       const cx = this.x0 + i * NAV_CELL + 1, cz = this.z0 + j * NAV_CELL + 1;
       for (let k = 0; k < 8; k++) {
@@ -217,15 +286,15 @@ export class FlowField {
           extra = wall;
         } else {
           // The unit walks neighbour -> here: it may drop `drop` and climb `stepUp` per metre.
-          nh = findFloor(solid, nx, nz, h, cls.drop, cls.stepUp * 2, cls.clear);
-          const mh = nh < 0 ? -1 : findFloor(solid, mx, mz, nh, cls.stepUp, cls.drop, cls.clear);
+          nh = floorIn(levels(columns, solid, nx, nz, h - up - 1, span), h, drop, up, clear);
+          const mh = nh < 0 ? -1 : floorIn(levels(columns, solid, mx, mz, nh - drop - 1, span), nh, stepUp, drop, clear);
           if (mh < 0) {
             // Another cell behind a rammed one would make it a tunnel.
             if (this.rammed[id] || !this._rams(mx, mz, nx, nz, h)) continue;
             nh = h;
             rammed = 1;
             extra += cls.ram;
-          } else if (h - mh > cls.stepUp) {
+          } else if (h - mh > stepUp) {
             // A heap of rubble plugs the way: bodies scramble over it.
             if (h - mh > SCRAMBLE_UP || !this.loose?.(cx, h - 1, cz)) continue;
             extra += SCRAMBLE_COST;
@@ -318,7 +387,10 @@ export class FlowField {
         const c = this.cost[nj * this.w + ni];
         if (c < bestCost) { bestCost = c; best = nj * this.w + ni; }
       }
-      if (best < 0) return null;
+      if (best < 0) {
+        if (!this.done) this.short = true;
+        return null;
+      }
     }
     const [cx, cz] = this.centre(best);
     return { x: cx + 0.5, z: cz + 0.5, cost: bestCost };
@@ -334,7 +406,7 @@ export class FlowField {
  * that keep changing cannot starve the last ones.
  */
 export class NavSystem {
-  constructor(deps, { budget = 1400, refreshBudget = 320, terrainMs = 4000 } = {}) {
+  constructor(deps, { budget = 700, refreshBudget = 160, terrainMs = 4000 } = {}) {
     this.deps = deps;
     this.budget = budget;
     this.refreshBudget = refreshBudget;
@@ -346,6 +418,8 @@ export class NavSystem {
     this.fields = new Map();   // cls -> { ready, building, key }
     this.region = null;
     this.goal = null;
+    /** A further way in the heavy classes have to be led from (the back of the map: director.js), or null. */
+    this.entry = null;
     this.epoch = 0;
     this.serial = 0;
     this.terrainAt = 0;
@@ -391,8 +465,8 @@ export class NavSystem {
         const field = entry.ready ?? entry.building, id = field ? field.index(x, z) : -1;
         if (id < 0) continue;
         const h = field.height[id], { clear, stepUp } = field.cls;
-        // A cell nothing reached may just have been opened.
-        if (h >= 0 && (y < h - 1 - stepUp || y > h + clear + stepUp)) continue;
+        // A cell nothing reached may just have been opened, unless the field ends before it.
+        if (h >= 0 ? y < h - 1 - stepUp || y > h + clear + stepUp : !field.done && !field.beside(id)) continue;
         entry.stale = true;
         open--;
       }
@@ -410,13 +484,20 @@ export class NavSystem {
     // A class without any field comes first, then the field under construction, then the stalest.
     let entry = null, cls = null, best = Infinity;
     for (const [name, e] of this.fields) {
-      if (!NAV_CLASSES[name] || (!e.building && e.key === key && !e.stale)) continue;
+      if (!NAV_CLASSES[name]) continue;
+      // Someone stands beyond a field's end: take it to the end of the region, as it is.
+      if (e.ready?.short && !e.ready.done) {
+        e.ready.limit = Infinity;
+        e.ready.step(this.refreshBudget);
+        return;
+      }
+      if (!e.building && e.key === key && !e.stale) continue;
       const rank = !e.ready ? (e.building ? -2e9 : -1e9) : e.building ? -1 : e.serial;
       if (rank < best) { best = rank; entry = e; cls = name; }
     }
     if (!entry) return;
     if (!entry.building) {
-      entry.building = new FlowField(this.deps, cls, this.region, this.goal);
+      entry.building = new FlowField(this.deps, cls, this.region, this.goal, this.deps.cover?.(cls));
       entry.key = key;
       entry.stale = false;
       this.rebuilds++;

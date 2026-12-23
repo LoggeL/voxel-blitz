@@ -235,7 +235,9 @@ for (const [speed, safe] of [[10, true], [22, false]]) {
   f.tick(3); calls = 0; f.tick(30);
   assert.equal(calls, 0, 'parked aircraft cost no collision sweeps');
   f.game.pushBlockDelta(10, 5, 10, 3); f.tick(1);
-  assert(calls > 0, 'a terrain change wakes them for one check'); calls = 0; f.tick(10);
+  assert.equal(calls, 0, 'a terrain change they cannot touch lets them sleep');
+  f.game.pushBlockDelta(106, 5, 106, 3); f.tick(1);
+  assert(calls > 0, 'one close by wakes them for one check'); calls = 0; f.tick(10);
   assert.equal(calls, 0, 'and they sleep again');
   f.board(f.player('pilot', 'alpha'), 'h'); f.tick(1);
   assert(calls > 0, 'a pilot wakes the helicopter');

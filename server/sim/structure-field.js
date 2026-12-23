@@ -14,6 +14,7 @@
 // so no zero-cost cycle exists and the fixpoint is unique.
 import { STRUCTURE_KIND as KIND, STRUCTURE_SIDE_COST as COST, STRUCTURE_RULES } from '../../shared/structure.js';
 import { worldDimensions } from '../../shared/world/dimensions.js';
+import { KeySet } from './key-set.js';
 import { ROWS_PER_YIELD, groundState, labelSteps, scanRows } from './structure-ground.js';
 
 export const SUPPORT_MAX = STRUCTURE_RULES.supportMax;
@@ -68,6 +69,8 @@ export const LINKED = Object.freeze([1, 0, -1].flatMap(dy => [-1, 0, 1].flatMap(
   .filter(([dx, dy, dz]) => { const n = Math.abs(dx) + Math.abs(dy) + Math.abs(dz); return n === 1 || n === 2; }));
 /** Cells a ground search visits before it gives up (and assumes the ground is reached). */
 export const GROUND_SEARCH_CAP = 65536;
+const LINKS = Int32Array.from(LINKED.flat());
+const searched = new KeySet(12), searchStack = [];
 
 /** Packed keys of every structural cell above bedrock, in index (y, z, x) order. */
 function structuralCells(field, raw) {
@@ -242,27 +245,30 @@ export class SupportField {
    * not in `skip` (doomed), and count hard (non-prop) pins as ground; else
    * walk every solid block (the load-time state). Returns `{ grounded, seen }`
    * with grounded true, false (a floating structure: `seen` is all of it) or
-   * null (gave up after `cap` cells).
+   * null (gave up after `cap` cells). `seen` is a KeySet that the next search reuses.
    */
   searchGround(start, { live = false, skip = null, cap = GROUND_SEARCH_CAP } = {}) {
-    const seen = new Set([start]), stack = [start];
+    const seen = searched.clear(), stack = searchStack, { sx, sy, sz } = this;
+    stack.length = 0;
+    seen.add(start);
+    stack.push(start);
     while (stack.length) {
       const key = stack.pop(), x = key & 1023, z = (key >> 10) & 1023, y = key >> 20;
       // Pushed last, popped first: below, then the sides, then above.
-      for (let d = 0; d < LINKED.length; d++) {
-        const [dx, dy, dz] = LINKED[d], nx = x + dx, ny = y + dy, nz = z + dz;
-        if (!this.inside(nx, ny, nz)) continue;
-        const next = pack(nx, ny, nz);
-        if (seen.has(next)) continue;
+      for (let d = 0; d < LINKS.length; d += 3) {
+        const nx = x + LINKS[d], ny = y + LINKS[d + 1], nz = z + LINKS[d + 2];
+        if (nx < 0 || nz < 0 || ny < 0 || nx >= sx || nz >= sz || ny >= sy) continue;
         const kind = this.kindAt(nx, ny, nz);
         if (kind === 0) continue;
+        const next = pack(nx, ny, nz);
         if (kind === 1) return { grounded: true, seen };
         if (live) {
+          if (seen.has(next)) continue;
           const value = this.read(nx, ny, nz);
           if (value === 0 || skip?.has(next)) continue;
           if (value === PIN && !this.props?.has(next)) return { grounded: true, seen };
         }
-        seen.add(next);
+        if (!seen.add(next)) continue;
         stack.push(next);
         if (seen.size >= cap) return { grounded: null, seen };
       }
@@ -388,7 +394,10 @@ export class SupportField {
       for (const key of field.pinKeys()) {
         if (!known.has(key)) {
           const { grounded, seen } = field.searchGround(key);
-          for (const cell of seen) if (field.read(cell & 1023, cell >> 20, (cell >> 10) & 1023) === PIN) known.set(cell, grounded !== false);
+          for (let i = 0; i < seen.size; i++) {
+            const cell = seen.list[i];
+            if (field.read(cell & 1023, cell >> 20, (cell >> 10) & 1023) === PIN) known.set(cell, grounded !== false);
+          }
           known.set(key, grounded !== false);
           yield;
         }

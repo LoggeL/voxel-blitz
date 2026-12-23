@@ -246,6 +246,7 @@ export class Director {
       INVASION_RULES, this.policy.difficultyRules?.budget ?? 1), encorePace(this.wave));
     // Ahead of time, so the way from the back is mapped when the big one steps out.
     const back = this.policy.layout?.bossEntry;
+    if (this.policy.units?.nav) this.policy.units.nav.entry = null;
     if (back && this.queue.some(type => this._fromTheBack(defOf(type)))) this._coverNav(back);
     this.introduced.clear();
     this.lineLost = false;
@@ -637,8 +638,9 @@ export class Director {
     const nav = this.policy.units.nav, region = nav?.region;
     if (!region || !nav.goal) return;
     const x1 = Math.min(rect.x + (rect.w ?? 0) + 16, this.policy.engine?.world?.dimensions?.sx ?? Infinity);
-    if (region.x1 >= x1) return;
-    nav.region = { ...region, x1 };
+    if (region.x1 >= x1 && nav.entry === rect) return;
+    nav.entry = rect;
+    nav.region = { ...region, x1: Math.max(region.x1, x1) };
     nav.markDirty();
   }
 

@@ -5,7 +5,7 @@ import { DIGGABLE, FOLIAGE, SOIL, TRUNK, clamp, colKey, isBuilding, isGround, ro
 
 export const CRATER_RULES = Object.freeze({
   minBlast: 3.5, maxRadius: 7, maxDepth: 3, perSecond: 4, burst: 10, perMatch: 1500,
-  perTick: 3, queue: 48, mergeMs: 2500, postClear: 5,
+  perTick: 1, queue: 48, mergeMs: 2500, postClear: 5,
   /** Masonry knocked out of walls per blast, by crater depth. */
   masonry: Object.freeze([0, 14, 32, 60]),
   /** A cannon or mortar shell of the Choir opens a wall a body fits through, whatever its crater. */

@@ -26,6 +26,7 @@ import { vehicleDef } from '../../shared/vehicle-defs.js';
 import {
   footprintsOverlap, hullBoxesOverlap, hullFootprint, rectangleFootprint, vehicleHullParts, voxelHullBox,
 } from '../../shared/vehicle-collision.js';
+import { KeySet } from './key-set.js';
 import { SupportField, SupportQueue, PIN, SUPPORT_MAX as MAX, LINKED, pack } from './structure-field.js';
 import { advanceTip, planTip, tipPanels, tipSection, tippedCells } from './structure-tip.js';
 import { fracturePanels, releaseEnd, releaseOrder, rigidGroups } from './structure-fracture.js';
@@ -99,6 +100,22 @@ function binGroups(cells, limit) {
     group.push(c);
   }
   return groups.sort((a, b) => b.length - a.length);
+}
+
+/** Scratch of the ground and load checks (checkProps, checkLoads): one check runs at a time, whatever the room. */
+const settledCells = new KeySet(12), weighedCells = new KeySet(12), planeColumns = new KeySet(12);
+
+/** Load checks: cells looked at per tick before the remaining cuts wait, and the ticks new cuts gather in after a check. */
+const LOAD_VISITS_PER_TICK = 2000, LOAD_SEARCH_VISITS = 16, LOAD_REST_TICKS = 4;
+
+/** The cuts (rows of four, see onChange) of the layers above y, and those of layer y outside the `done` columns. */
+function waitingCuts(cuts, y, done) {
+  const out = [];
+  for (let i = 0; i < cuts.length; i += 4) {
+    const layer = cuts[i] >> 20;
+    if (layer > y || (layer === y && !done.has(cuts[i] & 0xFFFFF))) out.push(cuts[i], cuts[i + 1], cuts[i + 2], cuts[i + 3]);
+  }
+  return out;
 }
 
 const SHAPE_METRICS = new WeakMap();
@@ -314,6 +331,7 @@ export class StructureSystem {
     this.cuts = [];
     // Removed or weakened cells ([key, type before, tag, beforeShape] 4-tuples) whose layer the next load check weighs.
     this.loadCuts = [];
+    this.loadRest = 0;
     // Conservative upper bound on earlier template losses per layer. A
     // world already edited at bind/reset has no complete removal history.
     this.removedByLayer = this.world?.dimensions && this.world.matchesTemplate?.() ? new Uint32Array(this.world.dimensions.sy) : null;
@@ -511,7 +529,8 @@ export class StructureSystem {
     // Prop pins are checked once the removals' support pass has settled.
     if (!this.pass && this.cuts.length && !this.pending.length && !this.orphans.length) this.checkProps();
     // Loads are weighed once that has settled too (released props fall first).
-    if (!this.pass && this.loadCuts.length && !this.cuts.length && !this.pending.length && !this.orphans.length) this.checkLoads();
+    if (this.loadRest > 0) this.loadRest--;
+    else if (!this.pass && this.loadCuts.length && !this.cuts.length && !this.pending.length && !this.orphans.length) this.loadRest = this.checkLoads() ? 0 : LOAD_REST_TICKS;
     this.stats.units = used;
     if (used > this.stats.peakUnits) this.stats.peakUnits = used;
     if (this.creakQueue.length) this.announce();
@@ -689,16 +708,16 @@ export class StructureSystem {
     const field = this.field, removed = this.cuts;
     this.cuts = [];
     if (field.props === null || !removed.length) return;
-    const settled = new Set();
+    const settled = settledCells.clear();
     for (let i = 0; i < removed.length; i += 2) {
       const key = removed[i], x = key & 1023, z = (key >> 10) & 1023, y = key >> 20;
       for (const [dx, dy, dz] of LINKED) {
         const nx = x + dx, ny = y + dy, nz = z + dz;
         if (!field.inside(nx, ny, nz)) continue;
         const next = pack(nx, ny, nz);
-        if (settled.has(next) || this.doomed.has(next) || field.kindAt(nx, ny, nz) !== 2 || field.read(nx, ny, nz) === 0) continue;
+        if (field.kindAt(nx, ny, nz) !== 2 || field.read(nx, ny, nz) === 0 || settled.has(next) || this.doomed.has(next)) continue;
         const { grounded, seen } = field.searchGround(next, { live: true, skip: this.doomed });
-        for (const cell of seen) settled.add(cell);
+        for (let k = 0; k < seen.size; k++) settled.add(seen.list[k]);
         if (grounded === false) this.releaseProps(seen, removed[i + 1]);
       }
     }
@@ -714,11 +733,13 @@ export class StructureSystem {
    * (authored overhangs) is left to the support rules. A failed structure
    * creaks with the layer under it and then all of it falls, a tipping one
    * leaning and drifting toward its centre of mass. Layers are weighed lowest
-   * first, so the largest structure goes at once.
+   * first, so the largest structure goes at once. Past LOAD_VISITS_PER_TICK
+   * cells the cuts not looked at yet wait for the next tick (true: some do).
    */
   checkLoads() {
     const field = this.field, rules = this.loadRules, removed = this.loadCuts;
     this.loadCuts = [];
+    let visits = 0;
     const layers = new Map();
     for (let i = 0; i < removed.length; i += 4) {
       const y = removed[i] >> 20;
@@ -730,11 +751,16 @@ export class StructureSystem {
     let checks = 0;
     this.loadBudget = rules.maxVisits ?? rules.maxCells;
     for (const y of [...layers.keys()].sort((a, b) => a - b)) {
-      const cuts = layers.get(y), settled = new Set(), planed = new Set();
+      const cuts = layers.get(y), settled = settledCells.clear(), planed = new Set();
       for (const [first, cut] of cuts) {
         if (planed.has(first)) continue;
+        if (visits >= LOAD_VISITS_PER_TICK) {
+          this.loadCuts = waitingCuts(removed, y, planed);
+          return true;
+        }
         // Weigh only where the cut took a real share of the layer's cross-section.
         const plane = this.crossSection(y, first, cuts, planed);
+        visits += LOAD_SEARCH_VISITS + plane.cut + plane.solid;
         if (plane.cut < rules.minCutShare * (plane.cut + plane.solid)) continue;
         for (const column of plane.cuts) {
           const x = column & 1023, z = column >> 10;
@@ -742,10 +768,11 @@ export class StructureSystem {
             const sx = x + dx, sz = z + dz;
             if (!field.inside(sx, y + 1, sz)) continue;
             const start = pack(sx, y + 1, sz);
-            if (settled.has(start) || this.doomed.has(start) || field.kindAt(sx, y + 1, sz) !== 2 || field.read(sx, y + 1, sz) === 0) continue;
-            if (checks >= rules.maxChecks || this.loadBudget <= 0) return;
+            if (field.kindAt(sx, y + 1, sz) !== 2 || field.read(sx, y + 1, sz) === 0 || settled.has(start) || this.doomed.has(start)) continue;
+            if (checks >= rules.maxChecks || this.loadBudget <= 0) return false;
             const budgetBefore = this.loadBudget;
             const load = this.weigh(start, y, settled);
+            visits += budgetBefore - this.loadBudget;
             // Tiny crater-edge splinters (< minCells) consume visit budget only, never starving a real building above them.
             if (budgetBefore - this.loadBudget >= rules.minCells) checks++;
             if (!load) continue;
@@ -772,6 +799,7 @@ export class StructureSystem {
         }
       }
     }
+    return false;
   }
 
   /**
@@ -792,9 +820,11 @@ export class StructureSystem {
       const key = pack(x, y, z);
       return this.rubbleCells.has(key) || this.weakenedCells.has(key);
     };
-    const queue = [first], seen = new Set(queue), out = { cut: 0, solid: 0, cuts: [] };
-    for (let i = 0; i < queue.length; i++) {
-      const column = queue[i], x = column & 1023, z = column >> 10;
+    const seen = planeColumns.clear(), out = { cut: 0, solid: 0, cuts: [] }, { sx, sz } = field;
+    seen.add(first);
+    // The set's own list is the queue.
+    for (let i = 0; i < seen.size; i++) {
+      const column = seen.list[i], x = column & 1023, z = column >> 10;
       if (cuts.has(column)) { out.cut++; out.cuts.push(column); planed.add(column); }
       else if (field.kindAt(x, y, z) === 2 && !isCellWeak(x, z)) out.solid++;
       else out.cut++;
@@ -804,13 +834,12 @@ export class StructureSystem {
       if (seen.size >= limit) continue;
       for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
         const nx = x + dx, nz = z + dz, next = (nz << 10) | nx;
-        if (seen.has(next) || !field.inside(nx, y, nz)) continue;
+        if (nx < 0 || nz < 0 || nx >= sx || nz >= sz || seen.has(next)) continue;
         const kind = field.kindAt(nx, y, nz);
         const live = kind === 2 && field.read(nx, y, nz) !== 0 && !this.doomed.has(pack(nx, y, nz));
         const lost = !live && kind === 0 && template && field.kindOf(template.templateBlock(nx, y, nz), nx, y, nz) === 2;
-        if (!cuts.has(next) && !live && !lost) continue;
+        if (!live && !lost && !cuts.has(next)) continue;
         seen.add(next);
-        queue.push(next);
       }
     }
     return out;
@@ -827,7 +856,8 @@ export class StructureSystem {
   weigh(start, y, settled) {
     const field = this.field, rules = this.loadRules, world = this.world;
     const { sx, sy, sz } = field;
-    const cells = [start], seen = new Set(cells);
+    const cells = [start], seen = weighedCells.clear();
+    seen.add(start);
     let mass = 0, mx = 0, mz = 0, anchored = false, touchedDooms = null;
     for (let i = 0; i < cells.length; i++) {
       const key = cells[i], x = key & 1023, z = (key >> 10) & 1023, cy = key >> 20, d = DENSITY[world.getBlock(x, cy, z) & 255];
@@ -852,7 +882,7 @@ export class StructureSystem {
       if (anchored || cells.length > rules.maxCells || seen.size > this.loadBudget) break;
     }
     this.loadBudget -= seen.size;
-    for (const key of seen) settled.add(key);
+    for (let i = 0; i < seen.size; i++) settled.add(seen.list[i]);
     // A structure too large to weigh (or to weigh in this pass's budget) is left to the support rules.
     if (anchored || cells.length > rules.maxCells || this.loadBudget < 0 || cells.length < rules.minCells) return null;
     const bearing = [], columns = [];
@@ -977,10 +1007,11 @@ export class StructureSystem {
     return load.mass > capacity ? { topple: null } : null;
   }
 
-  /** Unpin the prop pins among `cells`: they lose their support as if removed, and fall unless re-supported. */
+  /** Unpin the prop pins among `cells` (a KeySet): they lose their support as if removed, and fall unless re-supported. */
   releaseProps(cells, tag) {
     const field = this.field;
-    for (const key of cells) {
+    for (let i = 0; i < cells.size; i++) {
+      const key = cells.list[i];
       if (!field.isProp(key)) continue;
       field.write(key & 1023, key >> 20, (key >> 10) & 1023, 0);
       field.pins--;

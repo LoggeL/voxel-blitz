@@ -1,5 +1,5 @@
 // Where a fabricator can stand: walkable ground behind an enemy entry of the front line, found by a flood from
-// the post (a slice per tick) and a search outward from the preferred spot.
+// the post (a slice per tick) and a search outward from the preferred spot (a few spots per tick).
 import { FLUID_BLOCKS, MC_LEAVES, LEAVES, PINE_LEAVES, STRUCTURE_GROUND, AIR, isSolidBlock } from '../../../../../shared/world/blocks.js';
 import { findFloor } from '../units/nav.js';
 
@@ -133,7 +133,9 @@ export function createSites(policy, RULES, list) {
     return Math.abs(y0 - ref) <= 3 && y0 + RULES.height < dims().sy ? y0 : -1;
   }
 
-  function findSite(line, rect, f) {
+  /** Looks for a place a few hundred columns per step; returns it, or null. */
+  function* findSite(line, rect, f) {
+    let read = 0;
     const w = rect.w ?? 20, d = rect.d ?? 20, post = line.def.post;
     // Preferred: past the entry, seen from the post, so a push appears between the defenders and the forge.
     const ex = rect.x + w / 2 - post.x, ez = rect.z + d / 2 - post.z, far = Math.hypot(ex, ez) || 1, ux = ex / far, uz = ez / far;
@@ -145,13 +147,16 @@ export function createSites(policy, RULES, list) {
         for (let dz = -span; dz <= span; dz += 3) spots.push([px + dx, pz + dz, Math.hypot(dx, dz * 1.25)]);
       }
       spots.sort((a, b) => a[2] - b[2]);
+      yield;
       // Strict ground, then looser ground, then (ground that takes nothing behind the entry) beside it.
       for (const [loose, depth] of [[false, RULES.behindMin], [true, RULES.behindMin], [true, 0]]) {
         for (const [cx, cz] of spots) {
           const t = (cx + 0.5 - post.x) * ux + (cz + 0.5 - post.z) * uz;
           if (t < far + depth || (span === 48 && t > far + RULES.behindMax)) continue;
           const ref = approachLevel(f, cx, cz);
-          if (ref < 0 || !allowed(line, cx, cz, loose)) continue;
+          if (ref < 0) continue;
+          if (++read % RULES.spotsPerTick === 0) yield;
+          if (!allowed(line, cx, cz, loose)) continue;
           const y0 = footingAt(cx, cz, ref, loose);
           if (y0 >= 0) return { cx, y0, cz };
         }

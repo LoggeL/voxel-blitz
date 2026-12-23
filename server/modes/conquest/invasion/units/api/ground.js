@@ -14,8 +14,13 @@ export function installGround(kit) {
 
   /** Feet level under (x, z) at or below y, within `depth`; null over a longer drop. */
   function groundBelow(x, y, z, depth = 48) {
-    const cx = Math.floor(x), cz = Math.floor(z);
-    for (let by = Math.floor(y + 0.01), end = Math.max(0, by - depth); by > end; by--) if (solidAt(cx, by - 1, cz)) return by;
+    const cx = Math.floor(x), cz = Math.floor(z), from = Math.floor(y + 0.01), end = Math.max(0, from - depth);
+    const columns = solidAt.columns();
+    if (columns) {
+      const by = columns.topBelow(cx, cz, from - 1) + 1;
+      return by > end ? by : null;
+    }
+    for (let by = from; by > end; by--) if (solidAt(cx, by - 1, cz)) return by;
     return null;
   }
 

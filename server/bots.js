@@ -140,6 +140,7 @@ const LEDGE_PROBE = 0.9;          // m: a walker's next step is checked this far
 const LEDGE_MAX_DROP = 3;         // voxels: deeper unsupported drops (the surface graph's limit) are ledges
 // Key sets as [forward, side]: the ledge guard picks the closest safe one.
 const KEY_DIRS = Object.freeze([[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]]);
+const TERRAIN_CELLS_PER_TICK = 20; // changed graph cells taken up per tick; more when a poll finds more than fit until the next one
 const TERRAIN_POLL_MS = 250;      // surface graph and cover refresh from the changed-block log
 const FLANK_RANGE = 40;           // m: engineers work armour from the side at this stand-off
 const RELOAD_COVER_DIST = 45;     // m: a dry magazine this close to an enemy sends the bot to cover
@@ -572,28 +573,40 @@ class BotManager {
 
   /**
    * Craters and rebuilt voxels reach the 2.5D surface graph and the per-flag
-   * cover sets incrementally (4 Hz), never by a wholesale rebuild mid-match.
+   * cover sets incrementally (4 Hz, a big blast over the ticks in between),
+   * never by a wholesale rebuild mid-match.
    */
   pollTerrain(now) {
-    if (now < (this.terrainPollAt ?? 0)) return;
+    const due = now >= (this.terrainPollAt ?? 0);
+    if (!due && !this.terrainColumns) return;
     const nav = surfaceNavigation(this.game.world);
     if (!nav) return;
-    this.terrainPollAt = now + TERRAIN_POLL_MS;
-    if (nav.watch?.game !== this.game) nav.watch = new TerrainWatch(this.game);
-    const columns = nav.watch.poll();
-    const { sx } = worldDimensions(this.game.world);
-    if (columns === null) {
-      // The log cannot locate the changes (world restore): every column may
-      // have changed. Rebuild the graph (a copy when the map is pristine
-      // again); cover sets refresh one flag at a time.
-      nav.rebuild();
-      nav.revision++;
-      this.commander?.cover.markAllChanged();
-      return;
+    if (due) {
+      // Half a period off after the first poll: the allies plan at 4 Hz as well (invasion/allies).
+      this.terrainPollAt = now + (this.terrainPollAt === undefined ? TERRAIN_POLL_MS / 2 : TERRAIN_POLL_MS);
+      if (nav.watch?.game !== this.game) nav.watch = new TerrainWatch(this.game);
+      const columns = nav.watch.poll();
+      if (columns === null) {
+        // The log cannot locate the changes (world restore): every column may
+        // have changed. Rebuild the graph (a copy when the map is pristine
+        // again); cover sets refresh one flag at a time.
+        nav.rebuild();
+        nav.revision++;
+        this.terrainColumns = null;
+        this.commander?.cover.markAllChanged();
+        return;
+      }
+      if (columns.size) {
+        this.terrainStep = Math.max(TERRAIN_CELLS_PER_TICK, Math.ceil(nav.queueChanges(columns) / 12));
+        if (!this.terrainColumns) this.terrainColumns = columns;
+        else for (const key of columns) this.terrainColumns.add(key);
+      }
     }
-    if (!columns.size) return;
-    nav.applyChanges(columns);
-    this.commander?.terrainChanged(columns, sx);
+    if (!this.terrainColumns) return;
+    nav.applyQueued(this.terrainStep);
+    if (nav.queued.size) return;
+    this.commander?.terrainChanged(this.terrainColumns, worldDimensions(this.game.world).sx);
+    this.terrainColumns = null;
   }
 
   /**
