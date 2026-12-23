@@ -5,6 +5,7 @@ import { FireFieldFX } from '../public/js/weapons/fire-fields.js';
 import { Effects } from '../public/js/weapons/effects.js';
 import { NetClient } from '../public/js/engine/netclient.js';
 import { FrameRateController } from '../public/js/engine/frame-rate.js';
+import { LoadGovernor } from '../public/js/engine/load-governor.js';
 import { sfx } from '../public/js/audio/sfx.js';
 import { GameplayUiFlow } from '../public/js/session/gameplay-ui.js';
 import { applySnapshotBlocks } from '../public/js/combat/feedback.js';
@@ -141,7 +142,7 @@ function effectFacade(scene) {
     toggleBuyMenu() {}, setMatchState() {} };
   Object.assign(game, { running: true, _loopGeneration: 0, _rafId: 0,
     _lastConsumedSnapSeq: null, _pendingAuthoritativeSnapshots: [], hud,
-    clock: { stop() {} }, frameRate: new FrameRateController(), weaponWheel: { reset() {} }, _world: {},
+    clock: { stop() {} }, frameRate: new FrameRateController(), loadGovernor: new LoadGovernor(), weaponWheel: { reset() {} }, _world: {},
     player: { alive: true, reconcile: () => ({}), resetForMenu() {} },
     effects: effectFacade(scene),
     session: { net, myId: 'self', phase: 'booting', baseFov: 75, confirmPurchase: () => null,

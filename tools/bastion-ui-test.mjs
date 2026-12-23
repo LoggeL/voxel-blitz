@@ -230,7 +230,7 @@ const { BuyMenuController } = await import('../public/js/ui/buy-menu.js');
   // Straggler markers: one per revealed hostile, from the presented body when the roster has it, hidden off the live row.
   const THREE = await import('../public/js/vendor/three.module.js');
   const { BastionStragglers } = await import('../public/js/ui/bastion-stragglers.js');
-  Object.assign(globalThis.window, { innerWidth: 1280, innerHeight: 720 });
+  for (const target of [globalThis, globalThis.window]) Object.assign(target, { innerWidth: 1280, innerHeight: 720 });
   const camera = new THREE.PerspectiveCamera(70, 1280 / 720, 0.1, 500);camera.position.set(0, 1.6, 0);camera.lookAt(0, 1.6, -10);
   const stragglers = [{ id: 'n1', kind: 'runner', x: 0, y: 0.4, z: -20 }, { id: 'n2', kind: 'juggernaut', x: 0, y: 0.4, z: 30 }];
   const game = { running: true, camera, hud: { isBuyMenuOpen: () => false }, roster: { positionOf: id => id === 'n2' ? { x: -30, y: 0.4, z: 0 } : null },
