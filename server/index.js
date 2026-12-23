@@ -2,6 +2,7 @@
 // the authoritative game WebSocket. `node server/index.js` (PORT env, default 8070).
 import http from 'node:http';
 import { CareerService } from './career.js';
+import { RecordService } from './records.js';
 import { careerLevel } from '../shared/career.js';
 import { allowedWeaponLoadout } from './weapon-loadouts.js';
 import { masteryView } from './persistence/career-profile.js';
@@ -75,9 +76,25 @@ async function main() {
   } }) : null;
   const accounts = await AccountService.create({ store,
     onRegistering(req) { return career.prepareGuest(req); },
-    onRegistered(req, user, context) { return career.adoptGuest(req, user, context); },
+    async onRegistered(req, user, context) {
+      const adopted = await career.adoptGuest(req, user, context);
+      if (adopted && context?.guest) records.adopt(context.guest, `account:${user.id}`);
+      return adopted;
+    },
   });
   const career = await CareerService.create({ accounts, store });
+  const records = await RecordService.create({ store });
+  career.invasion.onWave = (client, wave) => records.wave(client, wave);
+  /** The careers in the caller's lobby or match, or null outside one. */
+  const lobbyOf = profileId => {
+    const room = profileId && [...clients.values()].find(c => c.room && c.profileId === profileId)?.room;
+    return room ? [...clients.values()].filter(c => c.room === room && c.profileId).map(c => c.profileId) : null;
+  };
+  const recordAccess = {
+    identify: (req, res) => (res ? career.identityOrGuest(req, res) : career.identity(req)),
+    accountName: req => accounts.identity(req)?.username,
+    lobbyOf,
+  };
   let connCounter = 0;
 
   // Server-side drops name their cause once, so a reconnect loop can be traced.
@@ -169,6 +186,7 @@ async function main() {
       career.refreshClientIdentity(c);
       obj = career.decorateSnapshot(obj, clients);
       const saving = career.observe(c, source);
+      records.observe(c, source);
       // File persistence returns the updated profile; PostgreSQL returns a promise.
       saving?.catch?.(error => {
         if (!c.careerErrorLogged) console.error('[career] reward save failed:', error.message);
@@ -246,6 +264,7 @@ async function main() {
       }
       if (await accounts.handleHttp(req, res)) return;
       if (await career.handleHttp(req, res)) return;
+      if (await records.handleHttp(req, res, recordAccess)) return;
       if (route === '/healthz' && req.method === 'GET') {
         // `healthy` already covers a lost writer and a failed reward save.
         const healthy = !store || store.healthy;
@@ -712,6 +731,7 @@ async function main() {
     try {
       await accounts.dispose();
       await career.dispose();
+      await records.dispose();
       await store?.close();
       await stopped;
       clearTimeout(deadline);

@@ -18,6 +18,14 @@
     #hint strong {font:italic 22px/1.1 Impact, sans-serif; letter-spacing:.04em}
     #hint span {font-weight:500; color:#e4e6e9}
     #hint[hidden],body.playing #hint,body.playing #tools,body.capture #ui,body:not(.touch) .touch-only, .touch .mouse-only {display:none}
+    #job {position:fixed; top:max(17px,env(safe-area-inset-top)); left:50%; translate:-50% 0; width:max-content; max-width:min(760px,calc(100% - 32px)); text-align:center; text-wrap:balance; letter-spacing:.05em; color:#eef1f3; text-shadow:0 1px 2px #000c,0 0 9px #000a; pointer-events:none}
+    #job strong {display:block; font:italic 25px/1.15 Impact,sans-serif; letter-spacing:.03em; color:#fff}
+    #job[data-state=running] strong {display:none}
+    #job[data-state=running] {font-size:17px; font-variant-numeric:tabular-nums}
+    #job[data-state=done] span {color:#ffc451}
+    #job[data-state=failed] span {color:#ff9d84}
+    body:not(.playing):not(.touch) #job {top:62px}
+    .touch #job {top:112px}
     #slow {position:fixed; right:15px; top:15px; color:#ffd579; text-shadow:0 1px 3px #000}
     a,button {border:none; border-radius:2px; padding:8px 11px; background:#101a23cf; color:white; font:700 11px system-ui; cursor:pointer; letter-spacing:.04em; text-decoration:none; pointer-events:auto}
     a:hover,button:hover {background:#233444}
@@ -42,6 +50,7 @@
       <button id="time">SLOW MO</button>
       <button id="mute">SOUND OFF</button>
     </div>
+    <div id="job" role="status"><strong></strong><span></span></div>
     <div class="touch-only" id="stick"><i></i></div>
     <button class="touch-only" id="jump">JUMP</button>
     <button class="touch-only" id="swing">SWING</button>

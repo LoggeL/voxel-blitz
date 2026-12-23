@@ -101,6 +101,9 @@
 #lobby .vb-roster-card > * { flex-shrink: 0; }
 #lobby .vb-roster-header { flex-wrap: wrap; align-items: baseline; gap: 6px 10px; margin: 0; padding-bottom: 8px; }
 #lobby .vb-ready-count { font-size: 11px; letter-spacing: .035em; line-height: 1.5; }
+#lobby .vb-roster-records { min-height: 32px; margin-left: auto; padding: 0 2px; border: 0; border-bottom: 2px solid #ffb32d; background: none; color: #ebedef; font: italic 500 17px/1 Impact, 'Arial Narrow', sans-serif; letter-spacing: .03em; cursor: pointer; }
+#lobby .vb-roster-records:hover { color: #ffce64; }
+#lobby .vb-roster-records:focus-visible { outline: 2px solid #ffe0a0; outline-offset: 3px; }
 #lobby .vb-roster-summary { color: #a8b9c9; font: 500 11px/1.4 'Helvetica Neue',Arial,sans-serif; letter-spacing: .04em; margin: 6px 0 8px; }
 #lobby .vb-roster-toolbar { display: flex; flex-wrap: wrap; gap: 10px; }
 #lobby .vb-roster-views { display: flex; flex: 1 1 240px; }

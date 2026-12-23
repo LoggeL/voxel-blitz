@@ -20,6 +20,13 @@ export class LobbyRoster {
     this.header = el('div', 'vb-roster-header', parent);
     el('h3', 'vb-label', this.header).textContent = 'OPERATORS';
     this.count = el('span', 'vb-ready-count', this.header, 'lobby-ready-count');
+    if (this.onRecords) {
+      const records = el('button', 'vb-roster-records', this.header, 'lobby-records-btn');
+      records.type = 'button';
+      records.textContent = 'RECORDS';
+      records.setAttribute('aria-haspopup', 'dialog');
+      records.addEventListener('click', () => this.onRecords(records, this.state));
+    }
     this.summary = el('div', 'vb-roster-summary', parent);
     const toolbar = el('div', 'vb-roster-toolbar', parent);
     const views = el('div', 'vb-roster-views', toolbar);

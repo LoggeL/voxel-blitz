@@ -553,6 +553,35 @@ runner's gates or clear their course targets, and their run overlay reads
 attempt. Death or disconnect releases the course for the next runner. No spawn
 point lies on the start pad, so respawning never starts a run.
 
+### Records
+
+`shared/records.js` lists the boards and how each one is ordered: `killhouse`,
+`invasion-<difficulty>` and `yard-<job>`. `server/records.js` keeps the best
+result and the best result of the ISO week (UTC) of every player, up to 5000
+players a board.
+
+- **Killhouse** results come from the server's own `run_finish` event, **Invasion**
+  waves from the same judgement that books a survived wave in the career
+  (`InvasionCareer.onWave`). Neither can be sent by a client.
+- **Yard** results come from the browser, because West Quay has no server match.
+  `yardResult()` refuses what no hammer can do (too few swings, faster than the
+  swing, off the mark), and `POST /api/records/yard` takes 60 jobs in ten minutes
+  from one player. That stops nonsense, not a determined cheat. Do not hand out
+  rewards for these boards.
+- `GET /api/records?period=all|week` returns the first ten of every board and the
+  caller's own place. `?lobby=1` compares only the careers in the caller's room.
+- A player is stored and compared as a hash of the career identity, because a
+  guest's identity is the secret in its cookie. Registering moves a guest's
+  results to the account.
+- Results are written behind to `records.json` in `VB_DATA_DIR`, or to the table
+  `vb_records` (migration 6). A server from before migration 6 refuses to open a
+  database that has it. A failed save is repeated with the next one and
+  never stops a match or a career reward. A damaged `records.json` is put aside
+  as `records.json.damaged-<time>`.
+
+The page (`public/js/ui/records-page.js`, design in `docs/design/nine/`) loads on
+the first click. `npm run records:test` covers boards, routes and saving.
+
 ### Trouble in Terrorist Town: traitor traps
 
 Traitor traps are Garry's-Mod-style wall buttons that only living traitors

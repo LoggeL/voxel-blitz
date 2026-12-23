@@ -8,6 +8,7 @@ import { loadGovernorModule, readMachine } from '../diagnostics/machine.js';
 import { matchRecorder } from '../diagnostics/match-recorder.js';
 import { addRecording, runSystemCheck } from '../diagnostics/run.js';
 import { describeMachine, describeRows, formatReport, judge } from '../diagnostics/verdict.js';
+import { driveDialogWithPad } from './dialog-pad.js';
 import { fetchBuildLabel } from './menu-chrome.js';
 import { el } from './menu-constants.js';
 
@@ -27,7 +28,6 @@ class SystemCheckPanel {
     this.run = null; // the AbortController of a running check
     this.recording = null; // the ConnectionDiagnostics of a running match recording
     this.match = null;
-    this.padHeld = {};
   }
 
   /**
@@ -41,7 +41,7 @@ class SystemCheckPanel {
     navigation?.open(this, () => this.close());
     // In a match a result from the menu is old news; what counts there is the recording.
     if (this.report && (!match || this.report.match)) this._showResult(); else this._showIdle();
-    if (!this.polling) { this.polling = true; this._pollPad(); }
+    driveDialogWithPad(this.dialog, () => this.close());
     return this;
   }
 
@@ -219,26 +219,6 @@ class SystemCheckPanel {
       try { copied = document.execCommand('copy'); } catch { /* the player copies by hand */ }
       this.note.textContent = copied ? 'Copied. Paste it into your chat.' : 'Copy the selected text by hand and paste it into your chat.';
     }
-  }
-
-  /** Controller: D-pad or left stick moves between the buttons, A presses, B closes. */
-  _pollPad() {
-    if (!this.dialog.open) { this.polling = false; return; }
-    requestAnimationFrame(() => this._pollPad());
-    const pad = Array.from(navigator.getGamepads?.() || []).find(entry => entry?.connected);
-    if (!pad) return;
-    const down = (index) => !!pad.buttons[index]?.pressed;
-    const [x = 0, y = 0] = pad.axes;
-    const now = { a: down(0), b: down(1), next: down(13) || down(15) || y > 0.6 || x > 0.6, back: down(12) || down(14) || y < -0.6 || x < -0.6 };
-    const pressed = (key) => now[key] && !this.padHeld[key];
-    const buttons = [...this.dialog.querySelectorAll('button:not(:disabled)')];
-    if (pressed('b')) this.close();
-    else if (pressed('a')) document.activeElement?.click?.();
-    else if (pressed('next') || pressed('back')) {
-      const at = buttons.indexOf(document.activeElement);
-      buttons[(at + (pressed('next') ? 1 : -1) + buttons.length) % buttons.length]?.focus();
-    }
-    this.padHeld = now;
   }
 }
 

@@ -117,3 +117,59 @@ console.log(
   assert.equal(yard.world.bodies.len(), yard.parts.size, 'eviction also releases physics bodies');
   yard.dispose();
 }
+
+// The jobs, each played by a hammer that knows the trick, and failed by one that does not.
+{
+  const { YardJob } = await import('../public/js/demolition/jobs.js');
+  const { YARD_JOBS, YARD_MARK, yardResult } = await import('../shared/records.js');
+  const { SWING } = await import('../public/js/demolition/hammer.js');
+  const { YARD_SWING_MS } = await import('../shared/records.js');
+  assert.equal(YARD_SWING_MS, SWING * 1000);
+  const play = (index, blows, seconds = 12) => {
+    const yard = new Yard();
+    const site = buildYard(yard);
+    const job = new YardJob(index, yard, site);
+    const run = n => {
+      for (let i = 0; i < n && !['done', 'failed'].includes(job.state); i++) {
+        yard.step();
+        job.tick(1 / 60);
+      }
+    };
+    run(30);
+    assert.equal(job.state, 'ready', 'the clock waits for the first swing');
+    for (const [part, dir = [0, -1], wait = 46] of blows(site)) {
+      job.swing();
+      if (!part.removed && !part.moving) {
+        yard.smash(part, new Vector3().copy(part.body.translation()), new Vector3(dir[0], 0, dir[1]).normalize());
+        yard.checkSupports();
+      }
+      run(wait);
+    }
+    run(seconds * 60);
+    const { state, result, reason } = job;
+    yard.dispose();
+    return { state, result, reason };
+  };
+  const done = (index, blows, swings) => {
+    const { state, result } = play(index, blows);
+    assert.equal(state, 'done', YARD_JOBS[index].id);
+    assert.equal(result.swings, swings);
+    assert.ok(result.swings >= YARD_JOBS[index].least && yardResult(result), `${YARD_JOBS[index].id}: the server takes it`);
+    return result;
+  };
+  // Four piers bring down the hall; the tower, felled onto the canopies, saves one of them.
+  done(0, ({ posts }) => [[posts[1][0]], [posts[1][1]], [posts[2][0]], [posts[3][0]]], 4);
+  done(0, ({ base, posts }) => [[base, [0, -1], 200], [posts[1][0]], [posts[1][1]]], 3);
+  done(1, ({ posts, panes }) => [[posts[1][0]], [posts[1][1]], ...panes.slice(0, 10).map(p => [p])], 12);
+  done(2, ({ kiosk }) => [[kiosk.supports[0]], [kiosk.supports[2]]], 2);
+  done(3, ({ posts }) => [[posts[2][0]], [posts[3][0]]], 2);
+  const both = play(3, ({ posts }) => [[posts[2][0]], [posts[2][1]], [posts[3][0]]]);
+  assert.deepEqual([both.state, both.reason], ['failed', 'THE TICKET HALL CAME DOWN TOO']);
+  const bearing = degrees => [Math.sin((degrees * Math.PI) / 180), Math.cos((degrees * Math.PI) / 180)];
+  const aimed = done(4, ({ base }) => [[base, bearing(92)]], 1);
+  assert.ok(aimed.off < 100, `the drift can be aimed off (${aimed.off} cm)`);
+  assert.equal(play(4, ({ base }) => [[base, [0, -1]]]).state, 'failed', 'the plain blow misses the mark');
+  assert.ok(YARD_MARK.x + YARD_MARK.radius < 24, 'the mark lies on the quay');
+  done(5, ({ bridge }) => bridge.map(p => [p]), 5);
+}
+console.log('West Quay jobs: all six can be done, chains save swings, and the canopy and the tower can fail');

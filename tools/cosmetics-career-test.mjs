@@ -304,7 +304,11 @@ try {
       await admin.query('INSERT INTO vb_careers(id,xp,credits,kills,matches,owned,equipped) VALUES($1,$2,$3,$4,$5,$6,$7)',
         [pgGuest, legacy.xp, legacy.credits, legacy.kills, legacy.matches, JSON.stringify(legacy.owned), JSON.stringify(legacy.equipped)]);
       store = await PostgresStore.open({ connectionString: fixture.connectionString });
-      assert.deepEqual((await admin.query('SELECT version FROM vb_schema_migrations ORDER BY version')).rows.map(row => row.version), [1, 2, 3, 4, 5]);
+      assert.deepEqual((await admin.query('SELECT version FROM vb_schema_migrations ORDER BY version')).rows.map(row => row.version), [1, 2, 3, 4, 5, 6]);
+      const record = { board: 'killhouse', player: 'ab'.repeat(16), entry: { name: 'ANNA', best: { v: 41820, t: 0, at: 1 }, week: null } };
+      await store.saveRecords([record, { ...record, board: 'yard-tower' }]);
+      await store.saveRecords([{ ...record, entry: { ...record.entry, name: 'ANNE' } }, { ...record, board: 'yard-tower', entry: null }]);
+      assert.deepEqual(await store.loadRecords(), [{ ...record, entry: { ...record.entry, name: 'ANNE' } }], 'the boards are kept by player and board');
       assert.deepEqual(await store.readProfile(pgGuest), validateProfile(legacy), 'PostgreSQL upgrades preserve old profiles and grant level rewards');
       // Replay an operation written by the earlier build against its original receipt.
       const pgVeteran = id(), oldReceipt = randomUUID();

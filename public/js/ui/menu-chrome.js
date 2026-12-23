@@ -73,6 +73,17 @@ export function buildTrainingCard(deployment) {
   return trainingButton;
 }
 
+/** RECORDS in the main navigation. The page loads on the first click, like the system check. */
+export function buildRecordsEntry(navigation, menuHistory) {
+  const button = el('button', 'vb-main-nav-button vb-main-nav-records', navigation, 'records-open');
+  button.type = 'button';
+  button.setAttribute('aria-haspopup', 'dialog');
+  button.textContent = 'RECORDS';
+  button.addEventListener('click', () => {
+    void import('./records-page.js').then(({ openRecords }) => openRecords({ navigation: menuHistory, opener: button }));
+  });
+}
+
 /** SYSTEM CHECK in the main navigation, for the boot shell and the rebuilt menu. The panel loads on the first click. */
 export function buildSystemCheckEntry(navigation, menuHistory) {
   const button = el('button', 'vb-main-nav-button vb-main-nav-check', navigation, 'system-check-open');

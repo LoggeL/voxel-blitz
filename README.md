@@ -49,9 +49,15 @@ The server resolves the fall, damage along its path, secondary collapses and sol
 
 ### West Quay demolition
 
-Choose **Demolition** next to Killhouse or open [West Quay](http://localhost:8070/demolition.html) after starting the game locally. Click to swing the hammer, move with WASD, jump with Space and hold Shift to run. Keys 1 through 6 take you to the concrete wall, window, timber shutter, canopy, signal tower and glass walkway. Hit the striped pedestal at site 5 and step back to watch the tower fall. Q toggles quarter speed, M toggles audio and R rebuilds the yard. On touchscreens, drag left to move, drag right to look and tap Swing.
+Choose **Demolition** next to Killhouse or open [West Quay](http://localhost:8070/demolition.html) after starting the game locally. Click to swing the hammer, move with WASD, jump with Space and hold Shift to run. Keys 1 through 6 take you to the concrete wall, window, timber shutter, canopy, signal tower and glass walkway. The tower at site 5 falls away from the side of its striped pedestal that you strike. Q toggles quarter speed, M toggles audio and R rebuilds the yard. On touchscreens, drag left to move, drag right to look and tap Swing.
 
-The yard runs locally in the browser at 60 simulation steps per second. It shares the game's sky, particle field, material effects and sounds. Run `node tools/demolition-test.mjs` to check the six sites.
+The yard runs locally in the browser at 60 simulation steps per second. It shares the game's sky, particle field, material effects and sounds. Run `node tools/demolition-test.mjs` to check the six sites and their jobs.
+
+Every site has a job: level the hall, break every pane of the ticket hall, bring down the kiosk, drop the canopies without the hall, put the tower's cab on the painted mark, or clear the glass bridge against the clock. The count starts with your first swing in an untouched yard, and fewer swings are better, so let one collapse do the work of the next. Your results are on the **Records** page.
+
+### Records
+
+**Records** in the main menu shows the best Killhouse times, the highest Invasion waves by difficulty and the best result of every yard job, of all time or of this week. In a lobby the same page compares only the people in it. You need no account to be listed.
 
 ## Screenshots
 

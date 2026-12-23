@@ -23,6 +23,8 @@ export class InvasionCareer {
     this.matches = new WeakMap();
     // client -> { profileId, xp, mastery, stats, since, due }: earned and not yet saved.
     this.pending = new WeakMap();
+    /** (client, { difficulty, team, wave }) for every wave a client survived: the boards of the RECORDS page. */
+    this.onWave = null;
   }
 
   /** This profile's tally of the running match. A decided post phase ends the match. */
@@ -96,7 +98,10 @@ export class InvasionCareer {
         batch.stats.waves++;
         batch.stats.bestWave = Math.max(batch.stats.bestWave, inv.wave);
         const key = recordKey(inv.difficulty, encoreOf(inv)?.team);
-        if (key) batch.stats.best = { ...batch.stats.best, [key]: Math.max(batch.stats.best?.[key] ?? 0, inv.wave) };
+        if (key) {
+          batch.stats.best = { ...batch.stats.best, [key]: Math.max(batch.stats.best?.[key] ?? 0, inv.wave) };
+          this.onWave?.(client, { difficulty: inv.difficulty, team: encoreOf(inv).team, wave: inv.wave });
+        }
         batch.due = true;
       }
       tally.waveActive = 0;

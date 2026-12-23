@@ -100,7 +100,7 @@ export class PostgresStore {
 
   async migrate() {
     // Version 1 remains immutable: existing installations verify its original checksum.
-    const migrations = await Promise.all(['schema.sql', 'schema-cosmetics.sql', 'schema-email-recovery.sql', 'schema-keybindings.sql', 'schema-invasion.sql'].map(async (name, index) => {
+    const migrations = await Promise.all(['schema.sql', 'schema-cosmetics.sql', 'schema-email-recovery.sql', 'schema-keybindings.sql', 'schema-invasion.sql', 'schema-records.sql'].map(async (name, index) => {
       const sql = await readFile(new URL(name, import.meta.url), 'utf8');
       return { version: index + 1, sql, checksum: createHash('sha256').update(sql).digest('hex') };
     }));
@@ -276,6 +276,22 @@ export class PostgresStore {
       await this.writeProfile(client, id, profile);
       return careerView(profile);
     }));
+  }
+
+  async loadRecords() {
+    this.assertAvailable();
+    return (await this.readPool.query('SELECT board, player, entry FROM vb_records')).rows;
+  }
+
+  /** [{ board, player, entry }]; `entry` null takes the row away. */
+  saveRecords(rows) {
+    return this.transaction(async client => {
+      for (const { board, player, entry } of rows) {
+        if (entry) await client.query('INSERT INTO vb_records(board, player, entry) VALUES ($1,$2,$3) ON CONFLICT (board, player) DO UPDATE SET entry=EXCLUDED.entry',
+          [board, player, JSON.stringify(entry)]);
+        else await client.query('DELETE FROM vb_records WHERE board=$1 AND player=$2', [board, player]);
+      }
+    });
   }
 
   claimGuest(guest, account, snapshot) {

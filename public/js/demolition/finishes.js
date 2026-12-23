@@ -229,6 +229,41 @@ function faceMap(name, kind) {
   });
 }
 
+/** The target for the signal tower, sprayed on the quay: rings of `radius` metres. */
+export function paintedMark(radius) {
+  const rng = mulberry32(41);
+  const map = canvasMap(512, 512, (g, w) => {
+    g.clearRect(0, 0, w, w);
+    g.translate(w / 2, w / 2);
+    for (const [r, line, color] of [
+      [0.96, 15, '#ffb32d'],
+      [0.6, 11, '#f3ead6'],
+      [0.24, 11, '#ffb32d'],
+    ]) {
+      g.strokeStyle = color;
+      g.lineWidth = line;
+      g.beginPath();
+      g.arc(0, 0, (r * w) / 2, 0, Math.PI * 2);
+      g.stroke();
+    }
+    g.fillStyle = '#f3ead6';
+    for (const turn of [0, 1]) {
+      g.rotate((turn * Math.PI) / 2);
+      g.fillRect(-w * 0.14, -4, w * 0.28, 8);
+    }
+    // Worn by boots and rubble.
+    g.globalCompositeOperation = 'destination-out';
+    for (let i = 0; i < 900; i++) {
+      g.globalAlpha = rng() * 0.6;
+      g.fillRect((rng() - 0.5) * w, (rng() - 0.5) * w, rng() * 7, rng() * 5);
+    }
+  });
+  const material = new T.MeshStandardMaterial({ map, transparent: true, roughness: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  const mesh = new T.Mesh(new T.PlaneGeometry(radius * 2, radius * 2).rotateX(-Math.PI / 2), material);
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
 export function materials() {
   const flat = Object.fromEntries(
     Object.entries(paint).map(([k, color]) => [

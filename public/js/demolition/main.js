@@ -5,6 +5,9 @@ import { YardView } from './view.js';
 import { YardAudio } from './sound.js';
 import { harbour } from './harbour.js';
 import { Hammer, SWING, CONTACT } from './hammer.js';
+import { YardJob } from './jobs.js';
+import { paintedMark } from './finishes.js';
+import { YARD_JOBS, YARD_MARK, recordBoard, recordText, recordTime } from '../../../shared/records.js';
 
 const byId = id => document.getElementById(id);
 const canvas = document.querySelector('canvas'),
@@ -13,6 +16,33 @@ const capture = new URLSearchParams(location.search).has('capture');
 const touch = matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints > 0;
 const names = ['Concrete', 'Glass', 'Timber', 'Canopy', 'Signal tower', 'Glass bridge'];
 const step = 1 / 60;
+const jobLine = byId('job'),
+  [jobName, jobText] = jobLine.children;
+
+/** The player's own best results by board, from the server; without one the jobs still work. */
+const bests = {};
+async function loadBests() {
+  if (location.protocol === 'file:') return;
+  const { boards } = await (await fetch('/api/records', { cache: 'no-store' })).json();
+  for (const { id } of YARD_JOBS) if (boards['yard-' + id]?.you) bests[id] = boards['yard-' + id].you;
+}
+function playerName() {
+  try {
+    return localStorage.getItem('vb-name') || '';
+  } catch {
+    return '';
+  }
+}
+/** Tell the server about a finished job: { rank, count, best, improved }, or null. */
+async function report(result) {
+  if (location.protocol === 'file:') return null;
+  const response = await fetch('/api/records/yard', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-VB-Career': '1' },
+    body: JSON.stringify({ ...result, name: playerName() }),
+  });
+  return response.ok ? response.json() : null;
+}
 
 async function start() {
   document.body.classList.toggle('touch', touch);
@@ -34,8 +64,13 @@ async function start() {
   const forward = new T.Vector3(),
     move = new T.Vector2(),
     stick = new T.Vector2();
+  const mark = paintedMark(YARD_MARK.radius);
+  mark.position.set(YARD_MARK.x, 0.014, YARD_MARK.z);
+  scene.add(mark);
   let yard,
     buildings,
+    job,
+    note = '',
     station = 0,
     yaw = 0,
     pitch = 0,
@@ -72,6 +107,9 @@ async function start() {
     swingTime = 0;
     swinging = attack = jump = false;
     bob = 0;
+    job = new YardJob(n, yard, buildings, yard.breaks > 0 || yard.falls > 0);
+    note = '';
+    mark.visible = job.unit === 'metres';
     hint.hidden = false;
     hint.innerHTML =
       '<strong>WEST QUAY</strong> <b>' +
@@ -92,6 +130,39 @@ async function start() {
     choose(station);
   }
   reset();
+  loadBests().catch(() => {});
+
+  const again = touch ? 'RESET TO TRY AGAIN' : 'R TO TRY AGAIN';
+  /** The one line of the job: its task, then the count, then how it went. */
+  function showJob() {
+    const { state, name, id, task, swings, seconds } = job;
+    const best = bests[id] && recordText(recordBoard('yard-' + id), bests[id]);
+    const count = swings + (swings === 1 ? ' SWING' : ' SWINGS');
+    const text = {
+      ready: task + (best ? ' · YOUR BEST ' + best : ''),
+      running: count + ' · ' + recordTime(seconds * 1000).slice(0, -3),
+      done: note || 'DONE · ' + count + ' · ' + recordTime(seconds * 1000),
+      failed: job.reason + ' · ' + again,
+      spoiled: touch ? 'RESET THE YARD TO START' : 'R REBUILDS THE YARD TO START',
+    }[state];
+    if (jobLine.dataset.state !== state) jobLine.dataset.state = state;
+    if (jobName.textContent !== name) jobName.textContent = name;
+    if (jobText.textContent !== text) jobText.textContent = text;
+  }
+  function finished(done) {
+    const { result, id, swings, seconds } = done;
+    const own = recordText(recordBoard('yard-' + id), { v: result.off ?? (done.unit === 'time' ? result.ms : swings) });
+    const time = done.unit === 'time' ? '' : ' · ' + recordTime(seconds * 1000);
+    note = 'DONE · ' + own + time + ' · ' + again;
+    report(result)
+      .then(entry => {
+        if (!entry) return;
+        bests[id] = entry.best;
+        if (job !== done || !entry.rank) return;
+        note = (entry.improved ? 'NEW BEST · ' : 'DONE · ') + own + time + ' · #' + entry.rank + ' OF ' + entry.count + ' · ' + again;
+      })
+      .catch(() => {});
+  }
 
   function swing() {
     if (swinging) return;
@@ -114,10 +185,15 @@ async function start() {
     if (swinging) {
       const was = swingTime;
       swingTime += step;
-      if (was < CONTACT * SWING && swingTime >= CONTACT * SWING) yard.hit(yard.eye, forward);
+      if (was < CONTACT * SWING && swingTime >= CONTACT * SWING) {
+        job.swing();
+        yard.hit(yard.eye, forward);
+      }
       if (swingTime >= SWING) swinging = false;
     }
     yard.step();
+    const before = job.state;
+    if (job.tick(slowed ? step * 4 : step) === 'done' && before === 'running') finished(job);
     sky(step);
     view.shake *= 0.84;
     if (time > hiddenAt) hint.hidden = true;
@@ -139,6 +215,7 @@ async function start() {
       camera.lookAt(...override.at);
     }
     if (!capture) byId('aim').classList.toggle('hot', !!yard.aim(yard.eye, camera.getWorldDirection(forward))?.part);
+    showJob();
     view.contacts(yard.debris);
     renderer.clear();
     renderer.render(scene, camera);
@@ -286,6 +363,7 @@ async function start() {
           pieces: yard.debris.size,
           eye: yard.eye.toArray(),
           tower: buildings.tower.mesh?.position.toArray(),
+          job: { state: job.state, ...job.result },
         };
       },
     };

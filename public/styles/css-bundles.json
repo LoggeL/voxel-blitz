@@ -47,6 +47,9 @@
     ],
     "check": [
       "styles/system-check.css"
+    ],
+    "records": [
+      "styles/records.css"
     ]
   }
 }

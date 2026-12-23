@@ -32,7 +32,7 @@ import {
   MOUSE_SENSITIVITY,
   SENSITIVITY_PREF_KEY,
 } from '../input-settings.js';
-import { buildSystemCheckEntry, buildTrainingCard, buildMenuShell, setMenuBackdrop, disposeMenuBackdrop } from './menu-chrome.js';
+import { buildRecordsEntry, buildSystemCheckEntry, buildTrainingCard, buildMenuShell, setMenuBackdrop, disposeMenuBackdrop } from './menu-chrome.js';
 
 const LEAVE_CONFIRM_MS = 4000;
 const LEAVE_PROMPT = 'PRESS ESC AGAIN TO LEAVE';
@@ -95,6 +95,7 @@ export class MenuLobbyController {
     codexLink.setAttribute('aria-label', 'Enemy codex');
     el('span', 'vb-nav-wide', codexLink).textContent = 'ENEMY';
     el('span', '', codexLink).textContent = 'CODEX';
+    buildRecordsEntry(navigation, this.navigation);
     buildSystemCheckEntry(navigation, this.navigation);
     rail.insertBefore(navigation, rail.querySelector('.vb-music-control'));
     el('div', 'vb-main-account-nav', rail);
@@ -419,6 +420,8 @@ export class MenuLobbyController {
     const roster = new LobbyRoster(rosterCard, {
       onTeam: (id, team) => this._lobbyCallbacks?.onTeam?.(id, team),
       onBotDifficulty: (id, difficulty) => this._lobbyCallbacks?.onBotDifficulty?.(id, difficulty),
+      onRecords: (opener, state) => void import('./records-page.js')
+        .then(({ openRecords }) => openRecords({ navigation: this.navigation, opener, lobby: { difficulty: state?.invasionDifficulty } })),
     });
 
     const actionsRow = el('div', 'vb-lobby-actions', panel);

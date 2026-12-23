@@ -194,6 +194,7 @@ export class Yard {
 
   smash(part, point, dir, collision = false) {
     if (part.removed) return;
+    part.struck = [dir.x, dir.z];
     const normal = vec(dir).negate().normalize();
     const kind = part.kind;
     this.breaks++;
@@ -288,7 +289,11 @@ export class Yard {
       if (p.cell) {
         p.cell.loose = true;
         this.eject(p, vec(p.body.translation()), v(0, -1), v());
-      } else this.drop(p, v(...(p.velocity || [0, -0.1, 0])), v(...(p.spin || [0.07, 0, 0.17])));
+      } else {
+        // The tower goes over the way its pedestal was struck.
+        const push = p.fell?.(p.supports.find(s => s.struck)?.struck) ?? p;
+        this.drop(p, v(...(push.velocity || [0, -0.1, 0])), v(...(push.spin || [0.07, 0, 0.17])));
+      }
       changed = true;
     }
     for (const p of this.moving)

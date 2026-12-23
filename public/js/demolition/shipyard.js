@@ -10,6 +10,13 @@ export const STATIONS = [
 ];
 const horizontal = [-Math.PI / 2, 0, 0];
 
+/** The signal tower falls away from the blow, and always drifts a little to the west: its gantry sits off centre. */
+export function towerFall([x, z] = [0, -1]) {
+  const length = Math.hypot(x, z);
+  const [dx, dz] = length > 0.2 ? [x / length, z / length] : [0, -1];
+  return { velocity: [dx * 4.2 - 1.6, 0.05, dz * 4.2], spin: [dz * 0.84, 0.04, 0.05 - dx * 0.84] };
+}
+
 export function buildYard(yard) {
   function panel(kind, finish, pos, size, options = {}) {
     return yard.add({ kind, finish, pos, size, ...options });
@@ -36,6 +43,8 @@ export function buildYard(yard) {
     posts.push([post(x, 0), post(x, -5.7)]);
   }
   const decks = [];
+  // Every pane of the ticket hall, the middle bay.
+  const panes = [];
   for (let i = 0; i < 3; i++) {
     const x0 = posts[i][0].pos[0],
       x1 = posts[i + 1][0].pos[0];
@@ -98,15 +107,18 @@ export function buildYard(yard) {
       frame([x, 1.82, 0], boxes, { supports: [posts[i][0], posts[i + 1][0]] });
       for (let j = 0; j < 3; j++) {
         const c = x + ((j - 1) * width) / 3;
-        panel('glass', 'window', [c, 1.49, 0], [width / 3 - 0.09, 2.967, 0.045], { shatter: true });
-        panel('glass', 'glass', [c, 3.364, 0], [width / 3 - 0.09, 0.52, 0.045], { shatter: true });
+        panes.push(
+          panel('glass', 'window', [c, 1.49, 0], [width / 3 - 0.09, 2.967, 0.045], { shatter: true }),
+          panel('glass', 'glass', [c, 3.364, 0], [width / 3 - 0.09, 0.52, 0.045], { shatter: true })
+        );
       }
     }
     // Continuous glass behind the wall, divided by thin anodised frames.
     const back = [];
     for (let j = 0; j < 4; j++) {
       const c = x + ((j - 1.5) * width) / 4;
-      panel('glass', 'window', [c, 1.81, -5.7], [width / 4 - 0.074, 3.61, 0.045], { shatter: true });
+      const pane = panel('glass', 'window', [c, 1.81, -5.7], [width / 4 - 0.074, 3.61, 0.045], { shatter: true });
+      if (i === 1) panes.push(pane);
       if (j < 3) back.push([[((j - 1) * width) / 4, 0, 0], [0.065, 3.64, 0.11], 'gunmetal']);
     }
     frame([x, 1.82, -5.7], back, { supports: [posts[i][1], posts[i + 1][1]] });
@@ -121,7 +133,8 @@ export function buildYard(yard) {
       }
     for (let j = 0; j < 4; j++) {
       const c = x + ((j - 1.5) * (w - 0.89)) / 4;
-      panel('glass', 'glass', [c, 5.66, -1.49], [(w - 0.89) / 4 - 0.04, 2.96, 0.06], { shatter: true, ...hold });
+      const pane = panel('glass', 'glass', [c, 5.66, -1.49], [(w - 0.89) / 4 - 0.04, 2.96, 0.06], { shatter: true, ...hold });
+      if (i === 1) panes.push(pane);
     }
     panel('stone', i ? 'side' : 'upper', [x, 5.66, -5.43], [w - 0.89, 2.97, 0.22], hold);
     const roof = panel('stone', 'slab', [x, 7.36, -3.18], [w, 5.96, 0.4], {
@@ -156,8 +169,11 @@ export function buildYard(yard) {
     heavy: true,
   });
   const ends = { supports: [legs[0], legs[2]] };
+  const shutter = [];
   for (let i = 0; i < 12; i++) {
-    panel('wood', i % 3 === 0 ? 'plankDark' : 'plank', [-13, 0.135 + i * 0.254, 3.8], [4.25, 0.245, 0.097], ends);
+    shutter.push(
+      panel('wood', i % 3 === 0 ? 'plankDark' : 'plank', [-13, 0.135 + i * 0.254, 3.8], [4.25, 0.245, 0.097], ends)
+    );
   }
   for (const x of [-15.25, -10.75])
     for (let i = 0; i < 6; i++) {
@@ -173,6 +189,7 @@ export function buildYard(yard) {
       [[0, 0.209 + k * 0.21, 0.156 - k * 0.38], [2.34, 0.014, 0.052], 'yellow', null, true]
     );
   frame([-12, 0, -2.2], steps, { permanent: true });
+  const bridge = [];
   for (let i = 0; i < 5; i++) {
     const z = -7.265 - i * 1.52;
     const s = [post(-13.14, z - 0.704, 2.37, 'teal', 0.24), post(-10.86, z - 0.704, 2.37, 'teal', 0.24)];
@@ -186,7 +203,9 @@ export function buildYard(yard) {
       ],
       supports
     );
-    panel('glass', 'floorGlass', [-12, 2.48, z], [2.16, 1.38, 0.074], { rot: horizontal, shatter: true, ...supports });
+    bridge.push(
+      panel('glass', 'floorGlass', [-12, 2.48, z], [2.16, 1.38, 0.074], { rot: horizontal, shatter: true, ...supports })
+    );
     for (const x of [-13.14, -10.86]) {
       panel('glass', 'glass', [x, 3, z], [1.44, 0.95, 0.04], { rot: [0, Math.PI / 2, 0], shatter: true, ...supports });
       frame(
@@ -243,9 +262,8 @@ export function buildYard(yard) {
     supports: [base],
     delay: 0.23,
     lever: 6,
-    spin: [-0.84, 0.04, 0.05],
-    velocity: [-1.6, 0.05, -4.2],
+    fell: towerFall,
   });
   yard.step();
-  return { tower, base, decks, posts, kiosk };
+  return { tower, base, decks, posts, kiosk, panes, shutter, bridge };
 }

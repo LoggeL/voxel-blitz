@@ -58,6 +58,9 @@ export class CareerService {
     return guest && !this.claims.hasGuest(guest) ? guest : null;
   }
 
+  /** The caller's identity; a browser without one gets its guest cookie with this response. */
+  identityOrGuest(req, res) { return this.identity(req) ?? this._issueGuestCookie(req, res); }
+
   prepareGuest(req) {
     const guest = guestCookie(req);
     if (!guest || this.claims.hasGuest(guest)) return null;

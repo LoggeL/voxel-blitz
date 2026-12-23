@@ -8,7 +8,7 @@ import { loadingScreen, formatBytes } from '../ui/loading-screen.js';
 import { AssetScheduler } from './asset-scheduler.js';
 import { loadCssChunk } from './asset-url.js';
 import { getBootstrap } from './bootstrap.js';
-import { buildSystemCheckEntry, buildTrainingCard, buildMenuShell, setMenuBackdrop } from '../ui/menu-chrome.js';
+import { buildRecordsEntry, buildSystemCheckEntry, buildTrainingCard, buildMenuShell, setMenuBackdrop } from '../ui/menu-chrome.js';
 import { MenuHistory } from '../ui/menu-history.js';
 import { addMenuIcon } from '../ui/menu-icons.js';
 import { buildQuickModes } from '../ui/quick-modes.js';
@@ -120,6 +120,7 @@ export function startMenuBoot() {
   codexLink.setAttribute('aria-label', 'Enemy codex');
   el('span', 'vb-nav-wide', codexLink).textContent = 'ENEMY';
   el('span', '', codexLink).textContent = 'CODEX';
+  buildRecordsEntry(navigation, menuHistory);
   buildSystemCheckEntry(navigation, menuHistory);
 
   rail.insertBefore(navigation, rail.querySelector('.vb-music-control'));
