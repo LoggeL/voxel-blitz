@@ -268,7 +268,7 @@ export class CombatHudController {
     if (!this.dom.kf || !ev || this._disposed) return;
     const row = el('div', 'kf-row kf-body-found');
     el('b', '', row).textContent = ev.inspectorName || 'PLAYER';
-    el('span', '', row).textContent = 'untersuchte die Leiche von';
+    el('span', '', row).textContent = 'examined the body of';
     el('b', '', row).textContent = ev.name || 'PLAYER';
     const role = el('span', 'vb-ttt-role-badge', row);
     role.dataset.role = ev.role;

@@ -16,6 +16,7 @@ import {
 } from '../../../shared/grenade-rules.js';
 import { CONQUEST_CONTRACT_VERSION } from '../../../shared/conquest-contract.js';
 import { TITANFALL_CONTRACT_VERSION } from '../../../shared/titan-contract.js';
+import { DEFAULT_QUICK_PLAY, isQuickPlayId } from '../../../shared/quick-play.js';
 import { applyTickDiff } from '../../../shared/networking.js';
 import { NetworkTiming, SnapshotRate } from './network-timing.js';
 import {
@@ -394,6 +395,18 @@ export class NetClient {
     this.tickRate = 60;
     this.spawn = null;
     this.latestLobbyState = null;
+    this._rate.reset();
+    this._resetArenaState();
+    this._ticksRead = 0;
+    this._ackAt = -Infinity;
+    this._pingNonce = 0;
+    this._seq = 0;
+    this._snapSeq = 1;
+    this.dirty = !!dirty;
+  }
+
+  /** Everything that belongs to one arena. The socket, its counters and the identity stay. */
+  _resetArenaState() {
     this.latestMatch = null;
     this.latestUnits = null;
     this.blockDamage.clear();
@@ -406,15 +419,9 @@ export class NetClient {
     this._drainState.seq = -1;
     this._drainState.snapSeq = -1;
     this._timing.reset(this.tickRate);
-    this._rate.reset();
+    this._timing.requestedHz = this._rate.hz; // asked of the socket, not of the arena
     this._tickBase = null;
-    this._ticksRead = 0;
-    this._ackAt = -Infinity;
     this._playerIndexes = new WeakMap();
-    this._pingNonce = 0;
-    this._seq = 0;
-    this._snapSeq = 1;
-    this.dirty = !!dirty;
   }
 
   _detachSocket(ws) {
@@ -432,7 +439,7 @@ export class NetClient {
    * before pairing completes. A previous session's buffers are cleared so
    * reconnects start clean. Omitting opts.mode preserves quick play.
    * @param {string} url ws(s)://… endpoint @param {string} name display name
-   * @param {{mode?:'quick'|'create'|'join',bots?:number,lobby?:string,password?:string,
+   * @param {{mode?:'quick'|'create'|'join',quick?:string,bots?:number,lobby?:string,password?:string,
    *          gameMode?:string,map?:string,directStart?:boolean,mapCache?:string[]}} [opts]
    * @returns {Promise<object>} welcome payload
    */
@@ -453,12 +460,15 @@ export class NetClient {
       if (options.password) initialFrame.password = options.password;
     } else {
       initialFrame = { t: 'join', name, bots };
+      if (isQuickPlayId(options.quick) && options.quick !== DEFAULT_QUICK_PLAY) initialFrame.quick = options.quick;
     }
     // The Conquest wire contract this page was built against; the server keeps
     // a tab running older code out of Conquest rooms (reload to update).
     initialFrame.contract = CONQUEST_CONTRACT_VERSION;
     // Same for Titanfall rooms (server/lobby.js staleTitanfallClient).
     initialFrame.titanfall = TITANFALL_CONTRACT_VERSION;
+    // This client follows a finished match to another map (Session._followToNextArena).
+    initialFrame.mapVote = true;
     // Template fingerprints this client holds; the field (even empty) opts in
     // to V3 map frames (shared/world/serialize.js), which a rejoin turns into
     // a reference plus the changed cells.
@@ -786,9 +796,10 @@ export class NetClient {
     return this._sendJson({ t: 'ready', value: !!value });
   }
 
-  approveContinuation(roundId) {
+  /** Approve the next round or match; `map` votes for where it is played (shared/map-vote.js). */
+  approveContinuation(roundId, map = null) {
     if (typeof roundId !== 'string') return false;
-    return this._sendJson({ t: 'continue', roundId });
+    return this._sendJson({ t: 'continue', roundId, ...(typeof map === 'string' ? { map } : {}) });
   }
 
   configureLobby({ gameMode, map, bots, duelKillLimit, traitorPercent, conquestVariant, invasionDifficulty }) {
@@ -980,6 +991,7 @@ export class NetClient {
         this._pendingLobbyConfig = immutableWireCopy({ ...msg,
           weaponLoadout: msg.weaponLoadout || this.welcome?.weaponLoadout || {},
           mastery: msg.mastery && typeof msg.mastery === 'object' ? msg.mastery : this.welcome?.mastery || {} });
+        this._resetArenaState();
         break;
       }
       case 'lobbyState': {

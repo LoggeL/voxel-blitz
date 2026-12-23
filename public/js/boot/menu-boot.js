@@ -11,6 +11,7 @@ import { getBootstrap } from './bootstrap.js';
 import { buildSystemCheckEntry, buildTrainingCard, buildMenuShell, setMenuBackdrop } from '../ui/menu-chrome.js';
 import { MenuHistory } from '../ui/menu-history.js';
 import { addMenuIcon } from '../ui/menu-icons.js';
+import { buildQuickModes } from '../ui/quick-modes.js';
 import { musicVolume } from '../audio/music-volume.js';
 import {
   INVASION_BOTS_PREF,
@@ -168,7 +169,8 @@ export function startMenuBoot() {
   quickPlayButton.type = 'button';
   quickPlayButton.textContent = 'QUICK PLAY';
   const quickHint = el('div', 'vb-action-hint', quickBox);
-  quickHint.textContent = `${QUICK_PLAY_BOTS}+ BOTS · AUTO ARENA`;
+  const quickModes = buildQuickModes(quickBox, quickHint);
+  setTimeout(() => { void quickModes.refresh(); }, 1500); // after the first paint and the bootstrap
 
   const invasionBox = el('div', 'vb-invasion-box', actionsBox);
   const invasionButton = el('button', 'vb-btn vb-invasion-btn', invasionBox, 'invasion-btn');
@@ -382,7 +384,7 @@ export function startMenuBoot() {
   };
 
   const triggerQuick = () => {
-    void handleMenuAction({ mode: 'quick', bots: QUICK_PLAY_BOTS, code: '', ...getIdentity() });
+    void handleMenuAction({ mode: 'quick', quick: quickModes.id, bots: QUICK_PLAY_BOTS, code: '', ...getIdentity() });
   };
   const triggerCreate = () => {
     const gameMode = loadPref('vb-mode', 'fun') || 'fun';

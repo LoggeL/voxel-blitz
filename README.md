@@ -32,7 +32,7 @@ Combat attacks deal 20% less damage than the original balance. A close rifle bod
 
 | Mode | What you play |
 | --- | --- |
-| Fun | Free-for-all with the full arsenal and fast respawns. Quick Play drops you into a live room. |
+| Fun | Free-for-all with the full arsenal and fast respawns. Quick Play drops you into a live room, as it does for Team Deathmatch, Conquest and Invasion. |
 | Chaos Lab | Kills and hidden $300 cash bundles earn credits for 63 cumulative upgrades across all sixteen weapons and five throwables. Open the lab with B; upgrades survive death. |
 | Team Deathmatch | Two teams race to 40 kills. |
 | Search and Destroy | Plant or defuse the bomb, buy your loadout and make each life count. |

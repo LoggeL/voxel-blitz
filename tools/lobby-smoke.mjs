@@ -11,7 +11,7 @@ import { Client, SocketTracker } from './lib/ws-client.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const FRAME_TIMEOUT_MS = 5_000;
-const START_TIMEOUT_MS = 8_000;
+const START_TIMEOUT_MS = Number(process.env.VB_TEST_PORT_TIMEOUT_MS) || 8_000;
 const STOP_TIMEOUT_MS = 2_000;
 const OVERALL_TIMEOUT_MS = 60_000;
 const CODE_RE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{5}$/;

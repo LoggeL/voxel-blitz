@@ -359,7 +359,7 @@ export class Session {
     this._phase = 'menu';
     this._disconnected = false;
     this._liveActive = false;
-    this._gameplayUi.resetPendingPurchase();
+    this._gameplayUi.resetMatch();
     this._pregame.resetAttempt();
     this._welcome = null;
     this._myId = null;
@@ -369,6 +369,23 @@ export class Session {
     this.closeBuyMenu();
     this.hud.closeSettings();
     this.hud.hideLobby();
+    this._resetHud();
+
+    this._pregame.replaceNet();
+    this.hud.buildMenu((action) => {
+      void this.begin(action);
+    });
+    if (typeof this.onMenuBuilt === 'function') {
+      try { this.onMenuBuilt(); } catch (error) { console.error('[vb] menu hook failed:', error); }
+    }
+    this._menuMusicActive = true;
+    this._startMenuMusicAfterPaint();
+    if (message) this.hud.showJoinState(message, 'err');
+    return true;
+  }
+
+  /** Nothing of the match that just ended may show in the menu or in the next arena. */
+  _resetHud() {
     this.hud.setDead(false, '');
     this.hud.setState({
       alive: true,
@@ -403,18 +420,6 @@ export class Session {
       owned: [],
       chaosUpgrades: {},
     });
-
-    this._pregame.replaceNet();
-    this.hud.buildMenu((action) => {
-      void this.begin(action);
-    });
-    if (typeof this.onMenuBuilt === 'function') {
-      try { this.onMenuBuilt(); } catch (error) { console.error('[vb] menu hook failed:', error); }
-    }
-    this._menuMusicActive = true;
-    this._startMenuMusicAfterPaint();
-    if (message) this.hud.showJoinState(message, 'err');
-    return true;
   }
 
   /**
@@ -588,6 +593,18 @@ export class Session {
     return true;
   }
 
+  /** The vote moved the match to another map: same socket and room, a fresh arena (server/lobby.js _nextArena). */
+  _followToNextArena(state) {
+    if (this._tornDown || this._disconnected || (this._phase !== 'live' && this._phase !== 'booting')) return;
+    this._phase = 'leaving';
+    this._gameplayUi.resetMatch();
+    this.closeBuyMenu();
+    this.hud.closeSettings();
+    this._releaseLiveResources();
+    this._resetHud();
+    this._pregame.follow(state);
+  }
+
   teardown() {
     if (this._tornDown) return false;
 
@@ -600,7 +617,7 @@ export class Session {
     this._pregame.invalidate();
     this._disconnected = true;
     this._liveActive = false;
-    this._gameplayUi.resetPendingPurchase();
+    this._gameplayUi.resetMatch();
     this._welcome = null;
     this._myId = null;
     this._mapMeta = null;
@@ -674,6 +691,9 @@ export class Session {
       }),
       net.on('close', (info) => {
         if (net === this.net) this.handleDisconnect(info);
+      }),
+      net.on('lobby', (state) => {
+        if (net === this.net && state?.phase === 'waiting') this._followToNextArena(state);
       }),
     );
   }

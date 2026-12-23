@@ -42,7 +42,7 @@ export class GameplayUiFlow {
     this._postRound = false;
     // Mode overlays that own the cursor (Titanfall loadout): gameplay input and look stay off while any is open.
     this._overlayBlocks = new Set();
-    this._hud.setupMatchContinuation?.((roundId) => this._getNet()?.approveContinuation(roundId));
+    this._hud.setupMatchContinuation?.((roundId, map) => this._getNet()?.approveContinuation(roundId, map));
   }
 
   get inputEnabled() { return this._inputEnabled; }
@@ -57,8 +57,10 @@ export class GameplayUiFlow {
     if (on) this._input.exit();
   }
 
-  resetPendingPurchase() {
+  /** Forget the match that ended: its result screen must not count as resumed in the next arena. */
+  resetMatch() {
     this._pendingPurchase = null;
+    this._postRound = false;
   }
 
   applySettings(nextSettings) {

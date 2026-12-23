@@ -1,0 +1,46 @@
+/* The vote for the next map on the final result (public/js/ui/next-match-vote.js, design docs/design/nine/vote-a). */
+.vb-next-match { display: grid; grid-template: auto auto / minmax(0, 1fr) 250px; gap: 8px 28px; outline: 0; }
+.vb-match-result-footer[data-vote="true"] { grid-template-columns: minmax(0, 1fr); padding-top: 12px; }
+.vb-match-result-footer[data-vote="true"] > :is(.vb-match-result-voting, .vb-match-result-action) { display: none; }
+.vb-next-match-title { grid-column: 1; margin: 0; color: #f9c85a; font: italic 900 20px/1 Impact, 'Arial Black', sans-serif; letter-spacing: .03em; }
+.vb-next-match-cards { grid-column: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 12px; }
+.vb-next-match :is(.vb-next-match-card, .vb-next-match-same) {
+  position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; margin: 0; padding: 0 12px;
+  border: 1px solid #71838d90; border-radius: 4px; background: #0c1419; color: #e6eef2; cursor: pointer; text-align: left;
+  font: italic 500 17px/1 Impact, 'Arial Black', sans-serif; letter-spacing: .03em;
+}
+.vb-next-match-card { flex-wrap: wrap; overflow: hidden; height: 128px; align-content: flex-end; }
+.vb-next-match-picture { position: absolute; inset: 0 0 34px; width: 100%; height: calc(100% - 34px); object-fit: cover; opacity: .82; }
+.vb-next-match-name { min-width: 0; padding-right: 4px; height: 34px; line-height: 34px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vb-next-match-votes { flex: 0 0 auto; color: #8fd0ff; font: 700 15px/34px var(--font-mono); font-style: normal; }
+.vb-next-match-votes::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: currentColor; }
+.vb-next-match button:hover:not(:disabled) { border-color: #dfe8ec; }
+.vb-next-match button:hover:not(:disabled) .vb-next-match-picture { opacity: 1; }
+.vb-next-match button:focus-visible { outline: 2px solid var(--txt); outline-offset: 2px; }
+.vb-next-match button:disabled { cursor: default; opacity: .7; }
+.vb-next-match button[aria-pressed="true"] { border-color: #f9c85a; box-shadow: 0 0 0 1px #f9c85a; }
+.vb-next-match-card[aria-pressed="true"]::after {
+  content: 'YOUR VOTE'; position: absolute; top: 0; left: 0; padding: 5px 12px 5px 9px; background: #f9c85a; color: #171c1d;
+  font: 800 11px/1 var(--font-ui); letter-spacing: .06em; clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+.vb-next-match-side { grid-area: 1 / 2 / 3 / 3; display: flex; flex-direction: column; justify-content: center; gap: 8px; padding-left: 28px; border-left: 1px solid #71838d50; text-align: center; }
+.vb-next-match-clock { color: #f9c85a; font: italic 900 44px/1 Impact, 'Arial Black', sans-serif; font-variant-numeric: tabular-nums; }
+.vb-next-match-hint { color: #a8bac3; font: 10px/1.4 var(--font-mono); letter-spacing: .06em; }
+.vb-next-match .vb-next-match-same { width: 100%; min-height: 44px; justify-content: center; }
+@media (max-height: 800px) { .vb-next-match-card { height: 88px; } .vb-next-match-clock { font-size: 34px; } }
+@media (max-width: 700px), (max-height: 500px) {
+  .vb-next-match { grid-template: none / minmax(0, 1fr); gap: 6px; }
+  .vb-next-match-title { font-size: 15px; }
+  .vb-next-match-cards { gap: 6px; }
+  .vb-next-match :is(.vb-next-match-card, .vb-next-match-same) { padding: 0 8px; font-size: 13px; }
+  .vb-next-match-card { height: 78px; }
+  .vb-next-match-card .vb-next-match-name { font-size: 12px; }
+  .vb-next-match-picture { inset: 0 0 26px; height: calc(100% - 26px); }
+  .vb-next-match-card :is(.vb-next-match-name, .vb-next-match-votes) { height: 26px; line-height: 26px; }
+  .vb-next-match-card[aria-pressed="true"]::after { padding: 4px 9px 4px 6px; font-size: 9px; }
+  .vb-next-match-side { grid-area: auto; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding-left: 0; border-left: 0; text-align: left; }
+  .vb-next-match-clock { font-size: 24px; }
+  .vb-next-match-hint { grid-column: 2; font-size: 9px; }
+  .vb-next-match .vb-next-match-same { grid-column: 3; width: auto; }
+  .vb-next-match-same .vb-next-match-name { height: 44px; line-height: 44px; }
+}

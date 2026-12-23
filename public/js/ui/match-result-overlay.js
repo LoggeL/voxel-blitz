@@ -7,6 +7,7 @@ import { decodeBreakthrough } from '../../../shared/breakthrough.js';
 import { heldOut, waveTag } from '../../../shared/invasion/extras/encore.js';
 import { conquestMvps, relativeTeam, ticketGraphModel } from './conquest/scoring.js';
 import { ConquestDebrief } from './conquest/debrief.js';
+import { NextMatchVote } from './next-match-vote.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const CONQUEST_RESULT_TERRITORY = Object.freeze({
@@ -27,6 +28,7 @@ export class MatchResultOverlay {
     this.onContinue = onContinue;
     this.scoreboard = new Scoreboard();
     this.debrief = null;
+    this.nextMatch = null;
     this.roundId = null;
   }
 
@@ -95,7 +97,9 @@ export class MatchResultOverlay {
     });
     const countdown = el('div', 'vb-match-result-countdown', action, 'match-result-countdown');
 
-    this.dom = { root, scan, panel, eyebrow, title, rule, detail, traitors, score, modeLabel, mapLabel, rosterCount, conquest, graph, mvps,
+    this.nextMatch = new NextMatchVote(footer, map => { if (this.roundId) this.onContinue(this.roundId, map); });
+
+    this.dom = { root, scan, panel, footer, eyebrow, title, rule, detail, traitors, score, modeLabel, mapLabel, rosterCount, conquest, graph, mvps,
       scoreboard, approvals, needed, meter, threshold, votingHint, countdownHint, approve, countdown };
     this.hide();
     return this.dom;
@@ -150,10 +154,10 @@ export class MatchResultOverlay {
     }
 
     if (mode === 'ttt') {
-      this.dom.detail.textContent = `${winner === 'traitor' ? 'TRAITORS' : 'INNOCENTS'} GEWINNEN`;
-      this.dom.score.textContent = `RUNDE ${match.round}`;
+      this.dom.detail.textContent = `${winner === 'traitor' ? 'TRAITORS' : 'INNOCENTS'} WIN`;
+      this.dom.score.textContent = `ROUND ${match.round}`;
       const roster = match.roleRoster || results.map(p=>({...p,role:match.revealedRoles?.[p.id]}));
-      this.dom.traitors.textContent = `TRAITORS: ${roster.filter(p=>p.role==='traitor').map(p=>p.name).join(', ') || 'Keine'}`;
+      this.dom.traitors.textContent = `TRAITORS: ${roster.filter(p=>p.role==='traitor').map(p=>p.name).join(', ') || 'none'}`;
     }
     this.dom.traitors.hidden = mode !== 'ttt';
     // Titanfall Attrition (docs/titanfall.md §1): a tie at the time limit is a draw.
@@ -275,9 +279,14 @@ export class MatchResultOverlay {
       if (remaining === null) this.dom.countdown.textContent = 'NO TIME LIMIT';
     }
 
+    const voting = this.nextMatch.update(continuation, { selfId, remaining, canVote: !!selfId && !!this.roundId && !selfIsBot });
+    this.dom.footer.dataset.vote = String(voting);
+
     this.dom.root.className = `vb-match-result is-${outcome}`;
     this.dom.root.setAttribute('aria-hidden', 'false');
-    if (wasHidden && !this.dom.approve.disabled) this.dom.approve.focus({ preventScroll: true });
+    // With maps on offer nothing is preselected: a jump at the final whistle is not a vote.
+    if (wasHidden && voting) this.nextMatch.root.focus({ preventScroll: true });
+    else if (wasHidden && !this.dom.approve.disabled) this.dom.approve.focus({ preventScroll: true });
     return outcome;
   }
 
@@ -329,6 +338,7 @@ export class MatchResultOverlay {
   dispose() {
     this.scoreboard.dispose();
     this.debrief = null;
+    this.nextMatch = null;
     this.roundId = null;
     this.dom.root?.remove();
     this.dom = {};

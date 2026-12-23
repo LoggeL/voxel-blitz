@@ -2,7 +2,7 @@ import { TTT_C4, TTT_SHOP } from '../../../shared/ttt.js';
 import { el } from './hud-support.js';
 import { matchesBinding } from '../keybindings.js';
 
-const C4_LABEL = `C4 PLATZIEREN · ${Math.round(TTT_C4.fuseMs / 1000)} S`;
+const C4_LABEL = `PLACE C4 · ${Math.round(TTT_C4.fuseMs / 1000)} S`;
 
 const ICONS = {
   c4: '<rect x="6" y="14" width="36" height="27" rx="3"/><path d="M15 14V8h19v6M13 30h22M24 22v16"/><rect x="15" y="18" width="18" height="7"/>',
@@ -23,10 +23,10 @@ export function buildTttShop(root, purchase, close) {
   const panel = el('div', 'vb-buy-panel vb-ttt-shop', root);
   const header = el('div', 'vb-buy-header', panel);
   const titles = el('div', 'vb-ttt-titles', header);
-  el('p', 'vb-ttt-eyebrow', titles).textContent = 'VERDECKTE AUSRÜSTUNG';
-  el('h2', 'vb-title', titles, 'buy-title').textContent = 'TRAITOR-SHOP';
+  el('p', 'vb-ttt-eyebrow', titles).textContent = 'COVERT EQUIPMENT';
+  el('h2', 'vb-title', titles, 'buy-title').textContent = 'TRAITOR SHOP';
   const credVal = el('p', 'vb-ttt-credit', header);
-  const closeBtn = el('button', 'vb-buy-close-btn', header); closeBtn.textContent = 'SCHLIESSEN'; closeBtn.onclick = close;
+  const closeBtn = el('button', 'vb-buy-close-btn', header); closeBtn.textContent = 'CLOSE'; closeBtn.onclick = close;
   const body = el('div', 'vb-ttt-catalog', panel);
   const grid = el('div', 'vb-ttt-grid', body), cards = {};
   const detail = el('div', 'vb-ttt-detail', body);
@@ -37,16 +37,16 @@ export function buildTttShop(root, purchase, close) {
   const status = el('p', 'vb-ttt-status', detail); status.setAttribute('aria-live', 'polite');
   const buyButton = el('button', 'vb-buy-btn', detail, 'ttt-buy');
   const equipment = el('div', 'vb-ttt-equipment', panel);
-  const equipmentTitle = el('p', 'vb-ttt-eyebrow', equipment); equipmentTitle.textContent = 'DEINE GADGETS';
+  const equipmentTitle = el('p', 'vb-ttt-eyebrow', equipment); equipmentTitle.textContent = 'YOUR GADGETS';
   const gearStatus = el('p', 'vb-ttt-gear-status', equipment);
   const actionBar = el('div', 'vb-ttt-actions', equipment);
   const disguise = el('button', 'vb-ttt-action', actionBar, 'ttt-disguise');
   const c4 = el('button','vb-ttt-action',actionBar,'ttt-c4');c4.textContent=C4_LABEL;c4.onclick=()=>purchase('c4-place');
-  const fakebody = el('button','vb-ttt-action',actionBar,'ttt-fakebody');fakebody.textContent='LEICHE LEGEN';fakebody.onclick=()=>purchase('fakebody-place');
-  const mark = el('button', 'vb-ttt-action', actionBar, 'ttt-mark'); mark.textContent = 'PUNKT MERKEN';
+  const fakebody = el('button','vb-ttt-action',actionBar,'ttt-fakebody');fakebody.textContent='DROP BODY';fakebody.onclick=()=>purchase('fakebody-place');
+  const mark = el('button', 'vb-ttt-action', actionBar, 'ttt-mark'); mark.textContent = 'MARK SPOT';
   const recall = el('button', 'vb-ttt-action', actionBar, 'ttt-recall');
   const trapSection = el('div', 'vb-ttt-traps', panel, 'ttt-shop-traps');
-  el('p', 'vb-ttt-eyebrow', trapSection).textContent = 'FALLEN DER KARTE · NUR FÜR TRAITOR';
+  el('p', 'vb-ttt-eyebrow', trapSection).textContent = 'MAP TRAPS · TRAITORS ONLY';
   const trapRows = el('div', 'vb-ttt-trap-rows', trapSection);
   const dom = { trapSection, trapRows, root, mode: 'ttt', closeBtn, credVal, cards: {}, itemOrder: [], tttCards: cards,
     selected: 'radar', category, detailTitle, illustration, description, status, buyButton,
@@ -85,7 +85,7 @@ export function syncTttShop(dom, state) {
   for (const [id, { card, stock }] of Object.entries(dom.tttCards)) {
     const selected = id === dom.selected;
     card.setAttribute('aria-pressed', String(selected));
-    stock.textContent = owned.includes(id) ? 'IM BESITZ' : `${TTT_SHOP[id].price} CREDIT`;
+    stock.textContent = owned.includes(id) ? 'OWNED' : `${TTT_SHOP[id].price} CREDIT`;
   }
   dom.category.textContent = item.category;
   dom.detailTitle.textContent = item.name;
@@ -94,28 +94,28 @@ export function syncTttShop(dom, state) {
     dom.illustration.dataset.item = dom.selected;
   }
   dom.description.textContent = item.description;
-  dom.status.textContent = hasItem ? 'Für diese Runde ausgerüstet.' : item.permanent ? 'Einmal kaufen · Bis zum Rundenende' : 'Sofort nutzbar · Bei Bedarf nachkaufen';
-  dom.buyButton.textContent = hasItem ? 'AUSGERÜSTET' : `KAUFEN · ${item.price} CREDIT`;
+  dom.status.textContent = hasItem ? 'Equipped for this round.' : item.permanent ? 'Buy once · Lasts until the round ends' : 'Works at once · Buy again when needed';
+  dom.buyButton.textContent = hasItem ? 'EQUIPPED' : `BUY · ${item.price} CREDIT`;
   dom.buyButton.disabled = hasItem || (ttt.credits ?? 0) < item.price;
   dom.c4.hidden=!owned.includes('c4');dom.c4.disabled=!ttt.c4;
-  dom.c4.textContent=ttt.c4?C4_LABEL:'C4 BEREITS PLATZIERT';
+  dom.c4.textContent=ttt.c4?C4_LABEL:'C4 ALREADY PLACED';
   dom.fakebody.hidden=!owned.includes('fakebody');dom.fakebody.disabled=!ttt.fakeBodies;
-  dom.fakebody.textContent=ttt.fakeBodies?'LEICHE LEGEN':'LEICHE GELEGT';
+  dom.fakebody.textContent=ttt.fakeBodies?'DROP BODY':'BODY DROPPED';
   dom.disguise.hidden = !owned.includes('disguiser');
-  dom.disguise.textContent = ttt.disguised ? 'TARNUNG AUSSCHALTEN' : 'TARNUNG EINSCHALTEN';
+  dom.disguise.textContent = ttt.disguised ? 'TURN DISGUISE OFF' : 'TURN DISGUISE ON';
   dom.disguise.setAttribute('aria-pressed', String(!!ttt.disguised));
   const tele = ttt.teleporter;
   dom.mark.hidden = dom.recall.hidden = !tele;
   dom.mark.disabled = !!tele && tele.uses <= 0;
-  dom.recall.textContent = !tele?.mark ? 'ZUERST PUNKT MERKEN' : tele.cooldown > 0 ? `BEREIT IN ${tele.cooldown} S` : `ZURÜCK · ${tele.uses} LADUNGEN`;
+  dom.recall.textContent = !tele?.mark ? 'MARK A SPOT FIRST' : tele.cooldown > 0 ? `READY IN ${tele.cooldown} S` : `JUMP BACK · ${tele.uses} LEFT`;
   dom.recall.disabled = !tele?.mark || tele.uses <= 0 || tele.cooldown > 0;
   const info = [];
-  if (owned.includes('radar')) info.push('Radar scannt automatisch');
-  if (owned.includes('disguiser')) info.push(ttt.disguised ? 'Identität verborgen' : 'Identität sichtbar');
-  if(owned.includes('c4'))info.push(ttt.c4?'C4: bereit zum Platzieren':'C4: Ladung verbraucht');
-  if(owned.includes('fakebody'))info.push(ttt.fakeBodies?'Fake-Leiche: bereit':'Fake-Leiche: gelegt');
-  if (tele) info.push(tele.mark ? 'Rückkehrpunkt gespeichert' : 'Teleporter: Bodenpunkt merken');
-  dom.gearStatus.textContent = info.join(' · ') || 'Wähle deine Ausrüstung. Zwei Credits pro Runde.';
+  if (owned.includes('radar')) info.push('Radar scans on its own');
+  if (owned.includes('disguiser')) info.push(ttt.disguised ? 'Identity hidden' : 'Identity visible');
+  if(owned.includes('c4'))info.push(ttt.c4?'C4: ready to place':'C4: used');
+  if(owned.includes('fakebody'))info.push(ttt.fakeBodies?'Fake body: ready':'Fake body: dropped');
+  if (tele) info.push(tele.mark ? 'Return spot saved' : 'Teleporter: mark a spot');
+  dom.gearStatus.textContent = info.join(' · ') || 'Choose your equipment. Two credits per round.';
   const traps = ttt.traps || [];
   dom.trapSection.hidden = !traps.length;
   const rows = traps.map(t => `${t.id}:${t.state}:${t.cooldown}`).join('|');
@@ -123,7 +123,7 @@ export function syncTttShop(dom, state) {
     dom.trapRowsKey = rows;
     dom.trapRows.replaceChildren(...traps.map(t => {
       const row = el('p', 'vb-ttt-trap-row'); row.dataset.state = t.state;
-      row.textContent = `${t.name} — ${t.detail} · ${t.state === 'ready' ? 'BEREIT' : t.state === 'cooldown' ? `BEREIT IN ${t.cooldown} S` : 'VERBRAUCHT'} · Auslösen am Schalter`;
+      row.textContent = `${t.name} — ${t.detail} · ${t.state === 'ready' ? 'READY' : t.state === 'cooldown' ? `READY IN ${t.cooldown} S` : 'USED'} · Trigger it at the button`;
       return row;
     }));
   }

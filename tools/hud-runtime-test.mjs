@@ -126,11 +126,11 @@ try {
 
     Object.assign(match, { mode: 'ttt', phase: 'prep', waiting: { have: 1, need: 3 } });
     paint();
-    expect(m.header.parentNode.dataset.tttUnarmed === 'true' && m.phaseLabel.textContent === 'WARTE AUF SPIELER (1/3)', 'TTT unarmed and waiting status');
+    expect(m.header.parentNode.dataset.tttUnarmed === 'true' && m.phaseLabel.textContent === 'WAITING FOR PLAYERS (1/3)', 'TTT unarmed and waiting status');
     self.owned.push('rifle');
     match.waiting.have = 2;
     paint();
-    expect(m.header.parentNode.dataset.tttUnarmed === 'false' && m.phaseLabel.textContent === 'WARTE AUF SPIELER (2/3)', 'in-place ownership and waiting changes');
+    expect(m.header.parentNode.dataset.tttUnarmed === 'false' && m.phaseLabel.textContent === 'WAITING FOR PLAYERS (2/3)', 'in-place ownership and waiting changes');
     match.phase = 'live';
     delete match.waiting;
     self.ttt = { role: 'traitor' };

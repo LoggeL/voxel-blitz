@@ -33,6 +33,7 @@
       "styles/session-menu.css",
       "styles/touch-controls.css",
       "styles/mode-hud.css",
+      "styles/next-match.css",
       "styles/conquest.css",
       "styles/conquest-ribbons.css",
       "styles/conquest-callin.css",

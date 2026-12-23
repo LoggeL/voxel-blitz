@@ -272,8 +272,8 @@ export class MatchHud {
 
     if (m.phaseLabel) {
       if (curMode === 'ttt') {
-        setText(m.phaseLabel, phase === 'prep' && match?.waiting ? `WARTE AUF SPIELER (${match.waiting.have}/${match.waiting.need})`
-          : phase === 'prep' ? 'VORBEREITUNG · WAFFEN SUCHEN' : phase === 'post' ? 'RUNDE BEENDET' : (selfRow?.ttt?.role || 'ZUSCHAUER').toUpperCase());
+        setText(m.phaseLabel, phase === 'prep' && match?.waiting ? `WAITING FOR PLAYERS (${match.waiting.have}/${match.waiting.need})`
+          : phase === 'prep' ? 'PREPARE · FIND WEAPONS' : phase === 'post' ? 'ROUND OVER' : (selfRow?.ttt?.role || 'SPECTATOR').toUpperCase());
       } else if (curMode === 'snd') {
         const status = phase === 'prep' ? 'BUY' : phase === 'post' ? 'ROUND OVER' : '';
         setText(m.phaseLabel, `R${match?.round || 1}${status ? ` · ${status}` : ''}`);
@@ -408,7 +408,7 @@ export class MatchHud {
           && selfRow.hp > 0
           && selfRow.state !== 'dead';
         const buyKey = bindingLabel('buy');
-        const buyLabel = curMode === 'ttt' ? 'TRAITOR-SHOP' : curMode === 'chaos' ? 'CHAOS LAB · BUY UPGRADES'
+        const buyLabel = curMode === 'ttt' ? 'TRAITOR SHOP' : curMode === 'chaos' ? 'CHAOS LAB · BUY UPGRADES'
           : curMode === 'bastion' ? 'SUPPLY · LOADOUT / UPGRADES / READY' : 'ARMORY OPEN';
         setText(m.buyPrompt, `[${buyKey}] ${buyLabel}`);
         // Desktop draws the key as a key cap (style.css); the text stays the readable form.

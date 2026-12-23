@@ -18,6 +18,7 @@ import {
 import { loadCssChunk } from '../boot/asset-url.js';
 import { LobbyInviteQr } from './lobby-invite-qr.js';
 import { addMenuIcon } from './menu-icons.js';
+import { buildQuickModes } from './quick-modes.js';
 import { LobbyBrowser } from './lobby-browser.js';
 import { LobbySettings } from './lobby-settings.js';
 import { isBattlefieldMap } from '../../../shared/world/battlefields.js';
@@ -124,7 +125,8 @@ export class MenuLobbyController {
     quickPlayButton.type = 'button';
     quickPlayButton.textContent = 'QUICK PLAY';
     const quickHint = el('div', 'vb-action-hint', quickBox);
-    quickHint.textContent = `${QUICK_PLAY_BOTS}+ BOTS · AUTO ARENA`;
+    const quickModes = buildQuickModes(quickBox, quickHint);
+    void quickModes.refresh();
 
     const invasionBox = el('div', 'vb-invasion-box', actionsBox);
     const invasionButton = el('button', 'vb-btn vb-invasion-btn', invasionBox, 'invasion-btn');
@@ -220,6 +222,7 @@ export class MenuLobbyController {
       if (quickPlayButton.disabled) return;
       this.onMenuAction({
         mode: 'quick',
+        quick: quickModes.id,
         bots: QUICK_PLAY_BOTS,
         code: '',
         ...getIdentity(),

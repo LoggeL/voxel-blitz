@@ -220,6 +220,36 @@ await withInstantTimers(async (delays) => {
   assert.equal(h.disconnects, 1);
 });
 
+// The vote moves the match to another map: same socket, no menu, no lobby, a second boot.
+for (const mode of ['quick', 'create']) await withInstantTimers(async () => {
+  const h = makeHarness();
+  await goLive(h, { mode, name: 'Tester', quick: 'tdm' });
+  const { net } = h.session, builds = h.menuBuilds();
+  assert.equal(net.connection.options.quick, mode === 'quick' ? 'tdm' : undefined);
+  const lobby = phase => { net.latestLobbyState = { phase, map: 'depot', code: 'ABCDE' }; net.emit('lobby', net.latestLobbyState); };
+  lobby('live');
+  assert.equal(h.disconnects, 0, 'a roster update changes nothing');
+  lobby('waiting');
+  assert.equal(h.disconnects, 1, 'the old arena is released');
+  assert.equal(h.loading.title, 'NEXT ARENA');
+  net.welcome = { ...WELCOME, map: 'depot', phase: 'waiting' };
+  net.onMap(new Uint8Array(4));
+  lobby('live');
+  await flush();
+  assert.deepEqual([h.session.phase, h.session.net, h.session.welcome.map], ['live', net, 'depot']);
+  assert.equal(h.menuBuilds(), builds);
+  assert.equal(h.hud.calls.some(([name]) => name === 'showLobby'), false);
+  assert.deepEqual(h.events.slice(5), ['menuDone', 'activateLive', 'flush', 'consume', 'startLoop']);
+
+  // A link lost on the way reconnects like any other.
+  lobby('waiting');
+  net.drop();
+  assert.match(h.lastJoinState(), /Reconnecting \(1\/6\)/);
+  await flush();
+  assert.equal(h.session.net.connection.options[mode === 'quick' ? 'quick' : 'lobby'], mode === 'quick' ? 'tdm' : 'ABCDE');
+  h.session.teardown();
+});
+
 // Private-room recovery still targets the admitted invite code and password.
 await withInstantTimers(async () => {
   const h = makeHarness();
@@ -415,4 +445,4 @@ await withInstantTimers(async () => {
   build.dispose();
 }
 
-console.log('Session lifecycle: boot handoff order, teardown, bfcache reload, reconnect, kick, cancelled/failed boot and build mode passed.');
+console.log('Session lifecycle: boot handoff order, teardown, bfcache reload, reconnect, kick, next arena, cancelled/failed boot and build mode passed.');

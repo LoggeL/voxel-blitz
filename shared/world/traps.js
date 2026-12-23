@@ -38,14 +38,14 @@ export const MAP_TRAPS = Object.freeze({
   // corridor gap at x 57–58, z 54. Signs: TNT on the south wall, INCINERATOR on
   // the north wall next to the lava pit, T ROOM at the west entrance.
   minecraft_b5: [
-    { id: 'tnt', name: 'TNT', detail: 'Sprengt die Minenstation in die Luft',
+    { id: 'tnt', name: 'TNT', detail: 'Blows up the mine station',
       button: { x: 59, y: 43, z: 57, face: 'z+' }, uses: 1,
       effect: { kind: 'explosion', x: 45.5, y: 51.2, z: 27.5, radius: 8, damage: 140,
         terrainRadius: 2.5, terrainPower: 200, maxDestroyedBlocks: 40 } },
-    { id: 'lava-flood', name: 'Lavaflut', detail: 'Flutet den Dorfplatz 8 Sekunden mit Lava',
+    { id: 'lava-flood', name: 'Lava Flood', detail: 'Floods the village square with lava for 8 seconds',
       button: { x: 59, y: 43, z: 51, face: 'z-' }, uses: 1,
       effect: { kind: 'lava', region: box(66, 42, 24, 75, 42, 33), durationMs: 8000 } },
-    { id: 'lockdown', name: 'Lockdown', detail: 'Verriegelt den T-Raum-Eingang 20 Sekunden',
+    { id: 'lockdown', name: 'Lockdown', detail: 'Seals the T room entrance for 20 seconds',
       button: { x: 59, y: 43, z: 56, face: 'x-' }, cooldownMs: 45000,
       effect: { kind: 'door_lock', region: box(57, 43, 54, 58, 44, 54), durationMs: 20000 } },
   ],
@@ -53,17 +53,17 @@ export const MAP_TRAPS = Object.freeze({
   // entered from the north-east deck through the gap at z 25; the teleport
   // pocket at x 177–179, z 16–19 opens off the antechamber at x 181–183.
   waterworld: [
-    { id: 'pool-shock', name: 'Poolstrom', detail: 'Setzt das Ostbecken 12 Sekunden unter Strom',
+    { id: 'pool-shock', name: 'Pool Shock', detail: 'Electrifies the east pool for 12 seconds',
       button: { x: 193, y: 11, z: 10, face: 'x+' }, cooldownMs: 60000,
       effect: { kind: 'electrify', regions: [box(146, 2, 34, 190, 8.5, 66)],
         durationMs: 12000, damage: 8, intervalMs: 400 } },
-    { id: 'chlorine', name: 'Chlorleck', detail: 'Chlorgas auf dem Nordost-Deck vor dem Technikraum',
+    { id: 'chlorine', name: 'Chlorine Leak', detail: 'Chlorine gas on the north-east deck outside the machine room',
       button: { x: 185, y: 11, z: 24, face: 'x-' }, cooldownMs: 50000,
       effect: { kind: 'gas', fields: [
         { x: 156.5, y: 11, z: 30.5, radius: 5 }, { x: 170.5, y: 11, z: 30.5, radius: 5 },
         { x: 184.5, y: 11, z: 30.5, radius: 5 }],
       region: box(146, 10, 26, 194, 14, 34), durationMs: 14000, damage: 5, intervalMs: 500 } },
-    { id: 'tester', name: 'Tester-Sabotage', detail: 'Die Rutschen-Tester geben 25 Sekunden Stromschläge',
+    { id: 'tester', name: 'Tester Sabotage', detail: 'The slide testers give electric shocks for 25 seconds',
       button: { x: 183, y: 11, z: 22, face: 'x+' }, cooldownMs: 40000,
       effect: { kind: 'electrify', regions: [
         box(122.5, 18.9, 85.3, 126.3, 21.5, 89.9), box(141.1, 21.6, 87.1, 144.9, 24.2, 91.6)],
@@ -71,44 +71,44 @@ export const MAP_TRAPS = Object.freeze({
   ],
   // The South Tower (x 24–28, z 76–80, floor y=12) has one doorway at (26, 75).
   foundry: [
-    { id: 'forge-tap', name: 'Abstich', detail: 'Flutet die Nordschmiede 8 Sekunden mit Schmelze',
+    { id: 'forge-tap', name: 'Forge Tap', detail: 'Floods the north forge with molten metal for 8 seconds',
       button: { x: 28, y: 13, z: 77, face: 'x+' }, uses: 1,
       effect: { kind: 'lava', region: box(56, 14, 23, 64, 14, 29), durationMs: 8000 } },
-    { id: 'crane-charge', name: 'Kranladung', detail: 'Sprengsatz am Zentralkran',
+    { id: 'crane-charge', name: 'Crane Charge', detail: 'Explosive on the central crane',
       button: { x: 24, y: 13, z: 76, face: 'x-' }, uses: 1,
       effect: { kind: 'explosion', x: 65.5, y: 14.8, z: 46.5, radius: 8, damage: 130,
         terrainRadius: 2.5, terrainPower: 200, maxDestroyedBlocks: 40 } },
-    { id: 'tower-lockdown', name: 'Turm-Lockdown', detail: 'Verriegelt die Turmtür 20 Sekunden',
+    { id: 'tower-lockdown', name: 'Tower Lockdown', detail: 'Seals the tower door for 20 seconds',
       button: { x: 28, y: 13, z: 79, face: 'x+' }, cooldownMs: 45000,
       effect: { kind: 'door_lock', region: box(26, 12, 75, 26, 14, 75), durationMs: 20000 } },
   ],
   // The moving truck's cargo box (x 75–85, z 50–54, floor y=15) opens east.
   nuketown: [
-    { id: 'bus-bomb', name: 'Busbombe', detail: 'Sprengsatz im Schulbus',
+    { id: 'bus-bomb', name: 'Bus Bomb', detail: 'Explosive in the school bus',
       button: { x: 75, y: 16, z: 50, face: 'z-' }, uses: 1,
       effect: { kind: 'explosion', x: 55.5, y: 17, z: 44.5, radius: 7, damage: 130,
         terrainRadius: 0, terrainPower: 0, maxDestroyedBlocks: 0 } },
-    { id: 'fallout', name: 'Fallout', detail: 'Giftiger Nebel über der Straße zwischen den Häusern',
+    { id: 'fallout', name: 'Fallout', detail: 'Toxic fog over the street between the houses',
       button: { x: 75, y: 16, z: 54, face: 'z+' }, cooldownMs: 50000,
       effect: { kind: 'gas', fields: [
         { x: 46.5, y: 15, z: 39.5, radius: 5 }, { x: 64.5, y: 15, z: 39.5, radius: 5 },
         { x: 82.5, y: 15, z: 39.5, radius: 5 }],
       region: box(40, 15, 36, 89, 18.5, 41.5), durationMs: 14000, damage: 5, intervalMs: 500 } },
-    { id: 'gas-main', name: 'Gasleitung', detail: 'Feuer auf der Veranda des gelben Hauses',
+    { id: 'gas-main', name: 'Gas Main', detail: 'Fire on the porch of the yellow house',
       button: { x: 85, y: 16, z: 50, face: 'z-' }, cooldownMs: 40000,
       effect: { kind: 'fire', points: [{ x: 60.5, y: 15.05, z: 58.5 }], durationMs: 12000 } },
   ],
   // Grill button on the Krusty Krab kitchen deck (back wall z=37), the
   // lifeguard hut's west wall at Goo Lagoon, the Treedome drum at the fields.
   bikini_bottom: [
-    { id: 'grill-flare', name: 'Grillbrand', detail: 'Die Grillplatte der Krabbenküche flammt auf und setzt den Speisesaal in Brand.',
+    { id: 'grill-flare', name: 'Grill Fire', detail: 'The Krusty Krab grill flares up and sets the dining room on fire',
       button: { x: 21, y: 16, z: 38, face: 'z-' }, uses: 1,
       effect: { kind: 'fire', points: [{ x: 23.5, y: 15.05, z: 44.5 }, { x: 27.5, y: 15.05, z: 47.5 },
         { x: 24.5, y: 15.05, z: 51.5 }], durationMs: 12000 } },
-    { id: 'high-tide', name: 'Flutwelle', detail: 'Die Goo Lagoon läuft über und flutet den Strand für kurze Zeit.',
+    { id: 'high-tide', name: 'High Tide', detail: 'Goo Lagoon overflows and floods the beach for a short time',
       button: { x: 36, y: 15, z: 69, face: 'x+' }, cooldownMs: 45000,
       effect: { kind: 'flood', region: box(37, 15, 71, 45, 16, 80), durationMs: 8000 } },
-    { id: 'jelly-sting', name: 'Quallenstich', detail: 'Ein Quallenschwarm setzt die Jellyfish Fields 10 Sekunden unter Strom.',
+    { id: 'jelly-sting', name: 'Jelly Sting', detail: 'A swarm of jellyfish electrifies Jellyfish Fields for 10 seconds',
       button: { x: 95, y: 15, z: 74, face: 'x-' }, cooldownMs: 40000,
       effect: { kind: 'electrify', regions: [box(96, 14.5, 68, 112, 17, 81)], durationMs: 10000, damage: 7, intervalMs: 450 } },
   ],

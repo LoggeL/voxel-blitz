@@ -138,7 +138,12 @@ export class ModeController {
     }
     this.engine = engine;
     this.continuation = new RoundContinuation(engine.entities, () => engine.now,
-      () => this.policy?.resultAutoContinue ?? null);
+      () => this.policy?.resultAutoContinue ?? null,
+      // Only a decided match moves on: S&D rounds and TTT rounds stay on their map.
+      () => (this.policy?.resultAutoContinue || this.policy?.mode === 'ttt' ? null : this.mapBallot?.() ?? null));
+    /** Set by the room manager: () => maps on offer, and (map) => true when the room takes over from here. */
+    this.mapBallot = null;
+    this.onNextMap = null;
     const modeId = normalizeModeId(mode);
     const selectedMeta = mapMeta && typeof mapMeta === 'object' ? mapMeta : null;
     if (typeof selectedMeta?.id === 'string'
@@ -216,7 +221,11 @@ export class ModeController {
   beforeTick(dt) { return this.policy.beforeTick?.(dt); }
   tick() {
     this._syncContinuation();
-    if (this.phase === 'post' && (this.phaseEndsAt === null || this.engine.now < this.phaseEndsAt)) return;
+    if (this.phase === 'post') {
+      if (this.phaseEndsAt === null || this.engine.now < this.phaseEndsAt) return;
+      const next = this.continuation.nextMap;
+      if (next && this.onNextMap?.(next)) return;
+    }
     this.policy.tick();
     this._syncContinuation();
   }
@@ -236,9 +245,9 @@ export class ModeController {
     this.policy.phaseEndsAt = this.continuation.endsAt;
   }
 
-  approveContinuation(playerId, roundId) {
+  approveContinuation(playerId, roundId, map = null) {
     this._syncContinuation();
-    if (this.phase !== 'post' || !this.continuation.approve(playerId, roundId)) return false;
+    if (this.phase !== 'post' || !this.continuation.approve(playerId, roundId, map)) return false;
     this._syncContinuation();
     return true;
   }

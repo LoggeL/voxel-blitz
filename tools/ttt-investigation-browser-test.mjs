@@ -64,7 +64,7 @@ try {
  await page.waitFor(`document.getElementById('ttt-inspect')&&!document.getElementById('ttt-inspect').hidden`);
  assert.equal(await page.evaluate(`document.getElementById('killfeed').hidden`),false);
  assert.equal(await page.evaluate(`document.querySelectorAll('#killfeed .kf-row').length`),0);
- assert.ok(await page.evaluate(`document.getElementById('ttt-inspect').textContent.includes('Unbekannte Leiche')`));
+ assert.ok(await page.evaluate(`document.getElementById('ttt-inspect').textContent.includes('unknown body')`));
  assert.equal(await page.evaluate(`window.__tttMessages.filter(m=>m.t==='tick').at(-1).match.corpses[0].role`),undefined);
  assert.equal(await page.evaluate(`window.__tttMessages.filter(m=>m.t==='tick').some(m=>m.events?.some(e=>e.kind==='kill'))`),false);
  await screenshot(page,'unidentified-desktop.png');

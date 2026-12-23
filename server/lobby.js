@@ -33,14 +33,14 @@ import {
 } from '../shared/modes.js';
 import { createMapState, getMapMeta } from '../shared/worlddata.js';
 import { MAX_BOTS, MAX_TEAM_PLAYERS, lobbyCapacity, hasLobbyTeams, modeAllowsBots } from '../shared/lobby-limits.js';
+import { DEFAULT_QUICK_PLAY, QUICK_PLAY, QUICK_PLAY_IDS } from '../shared/quick-play.js';
+import { MAP_VOTE, mapBallot } from '../shared/map-vote.js';
 
 const scryptAsync = promisify(scrypt);
 const capacity = (room) => lobbyCapacity(room.gameMode, room.map);
 const invasionAllowed = (map) => hasInvasionLayout(getMapMeta(map)) || process.env.INVASION_DEBUG === '1';
 const MAX_ROOMS = 16;
 const QUICK_MIN_BOTS = 5;
-
-const QUICK_MAPS = Object.freeze(['foundry', 'depot', 'solstice', 'caldera']);
 
 const CLOSE_MALFORMED = 4002;
 const CLOSE_UNKNOWN = 4004;
@@ -159,7 +159,8 @@ export function staleTitanfallClient(meta) {
 
 /** Owns authoritative rooms and keeps every transport fan-out room-scoped. */
 export class LobbyManager {
-  constructor({ sendJson, sendFrame, closeClient, tickMs = TICK_MS } = {}) {
+  /** `prepareMap(id)`: a promise to wait for before a room is built on that map, or null. */
+  constructor({ sendJson, sendFrame, closeClient, tickMs = TICK_MS, prepareMap = () => null } = {}) {
     if (typeof sendJson !== 'function' ||
         typeof sendFrame !== 'function' ||
         typeof closeClient !== 'function') {
@@ -169,6 +170,7 @@ export class LobbyManager {
     this.sendJson = sendJson;
     this.sendFrame = sendFrame;
     this.closeClient = closeClient;
+    this.prepareMap = prepareMap;
     this.tickMs = Number.isFinite(tickMs) && tickMs > 0 ? tickMs : TICK_MS;
     this.rooms = new Map();
     this.stopped = false;
@@ -176,27 +178,23 @@ export class LobbyManager {
     const space = LOBBY_CODE_ALPHABET.length ** LOBBY_CODE_LENGTH;
     this.codeSpace = space;
     this.codeCursor = 0;
-    this.quickMapCursor = 0;
+    this.quickMapCursor = Object.fromEntries(QUICK_PLAY_IDS.map(id => [id, 0]));
   }
 
-  quickPlay(meta, name, bots) {
+  quickPlay(meta, name, bots, quick = DEFAULT_QUICK_PLAY) {
     const count = bots === undefined ? 0 : bots;
-    if (!this._validAdmission(meta, name) || !validBotCount(count)) {
+    const choice = Object.hasOwn(QUICK_PLAY, quick) ? QUICK_PLAY[quick] : null;
+    if (!choice || !this._validAdmission(meta, name) || !validBotCount(count)) {
       return this._reject(meta, 'Malformed quick-play request', CLOSE_MALFORMED, 'bad join');
     }
     if (this.stopped) return this._reject(meta, 'Server is shutting down', 1013, 'server shutdown');
 
+    // The fullest room with a free place: people meet instead of spreading over bot rooms.
     let room = null;
     for (const candidate of this.rooms.values()) {
-      if (!candidate.destroyed &&
-          candidate.quick &&
-          candidate.phase === 'live' &&
-          candidate.gameMode === DEFAULT_MODE_ID &&
-          QUICK_MAPS.includes(candidate.map) &&
-          candidate.members.size < capacity(candidate)) {
-        room = candidate;
-        break;
-      }
+      if (!candidate.destroyed && candidate.quick === quick && candidate.phase === 'live' && !candidate.moving
+        && candidate.members.size < capacity(candidate)
+        && (!room || candidate.members.size > room.members.size)) room = candidate;
     }
 
     let created = false;
@@ -205,12 +203,14 @@ export class LobbyManager {
         if (this.rooms.size >= MAX_ROOMS) {
           return this._reject(meta, 'Server room capacity reached', CLOSE_FULL, 'rooms full');
         }
-        const map = QUICK_MAPS[this.quickMapCursor];
-        room = this._createRoom(true, Math.max(QUICK_MIN_BOTS, count), DEFAULT_MODE_ID, map);
-        this.quickMapCursor = (this.quickMapCursor + 1) % QUICK_MAPS.length;
+        const cursor = this.quickMapCursor[quick];
+        room = this._createRoom(quick, Math.max(choice.population - 1, count), choice.gameMode, choice.maps[cursor]);
+        this.quickMapCursor[quick] = (cursor + 1) % choice.maps.length;
         created = true;
       }
-      return this._admit(room, meta, name, created);
+      const admitted = this._admit(room, meta, name, created);
+      if (!admitted && created) this._destroyRoom(room); // refused: nobody is in it
+      return admitted;
     } catch {
       if (created && room) this._destroyRoom(room);
       return this._reject(meta, 'Unable to join quick play', 1011, 'room admission failed');
@@ -298,6 +298,15 @@ export class LobbyManager {
     } catch {
       return this._reject(meta, 'Unable to join lobby', 1011, 'room admission failed');
     }
+  }
+
+  /** Humans playing per Quick Play mode, for the menu. */
+  quickPlayers() {
+    const players = {};
+    for (const room of this.rooms.values()) {
+      if (room.quick && !room.destroyed) players[room.quick] = (players[room.quick] ?? 0) + room.members.size;
+    }
+    return players;
   }
 
   list() {
@@ -460,49 +469,7 @@ export class LobbyManager {
     if (!arenaChanged && bots === room.bots && duelKillLimit === room.duelKillLimit && traitorPercent === room.traitorPercent
       && conquestVariant === room.conquestVariant
       && invasionDifficulty === (room.invasionDifficulty ?? DEFAULT_INVASION_DIFFICULTY)) return true;
-    if (arenaChanged) {
-      // Build the replacement before changing the shared room. Sockets, ids and
-      // the invite code stay attached to the same room throughout configuration.
-      const engine = new GameEngine({
-        broadcast: (obj) => this._broadcastJson(room, obj),
-        world: createMapState(map), mode: gameMode, mapMeta: getMapMeta(map), conquestVariant,
-      });
-      const spawns = new Map();
-      try {
-        for (const human of room.members.values()) {
-          spawns.set(human.id, engine.addClient(human.id, human.name));
-          engine.entities.get(human.id).weaponLoadout = human.meta.weaponLoadout;
-          stampCareerLevel(engine, human.id, human.meta);
-          // Conquest: humans wait on the deploy screen before their first spawn (ConquestPolicy.gateDeploy).
-          engine.mode.policy.gateDeploy?.(human.id);
-          this._bindKarma(engine, human.meta, human.id);
-        }
-        const preserveTeams = ['tdm', 'snd', 'conquest', 'titanfall'].includes(room.gameMode) && ['tdm', 'snd', 'conquest', 'titanfall'].includes(gameMode);
-        for (const human of room.members.values()) {
-          const team = room.engine.mode.teamFor(human.id);
-          if (preserveTeams && isTeamId(team)) engine.mode.setLobbyTeam(human.id, team);
-          spawns.set(human.id, engine.spawnInfoFor(engine.entities.get(human.id)));
-        }
-      } catch (error) { engine.stop(); throw error; }
-      room.engine.stop();
-      room.engine = engine;
-      room.gameMode = gameMode;
-      room.map = map;
-      for (const human of room.members.values()) {
-        const spawn = spawns.get(human.id);
-        const bytes = mapFrameFor(human.meta, engine.world);
-        this.sendJson(human.meta, {
-          ...makeWelcome({ id: human.id, mapBytes: bytes.byteLength,
-            tickRate: Math.round(1000 / this.tickMs), spawn: spawn.spawn || spawn,
-            lobby: { code: room.code, role: room.host === human.id ? 'host' : 'member' },
-            phase: 'waiting', gameMode, map, weaponLoadout: human.meta.weaponLoadout,
-            mastery: human.meta.mastery,
-            blockDamage: Array.from(engine.blockDamage.values()) }),
-          t: 'lobbyConfig',
-        });
-        this.sendFrame(human.meta, bytes);
-      }
-    }
+    if (arenaChanged) this._installArena(room, this._buildArena(room, { gameMode, map, conquestVariant }));
     room.traitorPercent = traitorPercent;
     if (gameMode === 'ttt') room.engine.mode.rules.traitorPercent = traitorPercent;
     room.invasionDifficulty = invasionDifficulty;
@@ -517,6 +484,112 @@ export class LobbyManager {
     for (const human of room.members.values()) human.ready = false;
     this._broadcastLobbyState(room);
     return true;
+  }
+
+  /**
+   * Build the replacement before changing the shared room. Sockets, ids, teams and
+   * the invite code stay attached to the same room.
+   */
+  _buildArena(room, { gameMode, map, conquestVariant }) {
+    const engine = new GameEngine({
+      broadcast: (obj) => this._broadcastJson(room, obj),
+      world: createMapState(map), mode: gameMode, mapMeta: getMapMeta(map), conquestVariant,
+    });
+    const spawns = new Map();
+    try {
+      for (const human of room.members.values()) {
+        spawns.set(human.id, engine.addClient(human.id, human.name));
+        engine.entities.get(human.id).weaponLoadout = human.meta.weaponLoadout;
+        stampCareerLevel(engine, human.id, human.meta);
+        // Conquest: humans wait on the deploy screen before their first spawn (ConquestPolicy.gateDeploy).
+        engine.mode.policy.gateDeploy?.(human.id);
+        this._bindKarma(engine, human.meta, human.id);
+      }
+      const preserveTeams = ['tdm', 'snd', 'conquest', 'titanfall'].includes(room.gameMode) && ['tdm', 'snd', 'conquest', 'titanfall'].includes(gameMode);
+      for (const human of room.members.values()) {
+        const team = room.engine.mode.teamFor(human.id);
+        if (preserveTeams && isTeamId(team)) engine.mode.setLobbyTeam(human.id, team);
+        spawns.set(human.id, engine.spawnInfoFor(engine.entities.get(human.id)));
+      }
+    } catch (error) { engine.stop(); throw error; }
+    return { engine, spawns, gameMode, map };
+  }
+
+  /** Swap a waiting room to a built arena and send every member its map. */
+  _installArena(room, { engine, spawns, gameMode, map }) {
+    room.engine.stop();
+    room.engine = engine;
+    room.gameMode = gameMode;
+    room.map = map;
+    for (const human of room.members.values()) {
+      const spawn = spawns.get(human.id);
+      const bytes = mapFrameFor(human.meta, engine.world);
+      this.sendJson(human.meta, {
+        ...makeWelcome({ id: human.id, mapBytes: bytes.byteLength,
+          tickRate: Math.round(1000 / this.tickMs), spawn: spawn.spawn || spawn,
+          lobby: { code: room.code, role: room.host === human.id ? 'host' : 'member' },
+          phase: 'waiting', gameMode, map, weaponLoadout: human.meta.weaponLoadout,
+          mastery: human.meta.mastery,
+          blockDamage: Array.from(engine.blockDamage.values()) }),
+        t: 'lobbyConfig',
+      });
+      this.sendFrame(human.meta, bytes);
+    }
+  }
+
+  /** The maps a finished match offers for the next one (shared/map-vote.js), or null. */
+  _mapBallot(room) {
+    if (room.destroyed || ![...room.members.values()].every(human => human.meta.mapVote === true)) return null;
+    const maps = mapBallot({ gameMode: room.gameMode, map: room.map, humans: room.members.size,
+      recent: room.recentMaps, random: randomInt });
+    return maps.length ? maps : null;
+  }
+
+  /** Called inside the old engine's tick once the vote has moved the match: true when the room takes over. */
+  _voteNextArena(room, map) {
+    if (room.moving) return true;
+    if (room.destroyed || !room.members.size) return false;
+    room.moving = true;
+    setImmediate(() => { void this._nextArena(room, map); });
+    return true;
+  }
+
+  /**
+   * The next match on another map, on the same sockets: the room goes back to `waiting` for a
+   * moment, so the members get their map the way a lobby change sends it, then it starts again.
+   */
+  async _nextArena(room, map) {
+    const { gameMode, conquestVariant } = room;
+    try {
+      await this.prepareMap(map);
+      if (room.destroyed || this.stopped) return;
+      // Somebody may have joined with an older page while the map was prepared.
+      if (![...room.members.values()].every(human => human.meta.mapVote === true)) throw new Error('a client cannot change maps');
+      const arena = this._buildArena(room, { gameMode, map, conquestVariant });
+      room.phase = 'waiting';
+      room.botManager?.dispose();
+      room.botManager = null;
+      this._broadcastLobbyState(room);
+      room.recentMaps = [...(room.recentMaps ?? []), room.map].slice(-MAP_VOTE.remember);
+      this._installArena(room, arena);
+      if (gameMode === 'duel') room.engine.mode.rules.killLimit = room.duelKillLimit;
+      if (room.quick) room.bots = Math.max(0, room.quickPopulation - room.members.size);
+      // Humans who came during the match took over bots, so the planned bot teams no longer add up.
+      const joined = [...room.members.values()].filter(human => human.tookBot);
+      if (room.quick || joined.length) room.botTeams.clear();
+      for (const human of joined) human.tookBot = false;
+      this._startRoom(room);
+      this._broadcastLobbyState(room);
+    } catch (error) {
+      if (room.destroyed) return;
+      console.error(`[voxel-blitz] ${room.code}: no move to ${map}:`, error.message);
+      // Still on the old arena: the match goes on there. Half way through, the room cannot be saved.
+      if (room.phase === 'live') room.engine.mode.mapBallot = room.engine.mode.onNextMap = null;
+      else {
+        for (const human of [...room.members.values()]) this.closeClient(human.meta, 1011, 'map change failed');
+        this._destroyRoom(room);
+      }
+    } finally { room.moving = false; }
   }
 
   input(meta, msg) {
@@ -576,10 +649,10 @@ export class LobbyManager {
     }
   }
 
-  approveContinuation(meta, roundId) {
+  approveContinuation(meta, roundId, map = null) {
     const found = this._memberFor(meta);
     if (!found || found.room.phase !== 'live' || typeof roundId !== 'string') return false;
-    return found.room.engine.mode.approveContinuation(found.member.id, roundId);
+    return found.room.engine.mode.approveContinuation(found.member.id, roundId, typeof map === 'string' ? map : null);
   }
 
   buy(meta, weapon) {
@@ -831,6 +904,8 @@ export class LobbyManager {
         if (!current || assignments.has(key)) room.engine.tickEvents.splice(i, 1);
         else assignments.add(key);
       }
+      room.engine.mode.mapBallot = () => this._mapBallot(room);
+      room.engine.mode.onNextMap = map => this._voteNextArena(room, map);
       room.engine.start(this.tickMs);
       room.phase = 'live';
     } catch (err) {

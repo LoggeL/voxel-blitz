@@ -58,7 +58,7 @@ export class TttControls {
    * it. The server's raw interact-edge path serves protocol clients and tests.
    */
   fire() { if(this.trap&&!this.trapButton.disabled)this.send(`ttt:trap:${this.trap.id}`); }
-  trapTriggered(event) { if(this.game.selfRow?.ttt?.role==='traitor'){this.note=`${event.name} ausgelöst`;this.noteUntil=Date.now()+4000;} }
+  trapTriggered(event) { if(this.game.selfRow?.ttt?.role==='traitor'){this.note=`${event.name} triggered`;this.noteUntil=Date.now()+4000;} }
   sync(match,self,players) {
     this.root.hidden=match?.mode!=='ttt'||match.phase==='post';
     if(this.root.hidden)return;
@@ -75,45 +75,45 @@ export class TttControls {
     this.inspect.disabled=!this.body||self?.state!=='alive'||match.phase!=='live';
     this.inspect.hidden=this.inspect.disabled;
     const setPrompt=(name,label)=>{this.prompt[name].label.textContent=label;};
-    setPrompt('inspect',`${this.body?.identified?this.body.name:'Unbekannte Leiche'} untersuchen`);
+    setPrompt('inspect',`Examine ${this.body?.identified?this.body.name:'unknown body'}`);
     this.report.hidden=!this.body?.identified;
-    this.report.textContent=this.body?.identified?`${this.body.name} · ${this.body.role==='traitor'?'TRAITOR':'INNOCENT'} · Todesursache: ${(this.body.weapon==='c4'?'C4':this.body.weapon==='trap'?'Falle':WEAPON_NAMES[this.body.weapon]||THROWABLE_NAMES[this.body.weapon]||'Umgebung')}`:'';
+    this.report.textContent=this.body?.identified?`${this.body.name} · ${this.body.role==='traitor'?'TRAITOR':'INNOCENT'} · Cause of death: ${(this.body.weapon==='c4'?'C4':this.body.weapon==='trap'?'Trap':WEAPON_NAMES[this.body.weapon]||THROWABLE_NAMES[this.body.weapon]||'Environment')}`:'';
     const traps=self?.ttt?.traps||[];
     this.trap=actor?traps.filter(t=>Math.hypot(t.x+.5-self.x,t.z+.5-self.z)<=TRAP_RULES.useRange&&Math.abs(t.y-self.y)<=1.2)
       .sort((a,b)=>Math.hypot(a.x+.5-self.x,a.z+.5-self.z)-Math.hypot(b.x+.5-self.x,b.z+.5-self.z))[0]:null;
-    const trapState=t=>t.state==='ready'?'bereit':t.state==='cooldown'?`in ${t.cooldown} s`:'verbraucht';
+    const trapState=t=>t.state==='ready'?'ready':t.state==='cooldown'?`in ${t.cooldown} s`:'used';
     this.trapButton.hidden=!this.trap;
     this.trapButton.disabled=!this.trap||this.trap.state!=='ready'||self?.state!=='alive'||match.phase!=='live';
-    setPrompt('trap',this.trap?`Falle: ${this.trap.name} · ${trapState(this.trap)}`:'');
+    setPrompt('trap',this.trap?`Trap: ${this.trap.name} · ${trapState(this.trap)}`:'');
     const note=this.note&&Date.now()<this.noteUntil?this.note:'';
     this.trapInfo.hidden=!traps.length;
     // The full roster with details lives in the traitor shop; the chip only counts.
-    this.trapInfo.textContent=traps.length?note||`Fallen: ${traps.filter(t=>t.state==='ready').length}/${traps.length} bereit`:'';
+    this.trapInfo.textContent=traps.length?note||`Traps: ${traps.filter(t=>t.state==='ready').length}/${traps.length} ready`:'';
     const weapon=self?.owned?.[0];
     const allies=self?.ttt?.allies?.filter(id=>id!==self.id).map(id=>players.find(p=>p.id===id)?.name).filter(Boolean);
     const role=spectator?'spectator':match.phase==='prep'?'':self?.ttt?.role||'';
-    this.roleLabel.textContent={traitor:'TRAITOR',innocent:'INNOCENT',spectator:'ZUSCHAUER'}[role]||'';
+    this.roleLabel.textContent={traitor:'TRAITOR',innocent:'INNOCENT',spectator:'SPECTATOR'}[role]||'';
     this.roleLabel.hidden=!role;
     // A death before the roles exist costs nothing: the server brings him back at the round start.
-    this.info.textContent=spectator?(match.phase==='prep'?'Rundenstart abwarten':'Nächste Runde abwarten'):match.phase==='prep'?(players.filter(p=>p.state==='alive').length<2?'Waffen suchen. Mindestens 2 Spieler für die Rollenvergabe.':'Waffen suchen. Noch keine Rollen, noch kein Schaden.'):
-      role==='traitor'?'Eliminiere die Innocents.':'Finde und stoppe die Traitors.';
+    this.info.textContent=spectator?(match.phase==='prep'?'Wait for the round to start':'Wait for the next round'):match.phase==='prep'?(players.filter(p=>p.state==='alive').length<2?'Find weapons. Roles need at least 2 players.':'Find weapons. No roles and no damage yet.'):
+      role==='traitor'?'Eliminate the innocents.':'Find and stop the traitors.';
     const gear=[];
     if(role==='traitor')gear.push(`${self.ttt.credits} Credits`);
-    gear.push(`Karma: ${self?.karma ?? 1000}`,`Schaden: ${Math.round((self?.ttt?.damageFactor ?? 1) * 100)} %`);
-    if(role==='traitor'&&allies?.length)gear.push(`Verbündete: ${allies.join(', ')}`);
+    gear.push(`Karma: ${self?.karma ?? 1000}`,`Damage: ${Math.round((self?.ttt?.damageFactor ?? 1) * 100)}%`);
+    if(role==='traitor'&&allies?.length)gear.push(`Allies: ${allies.join(', ')}`);
     // Touch has no key to name: the gear opens from the BUY button.
     const buyKey=promptLabel('buy',{touch:'BUY'});
-    if(self?.ttt?.c4)gear.push(`C4 bereit · ${buyKey} zum Platzieren`);
-    if(self?.ttt?.equipment?.includes('fakebody'))gear.push(self.ttt.fakeBodies?`Fake-Leiche bereit · ${buyKey} zum Legen`:'Fake-Leiche gelegt');
-    if(self?.ttt?.equipment?.includes('disguiser'))gear.push(self.ttt.disguised?'Identität verborgen':'Identität sichtbar');
-    if(self?.ttt?.teleporter)gear.push(`Teleporter: ${self.ttt.teleporter.uses} Ladungen · ${buyKey} für Steuerung`);
+    if(self?.ttt?.c4)gear.push(`C4 ready · ${buyKey} to place`);
+    if(self?.ttt?.equipment?.includes('fakebody'))gear.push(self.ttt.fakeBodies?`Fake body ready · ${buyKey} to drop`:'Fake body dropped');
+    if(self?.ttt?.equipment?.includes('disguiser'))gear.push(self.ttt.disguised?'Identity hidden':'Identity visible');
+    if(self?.ttt?.teleporter)gear.push(`Teleporter: ${self.ttt.teleporter.uses} left · ${buyKey} to use`);
     this.gearInfo.textContent=gear.join(' · ');
     this.pickup.disabled=!this.nearest||(this.nearest.grenade?(self?.grenades?.[GRENADE_TYPE_IDS.indexOf(this.nearest.grenade)]||0)>=TTT_GRENADE_CAP:!!weapon)||self?.state!=='alive';
     this.pickup.hidden=this.pickup.disabled;
-    setPrompt('pickup',this.nearest?`${THROWABLE_NAMES[this.nearest.grenade]||WEAPON_NAMES[this.nearest.weapon]||this.nearest.weapon} aufheben`:'Keine Waffe in Reichweite');
+    setPrompt('pickup',this.nearest?`Pick up ${THROWABLE_NAMES[this.nearest.grenade]||WEAPON_NAMES[this.nearest.weapon]||this.nearest.weapon}`:'No weapon in reach');
     this.drop.disabled=!weapon||self?.state!=='alive';
     this.drop.hidden=this.drop.disabled;
-    setPrompt('drop',`${weapon?WEAPON_NAMES[weapon]||weapon:'Waffe'} ablegen`);
+    setPrompt('drop',`Drop ${weapon?WEAPON_NAMES[weapon]||weapon:'weapon'}`);
     // A key cap only appears on the action that key currently performs (same order as the handler above).
     const act=this.interactAction();
     for(const [name,p] of Object.entries(this.prompt)){

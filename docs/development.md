@@ -138,11 +138,15 @@ npm start            # http://localhost:8070  (PORT env to override)
 
 The main menu offers Quick Play, a lobby browser, custom lobbies, room codes, and a Killhouse shortcut:
 
-- **Quick Play** enters the first live shared Fun room with human capacity, or
-  creates one immediately. Fresh quick rooms rotate between Foundry, Depot,
-  Solstice, and Caldera.
-  A fresh room starts with at least five bots; humans replace bots as they join.
-  Custom lobby settings do not change quick play.
+- **Quick Play** has a row of modes under the button: Fun, Team Deathmatch,
+  Conquest and Invasion (`shared/quick-play.js`: label, rooms' maps, how full a
+  fresh room starts). It enters the fullest live quick room of that mode with a
+  free place, or creates one immediately on the next map of the list; humans
+  replace bots as they join. The admission frame carries `quick` for every mode
+  but Fun. The menu remembers the choice, and the hint shows how many people play
+  the mode right now (`quick` in `GET /api/lobbies`).
+  Custom lobby settings do not change quick play. The INVASION tile still opens
+  an own lobby.
 - **Find a Lobby** lists custom rooms with their host, mode, map, human occupancy,
   match status, and password requirement. Refresh reloads the directory. Join
   directly without typing a code; full rooms are disabled. Quick Play and
@@ -420,8 +424,8 @@ Team Deathmatch assigns each player to the lower-population `alpha` or `bravo`
 team, disables friendly fire, provides the complete sixteen-weapon loadout, and
 uses team-specific spawn pools. Enemy kills increment the team score. The first
 team to **40** wins; the result approval phase follows, then team and player
-scores reset and everyone respawns. Deaths respawn after **3000 ms** during the
-live phase.
+scores reset and everyone respawns, or the room moves to the map that won the vote.
+Deaths respawn after **3000 ms** during the live phase.
 
 ### Search and Destroy
 
@@ -442,6 +446,22 @@ and restarts with five seconds once enough players approve. Results preserve
 players and scores from the round end even if someone leaves. The client sends
 `{t: "continue", roundId}` using the token in `match.continuation`; the server
 identifies the voter from the admitted socket and rejects old round tokens.
+
+**The next map.** When a match is decided (not between S&D rounds, not in TTT or
+Invasion), the footer offers up to three other maps the mode and the players fit
+on, those the room has not played lately first, plus **Same map again**
+(`shared/map-vote.js`). A click votes and approves in one:
+`{t: "continue", roundId, map}`; it can be changed until the countdown ends. The
+countdown is **ten seconds** here, and three once everybody has voted; most votes
+win, on a tie the entry further left. `match.continuation` carries `maps` and
+`mapVotes`. The room then goes back to `waiting` for a moment, sends every member
+the new arena the way a lobby change does (`lobbyConfig` plus map frame) and
+starts again (`LobbyManager._nextArena`): sockets, code, host, human teams, bots
+and difficulties stay. The client releases the old arena and boots the new one
+without a menu or a lobby (`Session._followToNextArena`, `PregameFlow.follow`).
+Only clients that announce `mapVote: true` on admission can do that; with an older
+page in the room the plain approval remains. If the new arena cannot be built, the
+match goes on where it is.
 
 S&D results **between rounds** do not wait for that vote. They continue on their
 own after **6000 ms** (`MODE_RULES.snd.roundResultMs`, sent as
@@ -576,20 +596,20 @@ Authored traps (button standing cell → effect):
 | map | trap | button | effect |
 |---|---|---|---|
 | `minecraft_b5` | TNT (1 use) | 59,43,57 (T room, south wall) | explosion at 45.5,51.2,27.5 (mine station), r 8, 140 dmg |
-| `minecraft_b5` | Lavaflut (1 use) | 59,43,51 (T room, INCINERATOR wall) | lava over the village square x 66–75, z 24–33, y 42 for 8 s |
+| `minecraft_b5` | Lava Flood (1 use) | 59,43,51 (T room, INCINERATOR wall) | lava over the village square x 66–75, z 24–33, y 42 for 8 s |
 | `minecraft_b5` | Lockdown (45 s) | 59,43,56 (T room, west wall) | iron in the corridor gap x 57–58, y 43–44, z 54 for 20 s |
-| `waterworld` | Poolstrom (60 s) | 193,11,10 (traitor hall, east wall) | electrify the east pool x 146–190, y 2–8.5, z 34–66 for 12 s |
-| `waterworld` | Chlorleck (50 s) | 185,11,24 (traitor hall, west wall) | smoke at 156.5/170.5/184.5, 11, 30.5 plus damage on the deck x 146–194, z 26–34 for 14 s |
-| `waterworld` | Tester-Sabotage (40 s) | 183,11,22 (teleport antechamber) | electrify both flume tester volumes for 25 s |
-| `foundry` | Abstich (1 use) | 28,13,77 (South Tower) | lava on the North Forge floor x 56–64, y 14, z 23–29 for 8 s |
-| `foundry` | Kranladung (1 use) | 24,13,76 (South Tower) | explosion at 65.5,14.8,46.5 (Center Crane), r 8, 130 dmg |
-| `foundry` | Turm-Lockdown (45 s) | 28,13,79 (South Tower) | iron in the tower doorway 26, y 12–14, 75 for 20 s |
-| `nuketown` | Busbombe (1 use) | 75,16,50 (moving truck) | explosion inside the school bus at 55.5,17,44.5, r 7, 130 dmg |
+| `waterworld` | Pool Shock (60 s) | 193,11,10 (traitor hall, east wall) | electrify the east pool x 146–190, y 2–8.5, z 34–66 for 12 s |
+| `waterworld` | Chlorine Leak (50 s) | 185,11,24 (traitor hall, west wall) | smoke at 156.5/170.5/184.5, 11, 30.5 plus damage on the deck x 146–194, z 26–34 for 14 s |
+| `waterworld` | Tester Sabotage (40 s) | 183,11,22 (teleport antechamber) | electrify both flume tester volumes for 25 s |
+| `foundry` | Forge Tap (1 use) | 28,13,77 (South Tower) | lava on the North Forge floor x 56–64, y 14, z 23–29 for 8 s |
+| `foundry` | Crane Charge (1 use) | 24,13,76 (South Tower) | explosion at 65.5,14.8,46.5 (Center Crane), r 8, 130 dmg |
+| `foundry` | Tower Lockdown (45 s) | 28,13,79 (South Tower) | iron in the tower doorway 26, y 12–14, 75 for 20 s |
+| `nuketown` | Bus Bomb (1 use) | 75,16,50 (moving truck) | explosion inside the school bus at 55.5,17,44.5, r 7, 130 dmg |
 | `nuketown` | Fallout (50 s) | 75,16,54 (moving truck) | smoke at 46.5/64.5/82.5, 15, 39.5 plus damage on the street x 40–89, z 36–41.5 for 14 s |
-| `nuketown` | Gasleitung (40 s) | 85,16,50 (moving truck) | ground fire on the yellow house porch at 60.5,15,58.5 for 12 s |
-| `bikini_bottom` | Grillbrand (1 use) | 21,16,38 (Krusty Krab kitchen, back wall) | ground fire at 23.5/27.5/24.5, 15.05, 44.5/47.5/51.5 in the dining room (site A) for 12 s |
-| `bikini_bottom` | Flutwelle (45 s) | 36,15,69 (lifeguard hut) | flood the Goo Lagoon beach x 37–45, y 15–16, z 71–80 for 8 s |
-| `bikini_bottom` | Quallenstich (40 s) | 95,15,74 (Treedome drum) | electrify the Jellyfish Fields x 96–112, y 14.5–17, z 68–81 for 10 s, 7 dmg every 450 ms |
+| `nuketown` | Gas Main (40 s) | 85,16,50 (moving truck) | ground fire on the yellow house porch at 60.5,15,58.5 for 12 s |
+| `bikini_bottom` | Grill Fire (1 use) | 21,16,38 (Krusty Krab kitchen, back wall) | ground fire at 23.5/27.5/24.5, 15.05, 44.5/47.5/51.5 in the dining room (site A) for 12 s |
+| `bikini_bottom` | High Tide (45 s) | 36,15,69 (lifeguard hut) | flood the Goo Lagoon beach x 37–45, y 15–16, z 71–80 for 8 s |
+| `bikini_bottom` | Jelly Sting (40 s) | 95,15,74 (Treedome drum) | electrify the Jellyfish Fields x 96–112, y 14.5–17, z 68–81 for 10 s, 7 dmg every 450 ms |
 
 `node tools/ttt-traps-test.mjs` (part of `npm run ttt:test`) checks every
 button on every map (solid floor, air at feet and body, a solid wall behind
@@ -638,10 +658,10 @@ roster cards are omitted; S&D keeps a compact remaining-lives strip on desktop.
 
 In TTT a role chip (`public/js/ui/ttt-controls.js`) shows the role, objective,
 karma and damage factor from the player's own wire row. A dead player or late
-joiner keeps the chip as `ZUSCHAUER · Nächste Runde abwarten` with karma and
+joiner keeps the chip as `SPECTATOR · Wait for the next round` with karma and
 damage factor, without any action prompt or body report; the shared spectator
 card still names the followed player. A death during preparation is undone at the
-round start, so there the chip says `Rundenstart abwarten` and the card
+round start, so there the chip says `Wait for the round to start` and the card
 `ROUND STARTING`. The chip is hidden during the death cut and after the round.
 A mid-round joiner has no death on his row, so like a held Conquest body he gets
 no death cut and no `ELIMINATED` note (`public/js/main.js`).

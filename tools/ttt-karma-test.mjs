@@ -61,10 +61,10 @@ const chip=new TttControls({});
 chip.sync(view.match,view.players.find(row=>row.id==='a'),view.players);
 assert.equal(chip.root.hidden,false);
 assert.deepEqual([chip.roleLabel,chip.info,chip.gearInfo].map(node=>node.textContent),
-  ['ZUSCHAUER','Nächste Runde abwarten','Karma: 870 · Schaden: 88 %']);
+  ['SPECTATOR','Wait for the next round','Karma: 870 · Damage: 88%']);
 assert.ok([chip.report,chip.inspect,chip.pickup,chip.trapButton,chip.drop].every(node=>node.hidden),'no spectator prompts');
 assert.equal(chip.interactAction(),'');
 chip.sync({...view.match,phase:'prep'},view.players.find(row=>row.id==='a'),view.players);
-assert.equal(chip.info.textContent,'Rundenstart abwarten','a preparation death is undone at the round start');
+assert.equal(chip.info.textContent,'Wait for the round to start','a preparation death is undone at the round start');
 chip.dispose();dom.restore();
 console.log('TTT karma: original penalties/rewards, strict damage curve, knife/C4 exceptions, round rebasing, reconnect memory, 450 threshold/60-minute ban, private wire and spectator chip passed.');

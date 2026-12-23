@@ -19,6 +19,7 @@ import {
   isModeMapCompatible,
   isWeaponId,
 } from '../../shared/modes.js';
+import { DEFAULT_QUICK_PLAY, isQuickPlayId } from '../../shared/quick-play.js';
 
 /** Authoritative simulation rate. */
 export const TICK_RATE_HZ = 60;
@@ -130,27 +131,33 @@ export function parseAdmissionFrame(raw) {
   const hasTitanfall = Object.prototype.hasOwnProperty.call(raw, 'titanfall');
   const titanfall = hasTitanfall ? parseContract(raw.titanfall) : null;
   if (hasTitanfall && titanfall === null) return null;
-  const result = parseAdmissionFields(raw, hasMapCache, hasContract, hasTitanfall);
+  // Optional `mapVote`: this client can move to another map on the same socket (server/lobby.js _nextArena).
+  const hasMapVote = Object.prototype.hasOwnProperty.call(raw, 'mapVote');
+  if (hasMapVote && raw.mapVote !== true) return null;
+  const result = parseAdmissionFields(raw, [['mapCache', hasMapCache], ['contract', hasContract],
+    ['titanfall', hasTitanfall], ['mapVote', hasMapVote]].filter(([, has]) => has).map(([key]) => key));
   if (!result) return null;
   return { ...result, ...(hasMapCache ? { mapCache } : {}), ...(hasContract ? { contract } : {}),
-    ...(hasTitanfall ? { titanfall } : {}) };
+    ...(hasTitanfall ? { titanfall } : {}), ...(hasMapVote ? { mapVote: true } : {}) };
 }
 
-function parseAdmissionFields(raw, hasMapCache, hasContract, hasTitanfall = false) {
-  const keys = (list) => [...list, ...(hasMapCache ? ['mapCache'] : []), ...(hasContract ? ['contract'] : []),
-    ...(hasTitanfall ? ['titanfall'] : [])];
+function parseAdmissionFields(raw, optional) {
+  const keys = (list) => [...list, ...optional];
 
   const hasPassword = Object.prototype.hasOwnProperty.call(raw, 'password');
   if (hasPassword && !validLobbyPassword(raw.password)) return null;
   const hasBots = Object.prototype.hasOwnProperty.call(raw, 'bots');
   if (raw.t === 'join' &&
       !Object.prototype.hasOwnProperty.call(raw, 'lobby')) {
-    const expected = keys(hasBots ? ['t', 'name', 'bots'] : ['t', 'name']);
+    const hasQuick = Object.prototype.hasOwnProperty.call(raw, 'quick');
+    const expected = keys(['t', 'name', ...(hasBots ? ['bots'] : []), ...(hasQuick ? ['quick'] : [])]);
     if (!hasExactKeys(raw, expected) || (hasBots && !validBotCount(raw.bots))) return null;
+    if (hasQuick && !isQuickPlayId(raw.quick)) return null;
     return {
       kind: 'quick',
       name: raw.name,
       bots: hasBots ? raw.bots : 0,
+      quick: hasQuick ? raw.quick : DEFAULT_QUICK_PLAY,
       gameMode: DEFAULT_MODE_ID,
       map: null,
       lobby: null,

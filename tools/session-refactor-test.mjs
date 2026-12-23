@@ -57,6 +57,7 @@ try {
   // A same-origin text document allows real module/DOM tests without starting
   // a second game, WebGL renderer, audio graph, or live network session.
   browser = await launchCdpSession(`http://127.0.0.1:${port}/js/ui/hud-support.js`);
+  await browser.page.waitFor(`location.pathname === '/js/ui/hud-support.js'`, { timeoutMs: 20_000, label: 'the module page' });
   const results = await browser.page.evaluate(`(async () => {
     const { HUD } = await import('/js/ui/hud.js');
     const { GameplayUiFlow } = await import('/js/session/gameplay-ui.js');

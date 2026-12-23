@@ -2,6 +2,7 @@ import { MAP_LABELS, MAP_PREVIEWS, modeLabelFor } from '../ui/menu-constants.js'
 import { MAX_BOTS } from '../../../shared/lobby-limits.js';
 import { mapCache } from '../engine/map-cache.js';
 import { loadCssChunk } from '../boot/asset-url.js';
+import { DEFAULT_QUICK_PLAY, isQuickPlayId } from '../../../shared/quick-play.js';
 
 let cachedGetMapMeta = null;
 const loadGetMapMeta = () => cachedGetMapMeta
@@ -104,6 +105,11 @@ export class PregameFlow {
       throw new TypeError('Session makeNet must return a NetClient-compatible object');
     }
     this._net = net;
+    this._listen(net);
+    return net;
+  }
+
+  _listen(net) {
     this._unsubs = [
       // The arena's metadata (Frontier: ~0.2 s of terrain work) is derived
       // while its map frame is still on the wire.
@@ -112,7 +118,40 @@ export class PregameFlow {
       net.on('serverError', (error) => this._handleServerError(net, error)),
       net.on('close', () => this._handleClose(net)),
     ];
-    return net;
+  }
+
+  /**
+   * A finished match moves to another map on the same socket. The room is `waiting` only while it sends
+   * the new arena; no lobby opens. The map frame and then the live state boot it like any other.
+   */
+  follow(state) {
+    const net = this._net;
+    this.detachListeners();
+    this._listen(net);
+    const { mode, name, bots, sensitivity, code } = this._rejoin ?? {};
+    const attempt = {
+      recoveryToken: null, generation: this._generation, net, mode: mode ?? 'join', following: true, directStart: false,
+      name, bots, sensitivity, code, welcome: null, mapBytes: null, lobbyState: state,
+      lobbyShown: false, liveStarted: false, bootCompleted: false,
+    };
+    this._attempt = attempt;
+    this._setPhase('connecting');
+    this._loading?.show('connect', {
+      title: 'NEXT ARENA', status: 'Receiving arena data…',
+      onCancel: () => {
+        if (!this.isActive(attempt)) return;
+        this.abandonRecovery();
+        this._enterMenu();
+      },
+    });
+    net.onMap = (bytes) => {
+      if (!this.isActive(attempt)) return;
+      mapCache.remember(bytes);
+      attempt.mapBytes = bytes;
+      attempt.welcome = net.welcome;
+      this._prewarmMapMeta(net.welcome?.map);
+      this.maybeEnterLive(attempt);
+    };
   }
 
   closeCurrentNet() {
@@ -144,7 +183,9 @@ export class PregameFlow {
     const normalizedBots = Number.isFinite(requestedBots)
       ? Math.max(0, Math.min(MAX_BOTS, Math.round(requestedBots)))
       : fallbackBots;
-    const bots = mode === 'quick' ? Math.max(5, normalizedBots) : normalizedBots;
+    const quick = isQuickPlayId(action.quick) ? action.quick : DEFAULT_QUICK_PLAY;
+    // The other Quick Play modes start as full as shared/quick-play.js says.
+    const bots = mode !== 'quick' ? normalizedBots : quick === DEFAULT_QUICK_PLAY ? Math.max(5, normalizedBots) : 0;
     const sensitivity = Number(action.sensitivity);
     const code = String(action.code || '').trim().toUpperCase();
     const net = this._net;
@@ -204,6 +245,7 @@ export class PregameFlow {
     const opts = { mode, mapCache: mapCache.fingerprints() };
     if (mode !== 'quick') opts.password = password;
     if (mode === 'quick' || mode === 'create') opts.bots = bots;
+    if (mode === 'quick') opts.quick = quick;
     if (mode === 'create') {
       opts.gameMode = action.gameMode;
       opts.map = action.map;
@@ -220,7 +262,8 @@ export class PregameFlow {
       attempt.welcome = welcome;
       this._loading?.update('Receiving arena data…');
       attempt.recoveryToken = null;
-      this._rejoin = { mode: mode === 'quick' ? 'quick' : 'join', code: welcome.lobby?.code, name, sensitivity, bots, password };
+      this._rejoin = { mode: mode === 'quick' ? 'quick' : 'join', code: welcome.lobby?.code, name, sensitivity, bots, password,
+        ...(mode === 'quick' ? { quick } : {}) };
       if (net.latestLobbyState) attempt.lobbyState = net.latestLobbyState;
       if (this.maybeEnterLive(attempt)) return true;
       if (attempt.lobbyState?.phase === 'waiting') {
@@ -384,7 +427,7 @@ export class PregameFlow {
   }
 
   _presentLobby(attempt, state) {
-    if (!this.isActive(attempt) || attempt.liveStarted) return;
+    if (!this.isActive(attempt) || attempt.liveStarted || attempt.following) return;
     this._loading?.hide();
     this._setPhase('lobby');
     try {
@@ -435,7 +478,7 @@ export class PregameFlow {
     const attempt = this._attempt;
     if (!attempt || attempt.net !== net || !this.isActive(attempt)) return;
     const phase = this._getPhase();
-    if (phase === 'lobby') {
+    if (phase === 'lobby' || (attempt.following && phase === 'connecting')) {
       void this.recover();
     } else if (phase === 'connecting' && attempt.recoveryToken == null) {
       this._enterMenu('connection lost. Please try again.');

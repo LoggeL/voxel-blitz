@@ -21,6 +21,7 @@ import { prepareBattlefield, prepareBattlefieldAsync, warmConquestRoom, warmGrou
 import { coalesceTick, linkMeasured, resetHeldTicks, tickSent, tickSettled, ticksRead } from './protocol/tick-backlog.js';
 import { serializeTick, tickTextFor } from './protocol/snapshot.js';
 import { SNAPSHOT_RATES } from '../shared/networking.js';
+import { QUICK_PLAY } from '../shared/quick-play.js';
 import { TICK_MS, parseAdmissionFrame, parseBuyFrame, parseConquestIntent, parseTitanfallIntent, sanitizeName } from './protocol/admission.js';
 
 const MAX_CONNECTIONS = 256;
@@ -178,7 +179,11 @@ async function main() {
       if (!c.careerErrorLogged) console.error('[career] reward failed:', error.message);
       c.careerErrorLogged = true;
     }
-    if (obj.t === 'welcome' || obj.t === 'lobbyConfig') resetHeldTicks(c);
+    if (obj.t === 'welcome' || obj.t === 'lobbyConfig') {
+      // Another world: nothing held back counts any more, and its first snapshot is sent in full.
+      resetHeldTicks(c);
+      c.lastTick = null;
+    }
     if (obj.t === 'tick') return sendTick(c, obj);
     // Titanfall's self frame belongs to the tick before it: skipped along with it.
     if (obj.t === 'tfs' && c.heldTick) return true;
@@ -190,6 +195,7 @@ async function main() {
     sendFrame,
     closeClient,
     tickMs: TICK_MS,
+    prepareMap: id => mapPreparation(id),
   });
 
   const build = buildInfo();
@@ -255,7 +261,7 @@ async function main() {
       }
       if (route === '/api/lobbies' && req.method === 'GET') {
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-        res.end(JSON.stringify({ lobbies: manager.list() }));
+        res.end(JSON.stringify({ lobbies: manager.list(), quick: manager.quickPlayers() }));
         return;
       }
       // Pass the original target through: staticHandler owns decoding and root
@@ -409,13 +415,19 @@ async function main() {
           meta.clientContract = admission.contract ?? 0;
           // Titanfall wire contract of the tab's code (0 = a tab from before titanfall).
           meta.clientTitanfall = admission.titanfall ?? 0;
+          meta.mapVote = admission.mapVote === true;
           meta.mastery = masteryView(profile?.mastery);
           // Authoritative level for the Conquest kit unlocks (guests without a career are level 1).
           meta.careerLevel = profile ? careerLevel(profile.xp) : 1;
           // Career XP for the Conquest result screen's level bar (null: a guest without a career).
           meta.careerXp = profile && Number.isFinite(profile.xp) ? profile.xp : null;
           if (admission.kind === 'quick') {
-            admitted = manager.quickPlay(meta, name, admission.bots);
+            const preparing = QUICK_PLAY[admission.quick].maps.map(mapPreparation).find(Boolean);
+            if (preparing) {
+              clearTimeout(joinTimer);
+              await preparing;
+            }
+            admitted = manager.quickPlay(meta, name, admission.bots, admission.quick);
           } else if (admission.kind === 'create') {
             const preparing = mapPreparation(admission.map);
             if (preparing) {
@@ -517,7 +529,7 @@ async function main() {
           return;
         }
         if (msg.t === 'continue') {
-          manager.approveContinuation(meta, msg.roundId);
+          manager.approveContinuation(meta, msg.roundId, msg.map);
           return;
         }
         if (msg.t === 'input') {
