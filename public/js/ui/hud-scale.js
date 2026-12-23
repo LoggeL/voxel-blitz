@@ -23,9 +23,9 @@ export function hudSizeStep(value) {
   return Math.min(HUD_SIZE.max, Math.max(HUD_SIZE.min, Math.round(number / HUD_SIZE.step) * HUD_SIZE.step));
 }
 
-/** The largest size that window holds, in percent. The touch layout is fitted around thumbs and never grows. */
-export function hudSizeLimit(width, height, touch = false) {
-  if (touch || !(width > 0) || !(height > 0)) return HUD_SIZE.standard;
+/** The largest size that window holds, in percent. */
+export function hudSizeLimit(width, height) {
+  if (!(width > 0) || !(height > 0)) return HUD_SIZE.standard;
   const room = Math.floor(100 * Math.min(width / HUD_ROOM.width, height / HUD_ROOM.height));
   return Math.min(HUD_SIZE.max, Math.max(HUD_SIZE.standard, room));
 }
@@ -46,10 +46,10 @@ export class HudSize {
   }
 
   /** The largest size this window holds, in percent. */
-  get limit() {
-    return hudSizeLimit(globalThis.innerWidth, globalThis.innerHeight,
-      !!globalThis.document?.documentElement?.classList?.contains?.('vb-touch-mode'));
-  }
+  get limit() { return hudSizeLimit(globalThis.innerWidth, globalThis.innerHeight); }
+
+  /** The touch layout is fitted around the on-screen buttons, which do not scale with it: it keeps its size. */
+  get fixed() { return !!globalThis.document?.documentElement?.classList?.contains?.('vb-touch-mode'); }
 
   set(value) {
     const next = hudSizeStep(value);
@@ -63,10 +63,11 @@ export class HudSize {
 
   /** Again after a resize and when the touch layout comes or goes. */
   apply() {
-    const scale = Math.min(this.value, this.limit) / 100;
+    const scale = this.fixed ? 1 : Math.min(this.value, this.limit) / 100;
     if (scale === this.scale) return;
     this.scale = scale;
-    const style = globalThis.document?.documentElement?.style;
+    const root = globalThis.document?.documentElement, style = root?.style;
+    root?.classList?.toggle?.('vb-hud-large', scale > 1);
     if (scale === 1) style?.removeProperty?.('--hud-scale');
     else style?.setProperty?.('--hud-scale', String(scale));
     for (const listener of [...this.listeners]) listener(scale);

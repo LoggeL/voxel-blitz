@@ -13,18 +13,30 @@
   .tf-dash, .tf-health, .tf-abilities, .tf-smoke, .tf-dead),
 .invb > :is(.invb-toast, .invb-verdict, .invb-card, .invb-bar),
 .vb-cq-tips,
-:is(.inv-top, .inv-radio, .inv-relic, .inv-xok, .xb-gauge, .xb-warn, .vbi-tut, .vbi-tut-toast),
+:is(.inv-top, .inv-radio, .inv-relic, .inv-xok, .invx-calls-notice, .xb-gauge, .xb-warn, .vbi-tut, .vbi-tut-toast),
 :is(.vb-ttt-controls, .vb-ttt-radar-panel) {
   zoom: var(--hud-scale, 1);
 }
 
 /* Where a larger part would meet something that keeps its size, or run out of height (all in HUD pixels). */
-html:not(.vb-touch-mode) .cq-restricted { top: max(24%, 160px); }
-html:not(.vb-touch-mode) .cq-mortar-map { width: min(100%, var(--hud-h) - 450px); justify-self: center; }
+html.vb-hud-large .cq-restricted { top: max(24%, 160px); }
+html.vb-hud-large .cq-mortar-map { width: min(100%, var(--hud-h) - 450px); justify-self: center; }
 /* The tank's hull gauge above the prompt is drawn in window pixels. */
-html:not(.vb-touch-mode) .vb-conquest-hud[data-seated="tank"]:not([data-vehicle-view="driver"]) .cq-interact { bottom: calc(140px - 168px * (var(--hud-scale, 1) - 1)); }
+html.vb-hud-large .vb-conquest-hud[data-seated="tank"]:not([data-vehicle-view="driver"]) .cq-interact { bottom: calc(140px - 168px * (var(--hud-scale, 1) - 1)); }
+/* So is the driver's console below it: a smaller prompt must not sink into it. */
+html:not(.vb-touch-mode) .vb-conquest-hud[data-vehicle-view="driver"] .cq-interact { bottom: calc(max(158px, 158px / var(--hud-scale, 1))); }
+/* The first-match tip beside the wide doctrine vote. */
+html.vb-hud-large body.has-encore .vbi-tut { width: min(238px, max(180px, (var(--hud-w) - 690px) / 2 - 30px)); }
+/* Titanfall without its cockpit: fewer kill feed rows above the SMOKE chip, the rodeo prompt clear of the tactical. */
+@media (max-height: 1100px) {
+  html.vb-hud-large body[data-titanfall="titan"] #killfeed > :nth-child(n+3) { display: none; }
+}
+@media (max-height: 860px) {
+  html.vb-hud-large body[data-titanfall="titan"] #killfeed > :nth-child(n+2) { display: none; }
+}
+html.vb-hud-large .tf-rodeo { bottom: min(168px, var(--hud-h) - 466px); }
 /* The board keeps its size and starts below the ticket bar. */
-html:not(.vb-touch-mode) #scoreboard.vb-mode-scoreboard[data-mode="conquest"] {
+html.vb-hud-large #scoreboard.vb-mode-scoreboard[data-mode="conquest"] {
   --below: calc((max(14px, env(safe-area-inset-top)) + 84px) * var(--hud-scale, 1));
   top: var(--below); max-height: calc(100dvh - var(--below) - 14px);
 }

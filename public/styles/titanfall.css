@@ -248,7 +248,7 @@ body[data-titanfall-wrist] .tf-hud .tf-tactical { display: none !important; }
 .tf-call[data-kind="embark"]::after { background: var(--tf-ok); }
 .tf-battery {
   position: absolute;
-  left: 256px;
+  left: 278px;
   bottom: 22px;
   display: flex;
   align-items: center;
