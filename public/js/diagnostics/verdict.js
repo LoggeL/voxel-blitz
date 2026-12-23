@@ -78,11 +78,12 @@ export function estimateProcessor(workMs) {
   return Object.fromEntries(Object.entries(WAVE).map(([tier, wave]) => [tier, wave.scriptMs * workMs / REFERENCE.workMs]));
 }
 
-/** Ping of a match split into the line and the wait inside the page. */
+/** Ping of a match split into the line and the wait inside the page: measured, or concluded when the frames were slow too. */
 export function splitPing(match, link) {
   if (!finite(match?.pingMs)) return null;
   const line = [match.linkMs, link?.medianMs].find(finite) ?? null;
-  const wait = finite(match.queueMs) ? match.queueMs : line === null ? null : Math.max(0, match.pingMs - line);
+  const slow = (match.worst ?? match).fps < 1.5 * 1000 / LIMITS.frame.bad;
+  const wait = finite(match.queueMs) ? match.queueMs : line === null || !slow ? null : Math.max(0, match.pingMs - line);
   return { pingMs: match.pingMs, lineMs: line, waitMs: wait };
 }
 

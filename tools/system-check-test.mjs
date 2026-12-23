@@ -74,6 +74,7 @@ for (const split of [{ linkMs: 30, queueMs: 4970 }, {}]) {
   assert.match(friend.text, /line answers in 30 ms/);
   assert.match(friend.report, /Connection \(ok\)/);
 }
+assert.doesNotMatch(check(sample({ match: match(59, { pingMs: 795 }) })).report, /waiting/, 'a smooth match does not blame the computer for its ping');
 // Slow frames with little script are the graphics card's, whatever the estimate said.
 assert.equal(check(sample({ graphics: gpu(3), match: match(14, { scriptMs: 9 }) })).limit, 'graphics');
 assert.equal(check(sample({ match: match(60) })).limit, 'none');
