@@ -58,7 +58,13 @@ const PROBE = `(() => {
   };
   const NativeSocket = window.WebSocket;
   window.WebSocket = class extends NativeSocket {
-    constructor(...a) { super(...a); this.addEventListener('message', e => { P.wire += typeof e.data === 'string' ? e.data.length : e.data.byteLength ?? e.data.size ?? 0; P.messages = (P.messages || 0) + 1; }); }
+    constructor(...a) { super(...a); this.addEventListener('message', e => { P.wire += typeof e.data === 'string' ? e.data.length : e.data.byteLength ?? e.data.size ?? 0; P.messages = (P.messages || 0) + 1; P.room(e.data); }); }
+  };
+  // How fast the room's clock runs: below 1 the machine starves the server and the frame rates of the pass say little.
+  P.room = text => {
+    if (P.mode === 'off' || typeof text !== 'string' || !text.startsWith('{"t":"tick"')) return;
+    const now = parseFloat(text.slice(text.lastIndexOf('"now":') + 6, text.lastIndexOf('"now":') + 30)), at = performance.now();
+    if (now > 0) { P.first ??= [now, at]; P.newest = [now, at]; }
   };
   const raf = window.requestAnimationFrame.bind(window);
   const pending = [];
@@ -100,7 +106,7 @@ const PROBE = `(() => {
     }
   };
   P.countOff = () => { for (const name of COUNTED) delete P.gl[name]; };
-  P.start = mode => { Object.assign(P, { cpu: [], gap: [], gpu: [], wire: 0, messages: 0, frames: 0, last: 0, mode, at: performance.now(), heap: performance.memory?.usedJSHeapSize ?? 0 }); if (mode === 'count') P.countOn(); };
+  P.start = mode => { Object.assign(P, { cpu: [], gap: [], gpu: [], wire: 0, messages: 0, frames: 0, last: 0, first: null, newest: null, mode, at: performance.now(), heap: performance.memory?.usedJSHeapSize ?? 0 }); if (mode === 'count') P.countOn(); };
   P.stop = () => {
     const mode = P.mode; P.mode = 'off'; if (mode === 'count') P.countOff();
     const sum = list => { const s = [...list].sort((a, b) => a - b), at = p => s.length ? +s[Math.min(s.length - 1, Math.floor(s.length * p))].toFixed(2) : null;
@@ -110,6 +116,7 @@ const PROBE = `(() => {
     if (mode === 'gpu') out.gpu = sum(P.gpu);
     if (mode === 'count') { out.perFrame = {}; for (const [k, v] of Object.entries(P.count)) out.perFrame[k] = +(v / Math.max(1, P.frames)).toFixed(1); }
     out.wireKBs = +(P.wire / seconds / 1024).toFixed(1); out.messagesPerS = +(P.messages / seconds).toFixed(1);
+    out.roomPace = P.first && P.newest[1] > P.first[1] ? +((P.newest[0] - P.first[0]) / (P.newest[1] - P.first[1])).toFixed(2) : null;
     return out;
   };
 })()`;
@@ -190,12 +197,16 @@ async function main() {
 
     const measure = async (name, { before = async () => {}, shooting = false } = {}) => {
       const scene = result.scenes[name] = {};
+      const mainThreadCpu = async () => (await page.send('Performance.getMetrics')).metrics.find(m => m.name === 'TaskDuration').value * 1000;
+      await page.send('Performance.enable', { timeDomain: 'threadTicks' });
       const pass = async (mode, seconds, key) => {
         await before(); await stand();
         if (shooting) await fire(true);
+        const cpuBefore = await mainThreadCpu();
         await ev(`window.__perf.start('${mode}')`);
         await sleep(seconds * 1000);
         scene[key] = await ev('window.__perf.stop()');
+        scene[key].threadMsPerFrame = +((await mainThreadCpu() - cpuBefore) / Math.max(1, scene[key].frames)).toFixed(2);
         if (shooting) await fire(false);
         scene[key].units = await ev('window.__vb.stats.invasion?.units.filter(u => u.present).length');
       };
@@ -218,7 +229,15 @@ async function main() {
         await page.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE });
         await sleep(1500);
         if (shooting) await fire(true);
+        const cpuBefore = await mainThreadCpu();
         await ev(`window.__perf.start('run')`); await sleep(SECONDS * 1000); scene.throttled = await ev('window.__perf.stop()');
+        // CPU time, not wall time: the number that a busy machine does not change much.
+        scene.throttled.threadMsPerFrame = +((await mainThreadCpu() - cpuBefore) / Math.max(1, scene.throttled.frames)).toFixed(2);
+        if (PROFILE) {
+          await page.send('Profiler.enable'); await page.send('Profiler.setSamplingInterval', { interval: 500 }); await page.send('Profiler.start');
+          await ev(`window.__perf.start('run')`); await sleep(SECONDS * 1000); scene.throttledProfiled = await ev('window.__perf.stop()');
+          fs.writeFileSync(path.join(OUT, `${name}-throttled.cpuprofile`), JSON.stringify((await page.send('Profiler.stop', {}, 120_000)).profile));
+        }
         // A backlog of messages shows here long before it shows anywhere else.
         scene.throttled.net = await ev(`(() => { const n = window.__vb.stats.network; return n ? { ...n, pingHistory: n.pingHistory.slice(-12) } : { pingMs: window.__vb.stats.ping }; })()`);
         if (shooting) await fire(false);
@@ -227,7 +246,7 @@ async function main() {
       const s = await ev(`(() => { const s = window.__vb.stats; return { wave: s.invasion?.state?.wave, phase: s.invasion?.state?.phase, geometries: s.geometries, textures: s.textures, heapMB: Math.round(performance.memory.usedJSHeapSize / 1e6), sceneObjects: s.sceneObjects, view: s.invasion?.view }; })()`);
       Object.assign(scene, { info: s });
       const f = scene.free, t = scene.throttled, c = scene.calls.perFrame;
-      log(`${name}: ${f.units} units | fps ${f.fps} cpu ${f.cpu.mean}/${f.cpu.p95} ms | gpu ${scene.gpuPass?.gpu?.mean ?? '-'} ms | ${c.draws} draws ${Math.round(c.triangles / 1000)}k tris ${c.uploadKB} KB up | ${f.wireKBs} KB/s wire | x${THROTTLE}: fps ${t?.fps ?? '-'} cpu ${t?.cpu.mean ?? '-'}/${t?.cpu.p95 ?? '-'} p95 gap ${t?.gap.p95 ?? '-'} ping ${t?.net?.pingMs ?? '-'} msg/s ${t?.messagesPerS ?? '-'}`);
+      log(`${name}: ${f.units} units | fps ${f.fps} cpu ${f.cpu.mean}/${f.cpu.p95} ms | gpu ${scene.gpuPass?.gpu?.mean ?? '-'} ms | ${c.draws} draws ${Math.round(c.triangles / 1000)}k tris ${c.uploadKB} KB up | ${f.wireKBs} KB/s wire | x${THROTTLE}: fps ${t?.fps ?? '-'} cpu ${t?.cpu.mean ?? '-'}/${t?.cpu.p95 ?? '-'} p95 gap ${t?.gap.p95 ?? '-'} ping ${t?.net?.pingMs ?? '-'} msg/s ${t?.messagesPerS ?? '-'} room pace ${t?.roomPace ?? '-'} thread ${f.threadMsPerFrame}/${t?.threadMsPerFrame ?? '-'} ms a frame`);
     };
 
     await base0();
