@@ -25,6 +25,7 @@ export { BastionStragglers } from '../ui/bastion-stragglers.js';
 export { TeamPingsHud } from '../ui/team-pings.js';
 export { LocalPlayer } from '../player/local-player.js';
 export { Killcam } from '../player/killcam.js';
+export { MatchScene } from '../player/match-scene.js';
 export { DEATH_HEAD, deathFadeOpacity } from '../player/death-head-cam.js';
 export { DeathFade } from '../ui/death-fade.js';
 export { SpectatorCamera } from '../player/spectator-camera.js';

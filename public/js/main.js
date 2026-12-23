@@ -291,6 +291,7 @@ class Game {
         },
         onRunEvent: (event) => this.runHud?.handleEvent(event),
         onTick: (snapshot, phase) => this.receiveTick(snapshot, phase),
+        onScene: (scene) => this.matchScene?.receive(scene),
         onGameplayInputDisabled: () => {
           this.player?.setGameplayInputEnabled(false);
           this.weapon?.clearIntents();
@@ -824,6 +825,10 @@ class Game {
       createVehicleView: (options) => new rt.VehicleView(options),
       batchBodies: welcome.gameMode !== 'titanfall',
       presentation: (options) => this.titanfall?.createReplayPresentation?.({ ...options, THREE: rt.THREE }) ?? null });
+    // The scene of the match plays through the killcam; the result waits for it.
+    this.matchScene = new rt.MatchScene({ killcam: this.killcam, reducedMotion: () => displaySettings().reducedMotion,
+      cosmeticsOf: id => this.playersCache?.find(row => row.id === id)?.cosmetics ?? null });
+    this.hud.setupMatchScene((match, serverNow) => this.matchScene?.holds(match, serverNow) === true);
     this.deathFade = new rt.DeathFade();
     this._deathAt = null;
     this.worldview.addCharacterRoots?.(this.liveAvatarsGroup, this.rig.root, this.killcam.actors);
@@ -1070,7 +1075,7 @@ class Game {
       applyReticle(this._liveReticle);
     }
     this.ownBody?.setCosmetics(self?.cosmetics);
-    if (self?.state !== 'dead') this.killcam?.stop();
+    if (self?.state !== 'dead' && !this.matchScene?.clip) this.killcam?.stop();
     this.playersCache = presented;
     this._tttSnapshotAt = performance.now();
     this.serverNow = Number.isFinite(snapshot.serverNow) ? snapshot.serverNow : null;
@@ -2206,6 +2211,8 @@ class Game {
     this.runHud?.dispose();
     this.tttControls?.dispose();this.tttControls=null;
     this.bastionStragglers?.dispose(); this.bastionStragglers = null;
+    this.matchScene?.end();
+    this.matchScene = null;
     this.killcam?.dispose();
     this.killcam = null;
     this.deathFade?.dispose();

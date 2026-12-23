@@ -86,6 +86,7 @@ export class HUD {
   get settingsOpen() { return this.settings.isOpen; }
 
   setupMatchContinuation(onContinue) { this.gameplay.match.result.onContinue = onContinue; }
+  setupMatchScene(hold) { this.gameplay.match.sceneHold = hold; }
 
   buildMenu(callback) { return this.menu.buildMenu(callback); }
   showJoinState(message, tone = '') { return this.menu.showJoinState(message, tone); }

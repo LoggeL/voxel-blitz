@@ -189,6 +189,7 @@ export class Session {
       : null;
     this.onRunEvent = typeof hooks.onRunEvent === 'function' ? hooks.onRunEvent : null;
     this.onTick = typeof hooks.onTick === 'function' ? hooks.onTick : null;
+    this.onScene = typeof hooks.onScene === 'function' ? hooks.onScene : null;
     this.onGameplayInputDisabled = typeof hooks.onGameplayInputDisabled === 'function'
       ? hooks.onGameplayInputDisabled
       : null;
@@ -650,7 +651,7 @@ export class Session {
     this.onDisconnect = null;
     this.onRunEvent = null;
     this.onGameplayEvent = null;
-    this.onTick = null;
+    this.onTick = this.onScene = null;
     this.onGameplayInputDisabled = null;
     this.onGameplayInputEnabled = null;
     this.onMenuBuilt = null;
@@ -685,6 +686,9 @@ export class Session {
           return;
         }
         if (typeof this.onTick === 'function') this.onTick(snapshot, this._phase);
+      }),
+      net.on('scene', (scene) => {
+        if (!this._tornDown && net === this.net && this._phase === 'live') this.onScene?.(scene);
       }),
       net.on('serverError', (error) => {
         if (net === this.net) this._lastServerError = typeof error?.msg === 'string' ? error.msg : null;

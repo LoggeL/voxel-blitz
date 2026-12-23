@@ -1038,6 +1038,9 @@ export class NetClient {
       case 'pings':
         this._emit('pings', immutableWireCopy({ l: msg.l }));
         break;
+      case 'scene':
+        this._emit('scene', msg);
+        break;
       case 'pong': {
         const atMs = now();
         const rttMs = this._timing.resolvePong(msg.nonce, atMs, msg.link);

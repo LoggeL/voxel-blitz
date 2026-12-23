@@ -25,6 +25,7 @@ import { vehicleDef, mountAim } from '../../../shared/vehicle-defs.js';
 import { raycastVoxels } from '../../../shared/raycast.js';
 import { withShapes } from '../../../shared/world/voxel-shapes.js';
 import { groundViewAccessor } from '../../../shared/world/ground-field.js';
+import { standingView } from './match-scene.js';
 
 /** Replay dust slots: one small particle field while a replay runs. */
 const REPLAY_PARTICLES = 1024;
@@ -32,6 +33,8 @@ const REPLAY_PARTICLES = 1024;
 // Replay tail after the clip end, plus slack for the respawn snapshot's latency.
 const TAIL_MS = 300;
 const RESPAWN_SLACK_MS = 200;
+/** The scene of the match ignores the skip control this long: hands are still busy with the match's end. */
+const SCENE_SKIP_AFTER_MS = 500;
 /** Replay view of a seat, best first: the hull stays in the picture (chase), else over the gun, else the seat's own. */
 const REPLAY_SEAT_VIEWS = Object.freeze(['chase', 'mount', 'passenger', 'gimbal', 'cockpit']);
 
@@ -130,15 +133,16 @@ export class Killcam {
     this.camera = new THREE.PerspectiveCamera(80, 1, 0.04, 1500);
     this.camera.rotation.order = 'YXZ';
     this.actors.add(this.camera);
+    this._raycast = (origin, direction, distance) => {
+      const hit = raycastVoxels(this.getBlock,
+        origin.x, origin.y, origin.z, direction.x, direction.y, direction.z, distance);
+      // As WorldView.pickCameraRay: the boom looks past slender shaped parts by their fill.
+      if (hit?.sub) hit.fill = this.getBlock.shapeAt(hit.x, hit.y, hit.z).fill;
+      return hit;
+    };
     // Seated killers and followed hulls: the stock seat cameras, wall-safe against the replay terrain.
     this.seatCamera = new VehicleCamera({ camera: this.camera, storage: null, getBaseFov: () => this._baseFov,
-      raycast: (origin, direction, distance) => {
-        const hit = raycastVoxels(this.getBlock,
-          origin.x, origin.y, origin.z, direction.x, direction.y, direction.z, distance);
-        // As WorldView.pickCameraRay: the boom looks past slender shaped parts by their fill.
-        if (hit?.sub) hit.fill = this.getBlock.shapeAt(hit.x, hit.y, hit.z).fill;
-        return hit;
-      } });
+      raycast: this._raycast });
     this._seatKey = null;
     this.root = document.createElement('section');
     this.root.className = 'vb-killcam hidden';
@@ -148,18 +152,53 @@ export class Killcam {
       <div class="vb-killcam-top"><span>REPLAY</span><b>KILLCAM</b><span class="vb-killcam-time"></span></div>
       <div class="vb-killcam-bottom"><span class="vb-killcam-name"></span><span class="vb-killcam-weapon"></span>
       <button type="button" id="killcam-skip">SKIP REPLAY <small></small></button>
-      <div class="vb-killcam-progress"><i></i></div></div>`;
+      <div class="vb-killcam-progress"><i></i></div></div>
+      <div class="vb-scene-line" hidden><b></b><span></span></div>`;
     this.scope = createSniperScope(this.root, 'killcam-');
     this.scopeActive = false;
     document.body.append(this.root);
     this.timeLabel = this.root.querySelector('.vb-killcam-time');
     this.hitmarker = this.root.querySelector('.vb-killcam-hitmarker');
     this.progress = this.root.querySelector('.vb-killcam-progress i');
+    this.sceneLine = this.root.querySelector('.vb-scene-line');
     this.root.querySelector('button').addEventListener('click', () => this.stop());
+    // The scene of the match has no button: a tap anywhere skips it.
+    this.root.addEventListener('pointerdown', (event) => {
+      if (this.clip?.scene && event.pointerType !== 'mouse') this._skipScene();
+    });
     this._onKey = event => {
-      if (this.active && !event.defaultPrevented && !isTypingTarget(event.target) && matchesBinding(event, 'skipReplay')) { event.preventDefault(); this.stop(); }
+      if (event.defaultPrevented || isTypingTarget(event.target) || !matchesBinding(event, 'skipReplay')) return;
+      // The key still held from the skip must not press the button of the result behind it.
+      if (event.repeat && this._sceneSkipped) { event.preventDefault(); return; }
+      this._sceneSkipped = false;
+      if (!this.active) return;
+      event.preventDefault();
+      if (!this.clip.scene) this.stop();
+      else if (!event.repeat) this._sceneSkipped = this._skipScene();
     };
     document.addEventListener('keydown', this._onKey);
+  }
+
+  /** Play a clip made elsewhere (the scene of the match, match-scene.js) from its first frame. */
+  play(clip) {
+    this.stop();
+    this.clip = clip;
+    this.replayStart = clip.start;
+    if (clip.scene.still) {
+      clip.still = standingView(clip.scene.focus, { raycast: this._raycast,
+        solidAt: (x, y, z) => this.getBlock(x, y, z) > 0,
+        from: clip.frames[0].players.find(row => row.id === clip.scene.actor && row.vehicleId === null) ?? null });
+    }
+    try { this._activate(); } catch (error) { this.stop(); throw error; }
+    return true;
+  }
+
+  plays(clip) { return this.active && this.clip === clip; }
+
+  _skipScene() {
+    if (this.now() - this.started < SCENE_SKIP_AFTER_MS) return false;
+    this.stop();
+    return true;
   }
 
   /**
@@ -168,6 +207,7 @@ export class Killcam {
    * before the server respawn.
    */
   start(deathEvent, mode, { delayMs = 0 } = {}) {
+    if (this.clip?.scene) return false;
     const clip = this.history.clip(deathEvent, mode);
     if (!clip) return false;
     this.stop();
@@ -209,6 +249,12 @@ export class Killcam {
     this.active = true;
     this.group.visible = true;
     this.root.classList.remove('hidden');
+    this.root.classList.toggle('is-scene', !!clip.scene);
+    this.sceneLine.hidden = !clip.scene;
+    if (clip.scene) {
+      this.sceneLine.querySelector('b').textContent = clip.scene.name;
+      this.sceneLine.querySelector('span').textContent = clip.scene.deed;
+    }
     this._syncSkipLabel();
     document.body.classList.add('is-replaying');
     this.root.querySelector('.vb-killcam-name').textContent = clip.name;
@@ -228,8 +274,8 @@ export class Killcam {
       } catch (error) { this.vehicles = null; console.warn('[vb] killcam vehicles', error); }
     }
     // Large maps stream chunks around the view: load the replay's ground before its first frame.
-    const first = replaySubject(clip, sampleKillcam(clip, this.replayStart, this.replayStart));
-    const at = first?.kind === 'seat' ? first.row : first?.target;
+    const first = clip.still ? null : replaySubject(clip, sampleKillcam(clip, this.replayStart, this.replayStart));
+    const at = clip.still ?? (first?.kind === 'seat' ? first.row : first?.target);
     if (at && [at.x, at.z].every(Number.isFinite)) this.worldview?.setViewPosition?.({ x: at.x, y: at.y, z: at.z });
     const rim = this.worldview?.rim ?? null;
     this.tracers = new TracerFX(this.group, rim ? withShapes(rim.wrap(this.getBlock), this.getBlock) : this.getBlock, () => {});
@@ -269,14 +315,14 @@ export class Killcam {
     if (elapsed >= duration + TAIL_MS) { this.stop(); return false; }
     const pads = typeof navigator !== 'undefined' ? navigator.getGamepads?.() || [] : [];
     const pressed = Array.from(pads).some(pad => pad?.buttons?.[0]?.pressed);
-    if (pressed && !this.padHeld) { this.stop(); return false; }
+    if (pressed && !this.padHeld && (!this.clip.scene || elapsed >= SCENE_SKIP_AFTER_MS)) { this.stop(); return false; }
     this.padHeld = pressed;
     const sample = sampleKillcam(this.clip, this.replayStart + elapsed, this.previousTime);
     this.previousTime = sample.time;
     this.sample = sample;
     this.clip.terrain?.apply(sample.terrain);
     this.worldview?.updateReplayTerrain(sample.terrain);
-    const subject = replaySubject(this.clip, sample);
+    const { still } = this.clip, subject = still ? { kind: 'still', target: null } : replaySubject(this.clip, sample);
     if (!subject) { this.stop(); return false; }
     this._baseFov = fov;
     // Hulls first: a seat camera rides this frame's presented pose.
@@ -286,6 +332,14 @@ export class Killcam {
     }
     if (subject.kind === 'seat') return this._updateSeat(dt, aspect, subject, sample, elapsed);
     this._leaveSeat();
+    if (still) {
+      this.camera.position.set(still.x, still.y, still.z);
+      this.camera.rotation.set(still.pitch, still.yaw, 0, 'YXZ');
+      if (this.camera.aspect !== aspect || this.camera.fov !== fov) {
+        this.camera.aspect = aspect; this.camera.fov = fov; this.camera.updateProjectionMatrix();
+      }
+      return this._presentAside(dt, sample, elapsed);
+    }
     const target = subject.target;
     const lean = leanEyeOffset(target.leanT || 0, target.yaw, target.crouch ? 1 : 0);
     this.camera.position.set(target.x + lean.x, target.y + stanceEye(EYE_HEIGHT, target.crouch, target.proneT) + lean.y,
@@ -344,6 +398,11 @@ export class Killcam {
     this.seatCamera.update(dt, { row, seatId: subject.seatId, aimYaw: subject.aimYaw, aimPitch: subject.aimPitch });
     const firstPerson = this.seatCamera.firstPerson || this.seatCamera.sight;
     this.vehicles?.setLocalView(firstPerson ? { id: row.id, seatId: subject.seatId, sight: this.seatCamera.sight } : null);
+    return this._presentAside(dt, sample, elapsed);
+  }
+
+  /** A view that is nobody's eye: no scope, no weapon in hand. */
+  _presentAside(dt, sample, elapsed) {
     this.scopeActive = false;
     this.scope.classList.toggle('active', false);
     if (this.rig) this.rig.root.visible = false;
@@ -378,6 +437,11 @@ export class Killcam {
         if (event.type === 'quarry') {
           if (!event.expired) this.audio?.quarryImpact?.(event.block, at);
         } else this.audio?.explosion?.(at, event.type);
+      } else if (event.kind === 'vehicle_destroyed') {
+        // The hull's own row turns to a wreck; the replay adds the blast.
+        const [x, y, z] = event.pos;
+        this.projectiles.explode({ type: 'rocket', x, y: y + 1, z, radius: event.blastRadius || 6 });
+        this.audio?.vehicleDestruction?.(event.pos, event.vehicleType);
       } else if (event.kind === 'hit') {
         // The replay looks through the killer's eye: wounds they took would sit on the lens.
         if (event.victim !== this.clip.killer) this.impacts.impact(event);

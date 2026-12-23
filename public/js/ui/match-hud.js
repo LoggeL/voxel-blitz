@@ -55,6 +55,8 @@ export class MatchHud {
     this.onPlayers = onPlayers;
     this.readModel = readModel;
     this.result = resultOverlay || new MatchResultOverlay();
+    /** (match, serverNow) => the scene of the match still plays: the result waits. */
+    this.sceneHold = null;
     this.playerStatus = new PlayerStatusStrip();
 
     this.dom = {};
@@ -252,7 +254,8 @@ export class MatchHud {
 
     const sNow = Number.isFinite(serverNow) && serverNow > 0 ? serverNow : Date.now();
     this._latestServerNow = sNow;
-    this.result.update(match, selfRow, this._latestPlayers, sNow);
+    if (this.sceneHold?.(match, sNow)) this.result.hide();
+    else this.result.update(match, selfRow, this._latestPlayers, sNow);
     let clockText = '';
     let isUrgentBomb = false;
 

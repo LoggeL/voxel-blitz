@@ -1,6 +1,6 @@
 import { WEAPON_IDS } from '../../../shared/combatmath.js';
 import { normalizeCosmeticLoadout } from '../../../shared/career.js';
-import { KILLCAM, supportsKillcam, killcamWeaponAllowed } from '../../../shared/killcam-rules.js';
+import { KILLCAM, REPLAY_EVENT_KINDS, supportsKillcam, killcamWeaponAllowed } from '../../../shared/killcam-rules.js';
 import { copySmokeFields } from '../../../shared/smoke-rules.js';
 import { STRUCTURE_EVENT_KINDS } from '../../../shared/structure.js';
 
@@ -14,8 +14,7 @@ const VEHICLE_LINEAR = ['x', 'y', 'z'];
 const VEHICLE_ANGLES = ['yaw', 'pitch', 'roll', 'legYaw', 'turretYaw'];
 /** A hull farther apart than this between two frames jumped (respawn, drop start): no path between. */
 const VEHICLE_JUMP_M = 40;
-const EVENT_KINDS = new Set(['shoot', 'bullet', 'quarryGrab', 'hit', 'kill', 'mine', 'block', 'blockDamage',
-  'projectileLaunch', 'projectileUpdate', 'projectileStick', 'projectileExplode']);
+const EVENT_KINDS = new Set(REPLAY_EVENT_KINDS);
 const STRUCTURE_EVENTS = new Set(STRUCTURE_EVENT_KINDS);
 const lerp = (a, b, t) => a + (b - a) * t;
 const angle = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
