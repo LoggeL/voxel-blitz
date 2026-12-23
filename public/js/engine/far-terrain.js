@@ -28,6 +28,12 @@ const GROUND = FAR_GROUND_IDS, PAVING = FAR_PAVING_IDS;
 const GROUND_ID = new Uint8Array(256), PAVING_ID = new Uint8Array(256);
 for (const id of GROUND) if (id < 256) GROUND_ID[id] = 1;
 for (const id of PAVING) if (id < 256) PAVING_ID[id] = 1;
+/** Mark `count` values from `start` for upload; many scattered pieces become the whole buffer. */
+function send(attribute, start, count) {
+  if (attribute.updateRanges.length > 60) { attribute.clearUpdateRanges(); attribute.addUpdateRange(0, attribute.array.length); }
+  attribute.addUpdateRange(start, count);
+  attribute.needsUpdate = true;
+}
 const isGroundId = (id) => (id >= 0 && id < 256 ? GROUND_ID[id] === 1 : GROUND.has(id));
 const isPavingId = (id) => (id >= 0 && id < 256 ? PAVING_ID[id] === 1 : PAVING.has(id));
 
@@ -295,6 +301,7 @@ export class FarTerrain {
   /** Write a tile's live index span (zeros while hidden or empty). */
   writeIndices(tile, visible = true) {
     const offset = this.slots[tile] * INDICES;
+    if (this.geometry) send(this.geometry.index, offset, INDICES);
     if (!visible || this.empty[tile]) { this.indices.fill(0, offset, offset + INDICES); return; }
     const vertex = tile * STRIDE;
     let k = offset;
@@ -326,7 +333,6 @@ export class FarTerrain {
     }
     for (const tile of previous) if (!this.hiddenTiles.has(tile)) this.writeIndices(tile, true);
     for (const tile of this.hiddenTiles) if (!previous.has(tile)) this.writeIndices(tile, false);
-    this.geometry.index.needsUpdate = true;
     // A square wholly under detailed chunks is not drawn.
     for (const { mesh, tiles } of this.parts) if (mesh) mesh.visible = !tiles.every(tile => this.hiddenTiles.has(tile));
   }
@@ -350,12 +356,19 @@ export class FarTerrain {
     this.samples.clear();
     for (let i = 0; i < 4 && this.dirty.size; i++) {
       const tile = this.dirty.values().next().value; this.dirty.delete(tile);
-      const x = tile % this.width, z = Math.floor(tile / this.width);
-      this.buildTile(x, z);
-      this.writeIndices(tile, !this.hiddenTiles.has(tile));
+      this.rebuildTile(tile);
     }
-    this.geometry.index.needsUpdate = true;
-    for (const name of ['position', 'color', 'normal']) this.geometry.attributes[name].needsUpdate = true;
+  }
+
+  /** Build an edited tile again and upload only what came out different: most edits hit walls, not the ground. */
+  rebuildTile(tile) {
+    const from = tile * STRIDE * 3, count = STRIDE * 3, empty = this.empty[tile];
+    const attributes = Object.values(this.geometry.attributes), before = attributes.map(({ array }) => array.slice(from, from + count));
+    this.buildTile(tile % this.width, Math.floor(tile / this.width));
+    attributes.forEach((attribute, k) => {
+      if (before[k].some((value, i) => value !== attribute.array[from + i])) send(attribute, from, count);
+    });
+    if (this.empty[tile] !== empty) this.writeIndices(tile, !this.hiddenTiles.has(tile));
   }
 
   flush() {

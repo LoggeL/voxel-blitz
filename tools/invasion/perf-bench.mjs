@@ -18,6 +18,7 @@
  *     --setting k=v       localStorage entry before boot (repeatable)
  *     --query <string>    extra URL parameters, e.g. shadows=0
  *     --profile           also save a CPU profile per scene
+ *     --uploads           also list the objects whose data goes to the GPU, KB per frame each
  *     --trace             also trace what the browser does outside script: style, layout, paint, layers, DOM writes
  *
  * Passes per scene: free run (frame interval, script time), GPU timer queries, GL call counts, wire bytes,
@@ -46,6 +47,7 @@ const THROTTLE = Number(opt('throttle', 4));
 const BOTS = Number(opt('bots', 4));
 const PROFILE = args.includes('--profile');
 const TRACE = args.includes('--trace');
+const UPLOADS = args.includes('--uploads');
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const t0 = Date.now();
 const log = text => console.error(`[${((Date.now() - t0) / 1000).toFixed(1).padStart(6)}s] ${text}`);
@@ -93,6 +95,7 @@ const PROBE = `(() => {
     'useProgram', 'bindFramebuffer', 'uniformMatrix4fv', 'bindTexture', 'bindVertexArray'];
   P.countOn = () => {
     const gl = P.gl, c = P.count = { draws: 0, triangles: 0, uploadKB: 0 };
+    P.sent = new Map();
     for (const name of COUNTED) {
       c[name] = 0;
       const native = Object.getPrototypeOf(gl)[name];
@@ -102,12 +105,31 @@ const PROBE = `(() => {
           c.draws++;
           const n = name.startsWith('drawElements') ? a[1] : a[2], instances = name === 'drawElementsInstanced' ? a[4] : name === 'drawArraysInstanced' ? a[3] : 1;
           if (a[0] === 4) c.triangles += n / 3 * instances;
-        } else if (name === 'bufferData') c.uploadKB += (typeof a[1] === 'number' ? 0 : a[1]?.byteLength ?? 0) / 1024;
-        else if (name === 'texSubImage2D' && ArrayBuffer.isView(a[8])) c.uploadKB += a[4] * a[5] * (a[7] === 5126 ? 16 : 4) / 1024;
-        else if (name === 'bufferSubData') c.uploadKB += (a[4] ? a[4] * a[2].BYTES_PER_ELEMENT : a[2]?.byteLength ?? 0) / 1024;
+        } else if (name === 'bufferData') { const kb = (typeof a[1] === 'number' ? 0 : a[1]?.byteLength ?? 0) / 1024; c.uploadKB += kb; note(a[1], kb); }
+        else if (name === 'texSubImage2D' && ArrayBuffer.isView(a[8])) { const kb = a[4] * a[5] * (a[7] === 5126 ? 16 : 4) / 1024; c.uploadKB += kb; note(a[8], kb); }
+        else if (name === 'bufferSubData') { const kb = (a[4] ? a[4] * a[2].BYTES_PER_ELEMENT : a[2]?.byteLength ?? 0) / 1024; c.uploadKB += kb; note(a[2], kb); }
         return native.apply(this, a);
       };
     }
+  };
+  // Which array went up: its owner is looked up afterwards in the scenes the next frames walk (P.uploads).
+  const note = (array, kb) => { if (kb) P.sent.set(array, (P.sent.get(array) ?? 0) + kb); };
+  P.uploads = async () => {
+    const { Object3D } = await import('/js/vendor/three.module.js'), plain = Object3D.prototype.updateMatrix, roots = new Set();
+    Object3D.prototype.updateMatrix = function () { let n = this; while (n.parent) n = n.parent; roots.add(n); return plain.call(this); };
+    await new Promise(done => setTimeout(done, 400));
+    Object3D.prototype.updateMatrix = plain;
+    const owner = new Map(), frames = Math.max(1, P.frames), sums = new Map();
+    const path = o => { const names = []; for (let n = o; n && names.length < 3; n = n.parent) if (n.name) names.push(n.name); return names.reverse().join('/') || o.type; };
+    for (const root of roots) root.traverse(o => {
+      const g = o.geometry; if (!g) return;
+      for (const [key, at] of [...Object.entries(g.attributes), ['index', g.index], ['matrix', o.instanceMatrix], ['tint', o.instanceColor]]) {
+        const array = at?.data?.array ?? at?.array; if (array && !owner.has(array)) owner.set(array, path(o) + ' .' + key);
+      }
+    });
+    for (const [array, kb] of P.sent) { const k = owner.get(array) ?? '(' + array.constructor.name + ' ' + (array.length ?? array.byteLength) + ')'; sums.set(k, (sums.get(k) ?? 0) + kb); }
+    P.sent.clear();
+    return [...sums].map(([k, kb]) => [k, +(kb / frames).toFixed(1)]).sort((a, b) => b[1] - a[1]).slice(0, 25);
   };
   P.countOff = () => { for (const name of COUNTED) delete P.gl[name]; };
   P.start = mode => { Object.assign(P, { cpu: [], gap: [], gpu: [], wire: 0, messages: 0, frames: 0, last: 0, first: null, newest: null, mode, at: performance.now(), heap: performance.memory?.usedJSHeapSize ?? 0 }); if (mode === 'count') P.countOn(); };
@@ -217,6 +239,8 @@ async function main() {
       await pass('run', SECONDS, 'free');
       if (result.gpu.timer) await pass('gpu', Math.min(SECONDS, 4), 'gpuPass');
       await pass('count', 2, 'calls');
+      if (UPLOADS) for (const [what, kb] of scene.uploads = await ev('window.__perf.uploads()')) if (kb >= 1) log(`  ${kb} KB  ${what}`);
+      await ev('window.__perf.sent?.clear()');
       const shot = await page.send('Page.captureScreenshot', { format: 'jpeg', quality: 80 });
       fs.writeFileSync(path.join(OUT, `${name}.jpg`), Buffer.from(shot.data, 'base64'));
       if (PROFILE) {

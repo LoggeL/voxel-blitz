@@ -150,8 +150,8 @@ const reliefDims = { sx: 768, sy: 80, sz: 768 };
 const groundAt = (x, z) => Math.round(30 + 8 * Math.sin(x / 47) + 6 * Math.cos(z / 61));
 const relief = (x, y, z) => (x >= 0 && z >= 0 && x < 768 && z < 768 && y <= groundAt(x, z) ? GRASS : AIR);
 const farScene = new THREE.Scene();
-let coarseReads = 0;
-const far = new FarTerrain(farScene, (x, y, z) => { coarseReads++; return relief(x, y, z); }, reliefDims, { step: 16, groundHeight: 24 });
+let coarseReads = 0, crater = false;
+const far = new FarTerrain(farScene, (x, y, z) => { coarseReads++; return crater && y > 12 && Math.hypot(x - 400, z - 400) < 20 ? AIR : relief(x, y, z); }, reliefDims, { step: 16, groundHeight: 24 });
 assert.equal(far.stats.tiles, 48 * 48);
 assert.equal(far.stats.draws, 9, 'one draw per 256 m square without a silhouette shell');
 assert(far.stats.bytes < 3 * 1024 * 1024, 'far terrain geometry stays below 3 MiB');
@@ -178,6 +178,25 @@ far.syncChunks({ chunks: new Map([['11,10', { meshes: [] }]]) });
 assert(far.indices.subarray(hiddenOffset, hiddenOffset + 36).some(i => i !== 0), 'eviction restores far ground');
 far.applyDeltas([{ x: 200, y: 20, z: 200 }]);
 assert(far.dirty.size <= 9); const dirty = far.dirty.size; far.update(); assert.equal(far.dirty.size, dirty - 4);
+// Only what an edit changed is uploaded: replaying the marked pieces on the last sent copy gives the live buffers.
+const buffers = [...Object.values(far.geometry.attributes), far.geometry.index];
+far.flush();
+const sent = buffers.map(b => { b.clearUpdateRanges(); return { data: b.array.slice(), version: b.version }; });
+far.applyDeltas([{ x: 200, y: 20, z: 200 }]); far.flush();
+assert(buffers.every((b, i) => b.version === sent[i].version), 'an edit that leaves the ground as it was uploads nothing');
+crater = true;
+far.applyDeltas([{ x: 400, y: 30, z: 400 }]); far.flush();
+far.syncChunks({ chunks: new Map([['20,20', { meshes: [] }]]) });
+let sentValues = 0, allValues = 0;
+buffers.forEach((b, i) => {
+  assert(b.version > sent[i].version && b.updateRanges.length > 0, 'a crater and a loaded chunk are marked for upload');
+  for (const { start, count } of b.updateRanges) { sentValues += count; sent[i].data.set(b.array.subarray(start, start + count), start); }
+  allValues += b.array.length;
+  assert.deepEqual(sent[i].data, b.array, 'the marked pieces cover every change');
+});
+assert(sentValues < allValues * 0.02, `one crater uploads a sliver of the far ground (${sentValues} of ${allValues})`);
+for (let i = 0; i < 200; i++) far.writeIndices(i);
+assert(far.geometry.index.updateRanges.length <= 61, 'pieces waiting for a frame stay bounded');
 let farDisposed = 0; far.geometry.addEventListener('dispose', () => farDisposed++); far.material.addEventListener('dispose', () => farDisposed++);
 far.dispose(); assert.equal(farDisposed, 2); assert.equal(farScene.children.length, 0);
 console.log(`Far terrain passed: ${far.tiles} tiles, <3 MiB, relief variance ${heights.variance.toFixed(1)}, slope shade, detail holes and disposal.`);
