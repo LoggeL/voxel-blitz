@@ -27,6 +27,7 @@ import { medkitMovement, medkitCombat, medkitRulesFor } from '../shared/medkit.j
 import { interruptMedkit, updateMedkit } from './sim/medkit.js';
 import { evKill, evRespawn, evDie, evHit, stampHitSources } from './protocol/events.js';
 import { KillAnnouncer } from './sim/kill-announcer.js';
+import { MatchSceneRecorder } from './sim/match-scene.js';
 import { ModeController } from './modes.js';
 import {
   PlayerEntity,
@@ -254,6 +255,8 @@ export class GameEngine {
       // Every voxel replacement, so cached spawn candidates follow the terrain.
       revision: () => this.world.mutationCount,
     });
+    // The best moment of the match, shown to the room at its end (null in modes without one).
+    this.scene = MatchSceneRecorder.for(this);
   }
 
   start(tickRateMs = TICK_MS) {
@@ -423,12 +426,24 @@ export class GameEngine {
     );
     const units = this.mode.policy?.unitSnapshot?.();
     if (units) snapshot.units = units;
+    const scene = this.recordScene(snapshot);
 
     this.tickBlocks.length = 0;
     this.tickBlockDamage.clear();
     this.tickEvents.length = 0;
     this.broadcast(snapshot);
+    if (scene) this.broadcast(scene);
     endPhase(phases, 7, phaseAt);
+  }
+
+  /** The scene of the match is presentation: a fault in it costs the scene, never the tick. */
+  recordScene(snapshot) {
+    if (!this.scene) return null;
+    try { return this.scene.record(snapshot); } catch (error) {
+      console.error('[voxel-blitz] match scene:', error);
+      this.scene = null;
+      return null;
+    }
   }
 
   selectSafestSpawn(pool, player = null, excludeIndex = -1) {

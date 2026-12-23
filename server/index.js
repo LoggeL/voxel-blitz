@@ -123,6 +123,8 @@ async function main() {
   // text differs only in its own row, which keeps the owner-only fields
   // stripped from everyone else's (snapshot.js OWNER_ONLY_FIELDS).
   const payloadCache = new WeakMap();
+  // The scene of the match is one large message for the whole room.
+  const sceneTexts = new WeakMap();
   const IN_FULL = {};
 
   function tickText(c, tick) {
@@ -182,7 +184,8 @@ async function main() {
     if (obj.t === 'tick') return sendTick(c, obj);
     // Titanfall's self frame belongs to the tick before it: skipped along with it.
     if (obj.t === 'tfs' && c.heldTick) return true;
-    try { return sendFrame(c, JSON.stringify(obj)); } catch { return false; }
+    if (obj.t === 'scene' && !sceneTexts.has(obj)) sceneTexts.set(obj, JSON.stringify(obj));
+    try { return sendFrame(c, sceneTexts.get(obj) ?? JSON.stringify(obj)); } catch { return false; }
   }
 
   const manager = new LobbyManager({

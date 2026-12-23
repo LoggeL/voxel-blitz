@@ -5,6 +5,10 @@ export function supportsKillcam(mode) {
   return ['fun', 'duel', 'chaos', 'tdm', 'gungame', 'conquest', 'titanfall'].includes(mode);
 }
 
+/** Cosmetic combat events a replay plays; structural ones (STRUCTURE_EVENT_KINDS) come on top. */
+export const REPLAY_EVENT_KINDS = Object.freeze(['shoot', 'bullet', 'quarryGrab', 'hit', 'kill', 'mine', 'block', 'blockDamage',
+  'projectileLaunch', 'projectileUpdate', 'projectileStick', 'projectileExplode']);
+
 /** Kill keys that never replay: a Conquest in-game RESPAWN is the victim's own choice, even when an enemy is credited. */
 export const KILLCAM_SKIPPED_KEYS = Object.freeze(['redeploy']);
 export const killcamWeaponAllowed = key => !KILLCAM_SKIPPED_KEYS.includes(String(key ?? ''));

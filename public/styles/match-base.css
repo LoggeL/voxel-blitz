@@ -3637,6 +3637,17 @@ html:is([data-load="2"], [data-load="3"]) .vb-death-fx {
 .vb-killcam button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 .vb-killcam-progress { grid-column: 1 / -1; height: 3px; margin-top: 6px; background: #48525b; }
 .vb-killcam-progress i { display: block; height: 100%; background: #ff8768; transform-origin: left; }
+/* The scene of the match: the picture and one line, no frame, no controls (a tap anywhere skips). */
+.vb-killcam.is-scene { box-shadow: none; pointer-events: auto; cursor: none; touch-action: none; }
+.vb-killcam.is-scene > :is(.vb-killcam-top, .vb-killcam-bottom, .vb-killcam-hitmarker) { display: none; }
+.vb-scene-line {
+  position: absolute; z-index: 1; left: 24px; right: 24px; bottom: max(9vh, calc(24px + env(safe-area-inset-bottom)));
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 2px 16px; text-align: center;
+  font-size: clamp(18px, 2.2vw, 30px); letter-spacing: .06em; text-shadow: 0 1px 2px #000d, 0 0 14px #000a;
+}
+.vb-scene-line[hidden] { display: none; }
+.vb-scene-line b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #fff; }
+.vb-scene-line span { color: #ffb86b; }
 body.is-replaying #hud, body.is-replaying .vb-touch-controls, body.is-replaying .vb-conquest-hud { visibility: hidden; }
 /* .vb-death-fx.vb-active sets visibility itself, so the hidden #hud alone would leave its grey veil on the replay. */
 body.is-replaying .vb-death-fx { visibility: hidden; }

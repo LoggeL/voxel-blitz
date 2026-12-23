@@ -1014,6 +1014,9 @@ export class NetClient {
       case 'tfs':
         this._onTitanfallSelf(msg);
         break;
+      case 'scene':
+        this._emit('scene', msg);
+        break;
       case 'pong': {
         const atMs = now();
         const rttMs = this._timing.resolvePong(msg.nonce, atMs, msg.link);

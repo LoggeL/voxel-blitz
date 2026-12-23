@@ -191,6 +191,8 @@ export function createStateApi(
     setGroundTemplate(field) { ground = groundView(field); },
     /** Optional (x, y, z, before, after) observer of every coarse replacement (the server's structure system). */
     onBlockChange: null,
+    /** Optional (index, block, shape) observer of a cell about to change, with what it still holds (the scene of the match). */
+    beforeCellChange: null,
     /** The pristine template voxels this state started from (shared, read-only), or null. */
     get templateBlocks() { return pristine; },
     /** Block and shape changes since creation (monotonic). */
@@ -230,6 +232,9 @@ export function createStateApi(
       z |= 0;
       if (x < 0 || z < 0 || x >= SX || z >= SZ || y < 0 || y >= SY) return false;
       const index = idx(x, y, z);
+      if (world.beforeCellChange && (blocks[index] !== value || shapes.has(index))) {
+        world.beforeCellChange(index, blocks[index], shapes.get(index) ?? null);
+      }
       const reshaped = shapes.size > 0 && shapes.delete(index);
       if (reshaped) columns?.set(index, null);
       const before = blocks[index];
@@ -266,6 +271,7 @@ export function createStateApi(
       const index = idx(x, y, z);
       const before = blocks[index];
       if (before === material && shapes.get(index)?.code === shape.code) return true;
+      if (world.beforeCellChange) world.beforeCellChange(index, before, shapes.get(index) ?? null);
       shapes.set(index, shape);
       columns?.set(index, shape);
       blocks[index] = material;
