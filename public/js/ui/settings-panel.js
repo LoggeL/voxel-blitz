@@ -62,6 +62,7 @@ export class SettingsController {
     this.dismissBuyMenu = typeof dismissBuyMenu === 'function' ? dismissBuyMenu : () => {};
 
     this._settingsOpen = false;
+    this._fromMenu = false;
     this._settingsConfig = {
       sensitivity: loadPrefNum(
         SENSITIVITY_PREF_KEY,
@@ -233,7 +234,7 @@ export class SettingsController {
     title.textContent = menu ? 'MAIN MENU' : 'IN-GAME MENU';
     resumeBtn.textContent = menu ? 'BACK' : 'RESUME';
     resumeHint.textContent = menu ? 'ESC · BACK' : 'ESC · RESUME';
-    document.getElementById('menu')?.toggleAttribute?.('inert', menu && this._settingsOpen);
+    document.getElementById('menu')?.toggleAttribute?.('inert', !!menu && this._settingsOpen);
   }
 
   closeSettings() {
