@@ -587,7 +587,7 @@ export const TERRAIN_WET = { value: 0 };
  */
 export function createTerrainMaterial(kind, {
   map = null, normalMap = null, macroMap = null, lightUniforms = createVoxelLightUniforms(), edgeShading = true,
-  organic = false,
+  organic = false, plain = false,
 } = {}) {
   const material = new THREE.MeshLambertMaterial({
     vertexColors: true,
@@ -611,8 +611,8 @@ export function createTerrainMaterial(kind, {
   material.userData.terrainUniforms = uniforms;
   const defines = [
     kind === 'cutout' ? '#define TERRAIN_CUTOUT' : '',
-    kind === 'opaque' ? '#define TERRAIN_PITCH' : '',
-    kind === 'opaque' ? '#define TERRAIN_STRATA' : '',
+    kind === 'opaque' && !plain ? '#define TERRAIN_PITCH' : '',
+    kind === 'opaque' && !plain ? '#define TERRAIN_STRATA' : '',
     edgeShading && kind === 'opaque' ? '#define TERRAIN_EDGES' : '',
     normalMap && kind !== 'glass' ? '#define TERRAIN_NORMALS' : '',
     macroMap && kind !== 'glass' ? '#define TERRAIN_DETAIL' : '',
@@ -676,7 +676,7 @@ export class ChunkStore {
    * `shapeRadius` is the organic detail ring, unrelated to shaped cells.
    */
   constructor(scene, atlas, getBlockFn, getBlockDamage = () => 0, dimensions = DEFAULT_DIMENSIONS, {
-    lightUniforms = createVoxelLightUniforms(), edgeShading = true, mapId = null, streamRange = null,
+    lightUniforms = createVoxelLightUniforms(), edgeShading = true, plain = false, mapId = null, streamRange = null,
     rim = null, castShadows = false, organic = false, shapeRadius = SHAPE_RADIUS, shapeAt = null,
     shapesIn = null, foliage = false, meshPieces = null, dress = null, dressRadius = 0, nearEditRebuilds = null,
   } = {}) {
@@ -796,7 +796,7 @@ export class ChunkStore {
 
     const tex = atlas.texture();
     const terrain = atlas.terrainTextures?.() || { map: null, normalMap: null };
-    const terrainOptions = { ...terrain, lightUniforms, edgeShading, organic: !!this.organicTable };
+    const terrainOptions = { ...terrain, lightUniforms, edgeShading, plain, organic: !!this.organicTable };
     this.lightUniforms = lightUniforms;
     this.materials = {
       opaque: createTerrainMaterial('opaque', terrainOptions),

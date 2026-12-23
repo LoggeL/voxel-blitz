@@ -11,7 +11,7 @@ import { DEFAULT_DIMENSIONS } from '../../../shared/world/dimensions.js';
 //     it would paint OVER terrain. In-shader costs nothing and cannot break.
 //  2. Same trick protects the dome itself: its vertex shader clamps gl_Position.z
 //     to just inside the clip volume, so the sky renders regardless of how tight
-//     the main camera's far plane is.
+//     the main camera's far plane is, and behind everything that wrote depth.
 
 import * as THREE from '../vendor/three.module.js';
 import { mulberry32 } from '../../../shared/noise.js';
@@ -24,6 +24,8 @@ export const SUN_DIR = new THREE.Vector3(60, 90, 20).normalize();
 const SKY_TOP_HEX = '#2c63b8';
 const SKY_HORIZON_HEX = '#aee0f4';
 const SKY_RADIUS = 480;
+/** renderOrder of the dome within the opaque draws; what belongs on the sky (stars) follows it. */
+export const SKY_ORDER = 900;
 
 const CLOUD_COUNT = 14;
 const CLOUD_Y = 46;
@@ -224,11 +226,12 @@ export function installSky(scene, palette = {}, dimensions = DEFAULT_DIMENSIONS,
       side: THREE.BackSide,
       fog: false,
       depthWrite: false,
-      depthTest: false,
     }),
   );
   dome.name = 'skydome';
-  dome.renderOrder = -10;             // painted before everything; everything paints over it
+  // Last of the opaque draws, at the far plane: the depth test keeps the clouds from being computed
+  // behind terrain. Transparent draws still come after it.
+  dome.renderOrder = SKY_ORDER;
   dome.frustumCulled = false;
   dome.onBeforeRender = (_renderer, rendered, camera) => {
     // The horizon haze follows the live fog (weather blends it mid-match).

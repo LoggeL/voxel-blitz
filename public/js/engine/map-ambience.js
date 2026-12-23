@@ -15,9 +15,13 @@
 import * as THREE from '../vendor/three.module.js';
 import { mulberry32 } from '../../../shared/noise.js';
 import { displaySettings } from '../ui/display-settings.js';
+import { byLoad } from './load-level.js';
 import { FAR_FADE_START, FAR_FADE_END } from './fog-chunk.js';
 
 export const AMBIENCE_MIN_PARTICLES = 250;
+
+/** Share of a field's particles drawn at the current load level. */
+export const ambienceShare = () => byLoad(1, 1, 0.6, 0.35);
 
 /**
  * Kind presets. box: wrap volume around the camera (m); size: sprite world
@@ -308,6 +312,9 @@ export function buildMapAmbience(palette = {}, {
       clock += dt * (reducedMotion() ? 0.15 : 1);
       if (clock > 20000) clock -= 20000;
       time.value = clock;
+      // Any prefix of the field is as evenly spread as the whole. Mist veils targets, so its amount never moves.
+      // Rain has its own hand on the range (conquest-weather-view.js).
+      if (!(preset.fixed > 0) && kind !== 'rain') geometry.setDrawRange(0, Math.ceil(count * ambienceShare()));
     },
     dispose() {
       points.removeFromParent();

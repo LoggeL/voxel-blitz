@@ -26,19 +26,27 @@
 // blobs under every character (contact-shadows.js).
 
 import * as THREE from '../vendor/three.module.js';
-import { byLoad } from './load-level.js';
+import { load } from './load-level.js';
 
 export const SHADOW_PROFILE = Object.freeze({
   radius: 36,          // half extent of the ortho box, metres
   lead: 12,            // box centre sits this far ahead of the viewer, on the ground plane
   depth: 90,           // light distance from the box centre along the sun direction
-  sweepSeconds: 0.25,  // caster flag refresh cadence (new avatars, fades, drops)
-  coarseDistance: 24,  // coarse casters farther than this from the viewer never cast
+  sweepSeconds: Object.freeze([0.25, 0.25, 0.4, 0.6]), // caster flag refresh cadence (new avatars, fades, drops), per load level
+  coarseDistance: Object.freeze([24, 24, 18, 12]), // coarse casters farther than this from the viewer never cast, per load level
+  // The map is redrawn this often, per load level; between redraws it keeps its matrix, so shadows only lag, never slip.
+  // At level 0 that is every frame at 60 FPS and every second one above 100; only a viewer who stands or walks slowly
+  // gets 30 ms: at speed the shadow of the own hull or body would judder.
+  refreshSeconds: Object.freeze([0.015, 0.03, 0.06, 0.11]),
+  calmRefreshSeconds: 0.03, calmSpeed: 3,
+  jump: 4,             // metres the box may drift from the drawn one before it is redrawn at once
   coarseMinRadius: 0.15, // a joint's silhouette mesh needs at least this bounding radius, metres
   coarseLargeRadius: 0.6, // meshes this big always cast under coarse roots (vehicle hulls)
   bias: -0.00025,
   normalBias: 0.035,
 });
+
+const atLoad = values => values[Math.min(load.level, values.length - 1)];
 
 /**
  * Decide the renderer's shadow state for a graphics profile. Called before the
@@ -119,6 +127,11 @@ export class DynamicShadows {
     this.hasEye = false;
     this.sweepClock = Infinity;
     this.lastTime = null;
+    this.drawnAt = -Infinity;
+    this.drawnFocus = new THREE.Vector3(Infinity, 0, 0);
+    this.lastEye = new THREE.Vector3();
+    this.speed = 0;
+    this.redraws = 0;
     this.focus = new THREE.Vector3();
     this.forward = new THREE.Vector3();
     this.frames = 0;
@@ -130,7 +143,8 @@ export class DynamicShadows {
     shadow.bias = SHADOW_PROFILE.bias;
     shadow.normalBias = SHADOW_PROFILE.normalBias;
     shadow.intensity = Math.max(0, Math.min(1, intensity));
-    shadow.autoUpdate = true;
+    shadow.autoUpdate = false;          // follow() asks for each redraw
+    shadow.needsUpdate = true;
     const cam = shadow.camera;
     cam.left = -R; cam.right = R; cam.top = R; cam.bottom = -R;
     cam.near = 1;
@@ -146,13 +160,13 @@ export class DynamicShadows {
     this.axisY = new THREE.Vector3().crossVectors(this.axisZ, this.axisX);
 
     this._markCaster = (object) => { object.castShadow = castsShadow(object); };
-    const coarseDistance2 = SHADOW_PROFILE.coarseDistance * SHADOW_PROFILE.coarseDistance;
     this._markCoarse = (object) => {
       let cast = castsShadow(object) && isCoarseShadowPart(object);
       if (cast && this.hasEye) {
         const m = object.matrixWorld.elements, eye = this.eye;
         const dx = m[12] - eye.x, dy = m[13] - eye.y, dz = m[14] - eye.z;
-        cast = dx * dx + dy * dy + dz * dz <= coarseDistance2;
+        const reach = atLoad(SHADOW_PROFILE.coarseDistance);
+        cast = dx * dx + dy * dy + dz * dz <= reach * reach;
       }
       object.castShadow = cast;
     };
@@ -196,8 +210,9 @@ export class DynamicShadows {
 
   /**
    * Centre the shadow box a little ahead of the viewer on the sun's texel
-   * grid. Runs from scene.onBeforeRender, after the scene graph's matrices and
-   * before the shadow pass, so the killcam and captures follow too.
+   * grid, and ask for a redraw when one is due. Runs from scene.onBeforeRender,
+   * after the scene graph's matrices and before the shadow pass, so the killcam
+   * and captures follow too.
    */
   follow(camera) {
     if (!camera?.matrixWorld) return;
@@ -208,6 +223,18 @@ export class DynamicShadows {
     const flat = f.length();
     if (flat > 1e-4) f.multiplyScalar(SHADOW_PROFILE.lead / flat);
     const focus = this.focus.set(e[12], e[13], e[14]).add(f);
+    const now = typeof performance !== 'undefined' ? performance.now() * 0.001 : 0;
+    const dt = this.lastTime === null ? 0 : Math.max(0, now - this.lastTime);
+    this.lastTime = now;
+    this.frames++;
+    this.sweepClock += dt;
+    if (dt > 0) this.speed += (Math.min(60, this.lastEye.distanceTo(this.eye) / dt) - this.speed) * Math.min(1, dt * 8);
+    this.lastEye.copy(this.eye);
+    if (!this._due(now, focus)) return;
+    this.drawnAt = now;
+    this.drawnFocus.copy(focus);
+    this.redraws++;
+    this.sun.shadow.needsUpdate = true;
     const t = this.texel;
     const a = Math.round(focus.dot(this.axisX) / t) * t;
     const b = Math.round(focus.dot(this.axisY) / t) * t;
@@ -219,21 +246,20 @@ export class DynamicShadows {
     sun.updateMatrixWorld();
     sun.target.updateMatrixWorld();
 
-    const now = typeof performance !== 'undefined' ? performance.now() * 0.001 : 0;
-    const dt = this.lastTime === null ? 0 : Math.max(0, now - this.lastTime);
-    this.lastTime = now;
-    this.sweepClock += dt;
-    if (this.sweepClock >= SHADOW_PROFILE.sweepSeconds) {
+    if (this.sweepClock >= atLoad(SHADOW_PROFILE.sweepSeconds)) {
       this.sweepClock = 0;
       const roots = this.casterRoots, coarse = this.coarseRoots;
       for (let i = 0; i < roots.length; i++) roots[i].traverse(coarse[i] ? this._markCoarse : this._markCaster);
     }
-    this.frames++;
-    // A struggling machine redraws the map every second or third frame; shadows
-    // and their box then stand still in between, they do not swim.
-    const every = byLoad(1, 2, 3), { shadow } = sun;
-    shadow.autoUpdate = every === 1;
-    if (this.frames % every === 0 || !shadow.map) shadow.needsUpdate = true;
+  }
+
+  /** Between redraws the map and its matrix both stay, so what stands still keeps its exact shadow. */
+  _due(now, focus) {
+    const every = Math.max(atLoad(SHADOW_PROFILE.refreshSeconds),
+      this.speed < SHADOW_PROFILE.calmSpeed ? SHADOW_PROFILE.calmRefreshSeconds : 0);
+    // 4 ms of slack: a frame that lands just short of its turn must not wait for the next one.
+    return now - this.drawnAt >= every - 0.004 || now < this.drawnAt
+      || this.drawnFocus.distanceToSquared(focus) > SHADOW_PROFILE.jump * SHADOW_PROFILE.jump;
   }
 
   get stats() {
@@ -244,6 +270,7 @@ export class DynamicShadows {
       casterRoots: this.casterRoots.length,
       coarseRoots: this.coarseRoots.filter(Boolean).length,
       frames: this.frames,
+      redraws: this.redraws,
     });
   }
 

@@ -1,17 +1,13 @@
 import {
-  GRAPHICS_PROFILES, GRAPHICS_TIERS, autoGraphicsTier, graphicsQuality, isTouchDevice, resolveGraphicsProfile,
+  GRAPHICS_PROFILES, GRAPHICS_TIERS, autoGraphicsTier, deviceFacts, graphicsQuality, probeGpuName, resolveGraphicsProfile,
   setGraphicsQuality,
 } from '../engine/graphics-quality.js';
+import { SOFTWARE_RENDERING_WARNING, classifyGpu } from '../engine/gpu-class.js';
+import { PERFORMANCE_MODES, performanceMode, setPerformanceMode } from '../engine/load-governor.js';
 import { dynamicResolution, setDynamicResolution } from '../engine/adaptive-resolution.js';
 import { el } from './hud-support.js';
 
 const TIER_LABELS = Object.freeze(Object.fromEntries(GRAPHICS_TIERS.map(tier => [tier.value, tier.label])));
-
-/** Device facts `auto` reads; capability clamps (MSAA, HDR) only apply once a renderer exists. */
-export function graphicsDeviceFacts() {
-  const memory = Number(globalThis.navigator?.deviceMemory);
-  return { touch: isTouchDevice(), deviceMemory: Number.isFinite(memory) ? memory : undefined };
-}
 
 /**
  * One-line feature list of a concrete tier, resolved for this device the way
@@ -22,7 +18,7 @@ export function describeGraphicsTier(tier, facts = {}) {
   if (!GRAPHICS_PROFILES[tier]) return '';
   const profile = resolveGraphicsProfile(tier, { touch: !!facts.touch, maxSamples: 16, halfFloat: true });
   const parts = [
-    profile.msaa ? `${profile.msaa}× MSAA` : 'FXAA',
+    profile.msaa ? `${profile.msaa}× MSAA` : profile.fxaa ? 'FXAA' : 'no edge smoothing',
     profile.hdr ? (profile.bloomLevels ? 'HDR bloom' : 'HDR') : 'no bloom',
     profile.ibl ? 'reflections' : 'no reflections',
     profile.shadowMapSize ? `sun shadows ${profile.shadowMapSize}px` : 'baked shadows only',
@@ -40,6 +36,7 @@ export function describeGraphicsTier(tier, facts = {}) {
 export function graphicsSettingsSummary(preference, facts = {}) {
   const autoTier = autoGraphicsTier(facts);
   const tier = preference === 'auto' ? autoTier : preference;
+  const gpu = classifyGpu(facts.renderer);
   const limits = facts.touch
     ? 'MSAA is off on touch devices; HDR switches off where the GPU lacks it.'
     : 'MSAA and HDR switch off where the GPU lacks them.';
@@ -47,7 +44,8 @@ export function graphicsSettingsSummary(preference, facts = {}) {
     tier,
     autoTier,
     badge: preference === 'auto' ? `→ ${TIER_LABELS[autoTier]}` : '',
-    help: `AUTO picks ${TIER_LABELS[autoTier]} on this device. ${TIER_LABELS[tier]}: ${describeGraphicsTier(tier, facts)}. `
+    software: gpu.software,
+    help: `${gpu.software ? `${SOFTWARE_RENDERING_WARNING} ` : ''}AUTO picks ${TIER_LABELS[autoTier]} on this device${gpu.name ? ` (${gpu.name})` : ''}. ${TIER_LABELS[tier]}: ${describeGraphicsTier(tier, facts)}. `
       + `Changes apply when the next map loads. ${limits}`,
   };
 }
@@ -75,9 +73,31 @@ export class GraphicsSettings {
       setGraphicsQuality(this.select.value);
       this.update();
     });
+    this.mountPerformanceMode(this.root);
     this.mountDynamicResolution(this.root);
     this.update();
+    globalThis.requestIdleCallback?.(() => { probeGpuName(); this.update(); }, { timeout: 4000 });
     return this.root;
+  }
+
+  /** Applies at once, also mid-match (load-governor.js). */
+  mountPerformanceMode(parent) {
+    const row = el('div', 'vb-setting-row', parent);
+    const label = el('label', 'vb-label', el('div', 'vb-setting-header', row));
+    label.textContent = 'PERFORMANCE MODE';
+    label.htmlFor = 'settings-performance-mode';
+    const select = el('select', 'vb-select', row, 'settings-performance-mode');
+    for (const mode of PERFORMANCE_MODES) {
+      const option = el('option', '', select);
+      option.value = mode.value;
+      option.textContent = mode.label;
+    }
+    select.value = performanceMode();
+    select.setAttribute('aria-describedby', 'settings-performance-mode-help');
+    select.addEventListener('change', () => setPerformanceMode(select.value));
+    el('p', 'vb-frame-help', parent, 'settings-performance-mode-help').textContent =
+      'AUTO cuts back decoration (particles, debris, distant detail, how often shadows refresh) while frames are slow. '
+      + 'MAX always does, for the smoothest game. Enemies, damage and warnings look the same in every mode.';
   }
 
   /** Unlike the tier, this applies at once, also mid-match. */
@@ -103,7 +123,7 @@ export class GraphicsSettings {
     if (!this.root) return;
     const preference = graphicsQuality();
     this.select.value = preference;
-    const summary = graphicsSettingsSummary(preference, graphicsDeviceFacts());
+    const summary = graphicsSettingsSummary(preference, deviceFacts());
     this.badge.textContent = summary.badge;
     this.help.textContent = summary.help;
     this.root.dataset.tier = summary.tier;

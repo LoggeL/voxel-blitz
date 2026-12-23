@@ -49,6 +49,7 @@ import {
 import { configureScorchPool } from '../weapons/scorch-decals.js';
 import { bakeEnvironment } from './environment-map.js';
 import { installFarFog, configureSceneFarFog } from './fog-chunk.js';
+import { installLightLoop } from './light-loop.js';
 import { installSceneWalk } from './scene-walk.js';
 import { renderDistanceProfile } from './render-distance.js';
 import { DynamicShadows, configureShadowRenderer } from './dynamic-shadows.js';
@@ -56,6 +57,7 @@ import { ContactShadows, presentCharacterFrame } from './contact-shadows.js';
 import { bindCharacterLight, releaseCharacterLight } from './character-light.js';
 
 installFarFog();
+installLightLoop();
 
 /** Distance of the directional sun from the map centre along its palette direction. */
 const SUN_DISTANCE = 110;
@@ -381,6 +383,7 @@ export class WorldView {
     this.chunkStore = new ChunkStore(this.scene, this.atlas, visualBlock, visualDamage, dimensions, {
       lightUniforms: this.lightUniforms,
       edgeShading: graphics.edgeShading,
+      plain: !!graphics.plainTerrain,
       mapId: meta?.id,
       streamRange: this.renderDistanceProfile.detail,
       rim: this.rim,

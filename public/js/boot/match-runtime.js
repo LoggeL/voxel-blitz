@@ -6,7 +6,9 @@
 export * as THREE from '../vendor/three.module.js';
 export { MuzzleLights } from '../engine/muzzle-lights.js';
 export { CombatPostProcess, recommendedPostProcessPixelRatio, POST_PROCESS_PROFILE } from '../engine/combat-post-process.js';
-export { graphicsQuality, resolveGraphicsProfile, rendererCapabilities, isTouchDevice } from '../engine/graphics-quality.js';
+export { graphicsQuality, resolveGraphicsProfile, rendererCapabilities, isTouchDevice, deviceFacts, probeGpuName, readGpuName, softwareRendering } from '../engine/graphics-quality.js';
+export { recordMatch, SOFTWARE_RENDERING_WARNING } from '../engine/gpu-class.js';
+export { GpuTimer } from '../engine/gpu-timer.js';
 export { setVehicleGeometryProfile, vehicleGeometryProfile } from '../vehicles/voxel-model/geometry-profile.js';
 export { ShaderErrorMonitor, warmShaders, linkLater, VEHICLE_WARMUP_MATERIALS, WORLD_WARMUP_MATERIALS } from '../engine/shader-warmup.js';
 export { WorldView, prewarmWorldView } from '../engine/worldview.js';

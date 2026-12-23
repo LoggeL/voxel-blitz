@@ -13,6 +13,7 @@
 // updates before it does). Readability at night: a high ambient floor, moonlight from
 // behind the defenders, a stronger character rim and flares that are real point lights.
 import * as THREE from '../../vendor/three.module.js';
+import { SKY_ORDER } from '../../engine/sky.js';
 import { blendLooks, weatherLook } from '../../engine/conquest-weather-view.js';
 import { CHARACTER_LIGHT, characterLightUniforms } from '../../engine/character-light.js';
 import { displaySettings } from '../../ui/display-settings.js';
@@ -163,7 +164,7 @@ void main() {
   }
 }
 
-/** Stars and the moon, painted right after the sky dome so the world covers them. */
+/** Stars and the moon, painted right after the sky dome. */
 class Stars {
   constructor(parent, count, moonDir) {
     const positions = new Float32Array((count + 1) * 3), magnitude = new Float32Array(count + 1);
@@ -215,13 +216,13 @@ void main() {
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`,
-      // Opaque list on purpose: it must draw before the terrain, which then covers it.
-      transparent: false, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
+      // Opaque list on purpose: right after the dome, only where the sky shows, and before smoke and glass.
+      transparent: false, depthWrite: false, blending: THREE.AdditiveBlending,
     });
     this.points = new THREE.Points(geometry, this.material);
     this.points.name = 'invasion-stars';
     this.points.frustumCulled = false;
-    this.points.renderOrder = -9;
+    this.points.renderOrder = SKY_ORDER + 1;
     this.points.visible = false;
     parent.add(this.points);
   }

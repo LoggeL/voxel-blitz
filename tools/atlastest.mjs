@@ -1349,7 +1349,7 @@ ok([...meshes].find((m) => m.name === 'glass')?.renderOrder === 2, 'glass render
   const update = installSky(skyScene);
   update(0.016);
   const dome = skyScene.getObjectByName('skydome');
-  ok(dome && dome.renderOrder === -10, 'skydome renders first');
+  ok(dome && dome.renderOrder > 100 && dome.material.depthTest && !dome.material.transparent, 'skydome renders last of the opaque draws, behind them');
   const skyGroup = skyScene.getObjectByName('sky');
   const clouds = skyGroup.children.filter((c) => c !== dome);
   clouds[0].position.x = 64 + 240 + 4;       // just past maxX -> wrap expected
