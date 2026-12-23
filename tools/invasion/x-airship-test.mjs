@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { AIRSHIP, CELLS, PHASE, wreckFeet } from '../../shared/invasion/extras/airship.js';
 import { UNIT_DEFS, unitDef } from '../../shared/invasion/units/index.js';
-import { WAVE_PLANS } from '../../shared/invasion/rules.js';
+import { SUPPORT_CALLS, WAVE_PLANS } from '../../shared/invasion/rules.js';
 import { UNIT_STATE, encodeUnit } from '../../shared/invasion/wire.js';
 import { CORRUGATED_STEEL } from '../../shared/world/blocks.js';
 import { create } from '../../server/modes/conquest/invasion/extras/airship/index.js';
@@ -212,6 +212,7 @@ policy.extras.get = id => (id === 'overkill' ? { trick: (who, name) => tricks.pu
   let ship = go();
   const call = (kind, x, z) => policy.support.onAction(p, { type: 'call', id: kind, x, y: api.groundY(x, z), z, yaw: 64 });
   policy.economy.supply = 90000;
+  policy.callsOf = () => Object.keys(SUPPORT_CALLS); // every call on one belt
   const u = ship.u;
   stand(u.x, u.z + 10);
   const emp = call('emp', Math.round(u.x), Math.round(u.z));

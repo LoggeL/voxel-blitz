@@ -3,12 +3,6 @@
 // Price, cooldown and delay live in SUPPORT_CALLS (shared/invasion/rules.js). Metres, milliseconds, damage before
 // the global combat scale.
 
-/** Calls per page of the hotbar; page 1 is what Invasion had before, page 2 the rest. */
-export const CALLS_PER_PAGE = 6;
-export const callPages = ids => Array.from({ length: Math.ceil(ids.length / CALLS_PER_PAGE) }, (_, i) => ids.slice(i * CALLS_PER_PAGE, (i + 1) * CALLS_PER_PAGE));
-/** The two pages of the hotbar. */
-export const PAGE_NAMES = Object.freeze(['STANDARD', 'SPECIAL']);
-
 /** Calls that are aimed as a line: the second click sets the heading. */
 export const LINE_CALLS = Object.freeze(new Set(['airstrike', 'napalm', 'freight']));
 

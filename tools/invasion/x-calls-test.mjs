@@ -7,7 +7,7 @@ import { GameEngine } from '../../server/game.js';
 import { TICK_MS } from '../../server/protocol/admission.js';
 import { METAL, PLANK } from '../../shared/world/blocks.js';
 import { formatInvasionAction, parseInvasionAction } from '../../shared/invasion/actions.js';
-import { BELL, BELL_CELLS, CALLS_PER_PAGE, DECOY_TANK, FREIGHT, HORNETS, LAUNCHES, callPages, freightRunMs } from '../../shared/invasion/extras/calls.js';
+import { BELL, BELL_CELLS, DECOY_TANK, FREIGHT, HORNETS, LAUNCHES, freightRunMs } from '../../shared/invasion/extras/calls.js';
 import { SUPPORT_CALLS } from '../../shared/invasion/rules.js';
 import * as THREE from '../../public/js/vendor/three.module.js';
 
@@ -55,6 +55,7 @@ let last = null;
 const game = new GameEngine({ mode: 'conquest', conquestVariant: 'invasion', mapMeta, world,
   broadcast: snap => { events.push(...snap.events); last = snap; } });
 const policy = game.mode.policy, units = policy.units;
+policy.callsOf = () => Object.keys(SUPPORT_CALLS); // every call on one belt
 policy.waves.step = () => null;
 policy.lines.step = () => {};
 
@@ -116,8 +117,7 @@ overkill.api = { ...(overkill.api ?? {}), trick: (id, trick) => tricks.push([id,
 
 // --- catalog, price, wire ----------------------------------------------------------------------
 {
-  eq(callPages(Object.keys(SUPPORT_CALLS)).map(p => p.length), [CALLS_PER_PAGE, 4], 'two pages');
-  eq(callPages(Object.keys(SUPPORT_CALLS))[1], [...LAUNCHES], 'the extra calls are the second page');
+  eq(Object.keys(SUPPORT_CALLS).slice(6), [...LAUNCHES], 'the extra calls close the list');
   policy.economy.set(20000);
   for (const id of LAUNCHES) {
     const action = { type: 'call', id, x: 300, y: 2, z: 20, yaw: 192 };

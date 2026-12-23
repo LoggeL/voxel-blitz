@@ -2,6 +2,7 @@ import { isTttRequest } from '../../shared/ttt.js';
 import { parseBastionPurchase } from '../../shared/bastion.js';
 import { parseChaosPurchase } from '../../shared/chaos.js';
 import { parseInvasionAction } from '../../shared/invasion/actions.js';
+import { parseLoadout } from '../../shared/invasion/loadout.js';
 import { MAX_BOTS } from '../../shared/lobby-limits.js';
 import { KIT_IDS, KITS } from '../../shared/conquest-contract.js';
 import { SPAWN_CHOICE_PATTERN } from '../../shared/conquest.js';
@@ -297,17 +298,18 @@ const ORDER_FLAG_PATTERN = /^[A-Z]$/;
 /**
  * Conquest intent frame `{t:'conquest', deploy | spot | support | redeploy}` with exactly
  * one intent field:
- * - deploy {spawn, kit?, variant?, gadget?}: spawn matches the strict spawn
+ * - deploy {spawn, kit?, variant?, gadget?, loadout?}: spawn matches the strict spawn
  *   grammar, kit is a KIT_IDS id (default assault), variant is 0 or 1
  *   (default 0), gadget is 0 or an index into that kit's `gadgets` (default 0:
  *   the Engineer's AT launcher; 1 is the STINGER, 2 the FPV drone, the Support's 1 the MORTAR);
+ *   loadout {primary, grenade, calls} belongs to Invasion (shared/invasion/loadout.js), other modes ignore it;
  * - spot: 1 (or true);
  * - support {type: 'revive'|'repair'|'use', targetId: string <= 64} (`use`: a map event point `<eventId>:<index>`);
  * - redeploy: 1 (or true), the in-game menu RESPAWN;
  * - mortar: 1 (or true), the Support places and mans his mortar;
  * - fpv: 1 (or true), the FPV Engineer launches his drone or cuts its link;
  * - crate: 1 (or true), the Support or Medic places (moves) his supply crate (v8).
- * Returns `{type:'deploy', spawn, kit, variant, gadget}`, `{type:'spot'}`,
+ * Returns `{type:'deploy', spawn, kit, variant, gadget, loadout?}`, `{type:'spot'}`,
  * `{type:'support', support, targetId}`, `{type:'redeploy'}`, `{type:'mortar'}`, `{type:'fpv'}`, `{type:'crate'}` or null.
  */
 export function parseConquestIntent(raw) {
@@ -331,7 +333,7 @@ export function parseConquestIntent(raw) {
     return { type: 'support', support: value.type, targetId: value.targetId };
   }
   if (!isRecord(value) || typeof value.spawn !== 'string') return null;
-  if (Object.keys(value).some(k => k !== 'spawn' && k !== 'kit' && k !== 'variant' && k !== 'gadget' && k !== 'upgrades')) return null;
+  if (Object.keys(value).some(k => k !== 'spawn' && k !== 'kit' && k !== 'variant' && k !== 'gadget' && k !== 'upgrades' && k !== 'loadout')) return null;
   if (!SPAWN_CHOICE_PATTERN.test(value.spawn)) return null;
   if (Object.hasOwn(value, 'kit') && !KIT_IDS.includes(value.kit)) return null;
   if (Object.hasOwn(value, 'variant') && value.variant !== 0 && value.variant !== 1) return null;
@@ -339,7 +341,9 @@ export function parseConquestIntent(raw) {
   if (Object.hasOwn(value, 'gadget') && value.gadget !== 0 && !((value.gadget === 1 || value.gadget === 2) && (KITS[kit].gadgets?.length ?? 0) > value.gadget)) return null;
   const upgrades = Object.hasOwn(value, 'upgrades') ? parseUpgradeChoice(value.upgrades) : undefined;
   if (upgrades === null) return null;
-  return { type: 'deploy', spawn: value.spawn, kit, variant: value.variant ?? 0, gadget: value.gadget ?? 0, ...(upgrades ? { upgrades } : {}) };
+  const loadout = Object.hasOwn(value, 'loadout') ? parseLoadout(value.loadout) : undefined;
+  if (loadout === null) return null;
+  return { type: 'deploy', spawn: value.spawn, kit, variant: value.variant ?? 0, gadget: value.gadget ?? 0, ...(upgrades ? { upgrades } : {}), ...(loadout ? { loadout } : {}) };
 }
 
 /**

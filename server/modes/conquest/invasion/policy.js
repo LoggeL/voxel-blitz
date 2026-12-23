@@ -4,6 +4,8 @@
 // weather and map events are replaced by the lines and the wave director.
 import { INVASION_DEBUG_COMMANDS, parseInvasionAction } from '../../../../shared/invasion/actions.js';
 import { DEFENDER_TEAM, CHOIR_TEAM, INVASION_DIFFICULTIES, INVASION_ELITES, INVASION_RULES, INVASION_VARIANT, normalizeInvasionDifficulty, teamScale } from '../../../../shared/invasion/rules.js';
+import { ADRENALINE_COOLDOWN_MS, DEFAULT_CALLS, packCalls } from '../../../../shared/invasion/loadout.js';
+import { beltVariant } from '../../../../shared/conquest-kits.js';
 import { UNIT_IDS } from '../../../../shared/invasion/units/index.js';
 import { isUnitId } from '../../../../shared/invasion/wire.js';
 import { ConquestPolicy } from '../../conquest.js';
@@ -538,6 +540,8 @@ export class InvasionPolicy extends ConquestPolicy {
     if (soldier) {
       soldier.kills++;
       this.award(soldier.id, 'kill', Math.min(3, Math.max(0.25, body.unitDef.cost / 8)) * (body.unit.elite ? INVASION_ELITES.xp : 1) * (body.unit.worth ?? 1));
+      // The allied bots have their own way back to a grenade (allies/rules.js).
+      if (!soldier.bot) this.roles.onMachineDown(soldier, ADRENALINE_COOLDOWN_MS);
     }
     this.economy.onKill(body.unit, this.waves.wave, this.waves.scale);
     this.pickups.onUnitKilled(body.unit, soldier);
@@ -562,6 +566,21 @@ export class InvasionPolicy extends ConquestPolicy {
     if (this.phase !== 'live' || p?.state !== 'alive') return { kind: 'spectate', target: null, interact: false };
     return this.allies.goalFor(p);
   }
+
+  // --- loadouts ------------------------------------------------------------
+
+  /** A deploy with a `loadout` (shared/invasion/loadout.js): its kit and gadget are the gear, the belt rides the variant. */
+  _deployIntent(entity, intent) {
+    const { loadout, ...plain } = intent;
+    if (!loadout) return super._deployIntent(entity, plain);
+    return super._deployIntent(entity, { ...plain, variant: beltVariant(loadout.primary, loadout.grenade) ?? 0, calls: loadout.calls });
+  }
+
+  /** The support calls that player carries in this life. */
+  callsOf(id) { return this.deploy.state(id).calls ?? DEFAULT_CALLS; }
+
+  /** `{player id: calls}` of the human soldiers; the deploy screen shows a team what is covered. */
+  _belts() { return Object.fromEntries(this.humanIds().map(id => [id, packCalls(this.callsOf(id))])); }
 
   // --- actions -------------------------------------------------------------
 
@@ -760,7 +779,7 @@ export class InvasionPolicy extends ConquestPolicy {
         closed: this.outposts.closedSnapshot(this.lines.front),
         fallback: this.lines.fallbackSnapshot(), reclaim: this.lines.reclaimSnapshot(waves.phase),
         supply: this.economy.supply, ready: [...waves.ready], readyNeeded: this.humanCount(),
-        boss: this.units.bossSnapshot(), calls: this.support.snapshot(),
+        boss: this.units.bossSnapshot(), calls: this.support.snapshot(), belts: this._belts(),
         // orders: [[player id, 'hold' | 'all' | 'follow', x, y, z, bots]], marks: [[unit n, player id]], only while there are any.
         ...this.allies.snapshot(),
         ...(rows ? { structures: rows } : {}),

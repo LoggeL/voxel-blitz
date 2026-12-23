@@ -212,7 +212,8 @@ blocking structure as passable at a cost proportional to `hp / def.wallDps`.
                  parts: [{ id, alive, hp }],                  // hp: part health 0..1
                  cores?: [{ id, status, left }] },            // status 'armored' (left = parts still on) | 'closed' | 'exposed'
                  phase?: { id, ms, of, share? },              // what it does on a clock: ms left of ms, share of the window's damage left
-  structures: [...], calls: { [id]: { cost, readyAt } } }
+  structures: [...], calls: { [id]: { cost, readyAt } },
+  belts: { [playerId]: [index in SUPPORT_CALLS, ...] } }   // the four calls of every human (shared/invasion/loadout.js)
 ```
 
 Client actions travel on the existing buy frame (`{ t: 'buy', weapon }`,

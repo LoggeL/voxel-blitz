@@ -29,15 +29,20 @@ const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 // Gadget choice does not affect the primary. Keep just its slot and reserve cap
 // from the shared kit definition, never an individual bot's inventory.
-const primaryIssues = new Map(KIT_IDS.map(kit => [kit, [0, 1].map(variant => {
-  const { weapon: slot, reserve } = kitLoadout(kit, variant);
-  return { slot, cap: reserve[slot] || 0 };
-})]));
+const primaryIssues = new Map(KIT_IDS.map(kit => [kit, new Map()]));
+function primaryIssue(kit, variant) {
+  const issues = primaryIssues.get(kit);
+  if (!issues.has(variant)) {
+    const { weapon: slot, reserve } = kitLoadout(kit, variant);
+    issues.set(variant, { slot, cap: reserve[slot] || 0 });
+  }
+  return issues.get(variant);
+}
 
 /** Primary reserve share 0..1 of the bot's issue, and its bandages, from its authoritative inventory. */
 export function botSupplyState(p, loadout) {
   if (!loadout?.kit) return null;
-  const { slot, cap } = primaryIssues.get(normalizeKit(loadout.kit))[normalizeVariant(loadout.variant)];
+  const { slot, cap } = primaryIssue(normalizeKit(loadout.kit), normalizeVariant(loadout.variant));
   const reserve = Math.max(0, Number(p.reserve?.[slot]) || 0);
   return { share: cap > 0 ? reserve / cap : 1, bandages: Math.max(0, Math.trunc(Number(p.medkit?.remaining) || 0)), hp: p.hp };
 }

@@ -13,17 +13,18 @@
  *   G / H        fit field module 1 / 2 on the gun in view
  *   V            repair and rebuild the whole line (between waves)
  *   Pad: RT place, X rotate, D-pad left repair, D-pad right next field module, hold R3 sell, RB rebuild the line.
- *   5..9, 0      support call: aim, LMB to call it in (airstrike, napalm and freight take a second click for their heading)
- *   -            the other page of support calls (pad: Y / LB while aiming one; D-pad down walks both pages)
+ *   5..8         support call of the loadout: aim, LMB to call it in (airstrike, napalm and freight take a second
+ *                click for their heading; pad: D-pad down, then Y / LB for the next and the one before)
  *
  * Keys follow the player's bindings (slot1..slot10, reload, leanLeft / leanRight, interact, prone,
- * buy, build, callPage). Slots 5..10 are unused on foot in Conquest; while the mode is open this module takes
+ * buy, build). Slots 5..10 are unused on foot in Conquest; while the mode is open this module takes
  * its keys in the capture phase, so weapons, lean and prone do not see them.
  */
 import { BUILD_CATALOG, BUILD_KINDS, buildFootprint, buildPrice, isGun } from '../../../../shared/invasion/build.js';
 import { doctrineTerms, encoreOf } from '../../../../shared/invasion/extras/encore.js';
 import { SUPPORT_CALLS } from '../../../../shared/invasion/rules.js';
-import { CALLS_PER_PAGE, LINE_CALLS as STRIP_CALLS, PAGE_NAMES, callPages } from '../../../../shared/invasion/extras/calls.js';
+import { LINE_CALLS as STRIP_CALLS } from '../../../../shared/invasion/extras/calls.js';
+import { DEFAULT_CALLS, unpackCalls } from '../../../../shared/invasion/loadout.js';
 import { TOWER_MODS } from '../../../../shared/invasion/tower-mods.js';
 import { formatInvasionAction } from '../../../../shared/invasion/actions.js';
 import { isSolidBlock } from '../../../../shared/world/blocks.js';
@@ -37,9 +38,7 @@ import { createGhost } from './ghost.js';
 import { createUi } from './ui.js';
 import { byLoad } from '../../engine/load-level.js';
 
-const CALL_IDS = Object.keys(SUPPORT_CALLS), PAGES = callPages(CALL_IDS);
-const pageOf = id => Math.floor(CALL_IDS.indexOf(id) / CALLS_PER_PAGE);
-const CALL_SLOTS = ['slot5', 'slot6', 'slot7', 'slot8', 'slot9', 'slot10'];
+const CALL_SLOTS = ['slot5', 'slot6', 'slot7', 'slot8'];
 const AIM_REACH = 30, CALL_REACH = 160, LOOK_REACH = 26;
 const SELL_HOLD_MS = 650;
 /** Hold LMB: the row grows toward the view, at most this often. */
@@ -67,7 +66,6 @@ export function create(ctx) {
   let mode = 'idle';                 // idle | build | target
   let kind = 'wall', rotation = 0, row = 1;
   let target = null;                 // { id, center: {x, y, z} | null, turn }
-  let page = 0;                      // of the support calls
   let drawnAt = 0, drawnLook = '';
   let plan = null, aim = null;
   let rows = [], rowsSource = null, cells = cellMap([]);
@@ -137,20 +135,21 @@ export function create(ctx) {
     const call = callRow(id);
     if (call.waitMs > 0) { ui.toast(`${SUPPORT_CALLS[id].name} READY IN ${Math.ceil(call.waitMs / 1000)} S`, now()); return; }
     if (supply() < call.cost) { ui.toast(reasonText('supply'), now()); return; }
-    page = pageOf(id);
     setMode('target', id);
   }
 
   const callReady = id => { const call = callRow(id); return call.waitMs <= 0 && supply() >= call.cost; };
 
-  /** The other page of calls. A pad that is aiming one goes on with the first of that page it can make. */
-  function turnPage(step = 1, follow = false) {
-    if (mode === 'build') return;
-    page = (page + step + PAGES.length) % PAGES.length;
-    if (mode !== 'target') return;
-    const next = follow ? PAGES[page].find(callReady) : null;
-    if (next) startCall(next);
-    else if (!follow) setMode('idle');
+  /** The calls this soldier carries (the server's word; the default ones until it said something). */
+  const belt = () => unpackCalls(ctx.state?.belts?.[ctx.selfId]) ?? DEFAULT_CALLS;
+
+  /** Pad, while aiming one: on to the next call that can be made, in that direction. */
+  function stepCall(step) {
+    const ids = belt(), at = ids.indexOf(target.id);
+    for (let i = 1; i < ids.length; i++) {
+      const id = ids[(at + step * i + ids.length * i) % ids.length];
+      if (callReady(id)) { startCall(id); return; }
+    }
   }
 
   function toggleBuild() {
@@ -205,7 +204,7 @@ export function create(ctx) {
   }
 
   const ui = createUi({
-    rebuild, kind: selectKind, call: startCall, page: turnPage, toggle: toggleBuild, rotate, row: changeRow, repair, sell, fit,
+    rebuild, kind: selectKind, call: startCall, toggle: toggleBuild, rotate, row: changeRow, repair, sell, fit,
     close: () => setMode('idle'),
   }, touch);
 
@@ -260,15 +259,10 @@ export function create(ctx) {
     }
     const slot = CALL_SLOTS.findIndex(action => is(event, action));
     if (slot >= 0) {
-      const id = PAGES[page][slot];
+      const id = belt()[slot];
       if (!id) return;
       take(event);
       if (!event.repeat) startCall(id);
-      return;
-    }
-    if (is(event, 'callPage')) {
-      take(event);
-      if (!event.repeat) turnPage();
       return;
     }
     if (mode === 'target' && is(event, 'reload')) {
@@ -334,11 +328,12 @@ export function create(ctx) {
       kind = BUILD_KINDS[(index + (pad.weapon ? 1 : -1) + BUILD_KINDS.length) % BUILD_KINDS.length];
       drag = null;
     }
-    if (mode === 'target' && (pad.weapon || pad.lastWeapon)) { turnPage(pad.weapon ? 1 : -1, true); return; }
+    if (mode === 'target' && (pad.weapon || pad.lastWeapon)) { stepCall(pad.weapon ? 1 : -1); return; }
     if (!pad.grenadePouch) return;
     // D-pad down walks the calls that can be made now, then returns to building.
-    for (let i = mode === 'target' ? CALL_IDS.indexOf(target.id) + 1 : 0; i < CALL_IDS.length; i++) {
-      if (callReady(CALL_IDS[i])) { startCall(CALL_IDS[i]); return; }
+    const ids = belt();
+    for (let i = mode === 'target' ? ids.indexOf(target.id) + 1 : 0; i < ids.length; i++) {
+      if (callReady(ids[i])) { startCall(ids[i]); return; }
     }
     if (mode === 'target') setMode('build');
     else ui.toast('NO SUPPORT CALL READY', now());
@@ -478,13 +473,13 @@ export function create(ctx) {
       build: touch ? '' : bindingLabel('buy', bindings),
       slots: BUILD_KINDS.map((_, i) => (i < 10 ? bindingLabel(`slot${i + 1}`, bindings) : `⇧${bindingLabel(`slot${i - 9}`, bindings)}`)),
       calls: CALL_SLOTS.map(action => bindingLabel(action, bindings)),
-      page: bindingLabel('callPage', bindings),
       repair: touch ? '' : bindingLabel('interact', bindings),
       sell: touch ? '' : `HOLD ${bindingLabel('prone', bindings)}`,
       mods: ['grenade', 'grenadeType'].map(action => (touch ? '' : bindingLabel(action, bindings))),
     };
     const calls = {};
-    for (const id of CALL_IDS) calls[id] = callRow(id);
+    const carried = belt();
+    for (const id of carried) calls[id] = callRow(id);
     const caps = {};
     for (const id of BUILD_KINDS) if (BUILD_CATALOG[id].cap) caps[id] = countOf(id);
     // The bar quotes the price of the spot in view: the lane of OPEN HOUSE is cheaper than the rest.
@@ -521,7 +516,7 @@ export function create(ctx) {
         ? [['LMB', target.center ? 'CONFIRM' : 'SET TARGET'], [`${bindingLabel('reload', bindings)} / WHEEL`, 'TURN'], ['RMB', target.center ? 'BACK' : 'CANCEL']]
         : [['LMB', 'CALL IN'], ['RMB', 'CANCEL']];
     }
-    return { mode, supply: supply(), kind, row, calls, caps, costs, page, pageName: PAGE_NAMES[page], otherReady: PAGES.some((ids, i) => i !== page && ids.some(callReady)), target: target?.id ?? null, keys, verdict, card, hints, order };
+    return { mode, supply: supply(), kind, row, belt: carried, calls, caps, costs, target: target?.id ?? null, keys, verdict, card, hints, order };
   }
 
   return {
@@ -578,9 +573,8 @@ export function create(ctx) {
       }
       ghost.showPlans(rebuildable()?.rows ?? null, mode === 'build');
       // While nobody builds the bar only counts supply and cooldowns.
-      const look = `${mode}${page}`;
-      if (look !== drawnLook || ui.root.hidden || t < drawnAt || t - drawnAt >= (mode === 'idle' ? byLoad(100, 150, 200, 250) : byLoad(0, 0, 30, 45))) {
-        drawnLook = look; drawnAt = t;
+      if (mode !== drawnLook || ui.root.hidden || t < drawnAt || t - drawnAt >= (mode === 'idle' ? byLoad(100, 150, 200, 250) : byLoad(0, 0, 30, 45))) {
+        drawnLook = mode; drawnAt = t;
         ui.render(viewModel(), t);
       }
     },

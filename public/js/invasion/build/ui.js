@@ -3,7 +3,7 @@
 // reports presses; index.js owns all state.
 import { BUILD_CATALOG, BUILD_KINDS } from '../../../../shared/invasion/build.js';
 import { SUPPORT_CALLS } from '../../../../shared/invasion/rules.js';
-import { CALLS_PER_PAGE, LINE_CALLS, callPages } from '../../../../shared/invasion/extras/calls.js';
+import { LINE_CALLS } from '../../../../shared/invasion/extras/calls.js';
 import { iconFor } from './icons.js';
 
 const SHORT_NAMES = {
@@ -27,7 +27,7 @@ const setHidden = (node, hidden) => { if (node.hidden !== hidden) node.hidden = 
 const setData = (node, key, value) => { if (node.dataset[key] !== value) node.dataset[key] = value; };
 
 /**
- * handlers: { kind(id), call(id), page(), toggle(), rotate(), row(step), repair(), sell(down), fit(slot), rebuild(), close() }.
+ * handlers: { kind(id), call(id), toggle(), rotate(), row(step), repair(), sell(down), fit(slot), rebuild(), close() }.
  */
 export function createUi(handlers, touch) {
   const root = make('div', 'invb');
@@ -130,18 +130,6 @@ export function createUi(handlers, touch) {
     press(s.node, () => handlers.call(id));
     return { id, ...s };
   });
-  // Places the last page does not use stay empty, so nothing moves when the page turns.
-  const pages = callPages(calls);
-  const blanks = pages.flatMap((list, page) => Array.from({ length: CALLS_PER_PAGE - list.length }, () => ({ page, node: make('i', 'invb-blank', idleRow) })));
-  const turner = make('button', 'invb-page', idleRow);
-  turner.type = 'button';
-  turner.tabIndex = -1;
-  turner.setAttribute('aria-label', 'Turn the page of support calls');
-  const turnerKey = make('kbd', 'invb-key', turner);
-  const pips = make('span', 'invb-pips', turner);
-  const pip = pages.map(() => make('i', '', pips));
-  const turnerPage = make('b', '', turner), turnerName = make('span', 'invb-page-name', turner);
-  press(turner, () => handlers.page());
 
   const buildRow = make('div', 'invb-slots invb-kinds', bar);
   buildRow.hidden = true;
@@ -203,7 +191,7 @@ export function createUi(handlers, touch) {
       document.body.classList.remove('invb-building', 'invb-targeting');
     },
     /**
-     * vm: { mode, supply, kind, row, costs: {[kind]: price} | null (under a doctrine), calls: {[id]: {cost, waitMs, cooldownMs}}, page, pageName, otherReady, target, keys,
+     * vm: { mode, supply, kind, row, costs: {[kind]: price} | null (under a doctrine), belt: [ids], calls: {[id]: {cost, waitMs, cooldownMs}}, target, keys,
      *       verdict: {text, ok} | null, card: {name, stage, hp, maxHp, cost, refund, sell, reach, mending, slow, standard,
      *              mods: [{name, text, cost, state}] | null} | null,
      *       order: {cost, count, key} | null (repair and rebuild the whole line) }
@@ -240,18 +228,14 @@ export function createUi(handlers, touch) {
         });
       } else {
         setText(buildSlot.key, vm.keys.build);
-        setData(idleRow, 'page', String(vm.page));
-        for (const blank of blanks) setHidden(blank.node, blank.page !== vm.page);
-        setText(turnerKey, vm.keys.page);
-        setText(turnerPage, `${vm.page + 1}/${pages.length}`);
-        setText(turnerName, vm.pageName);
-        pip.forEach((node, i) => { setData(node, 'on', i === vm.page ? '1' : '0'); setData(node, 'ready', i !== vm.page && vm.otherReady ? '1' : '0'); });
-        calls.forEach((s, i) => {
-          const here = Math.floor(i / CALLS_PER_PAGE) === vm.page;
-          setHidden(s.node, !here);
-          if (!here) return;
+        calls.forEach(s => {
+          // Only the calls of the loadout, in its order.
+          const at = vm.belt.indexOf(s.id);
+          setHidden(s.node, at < 0);
+          if (at < 0) return;
           const call = vm.calls[s.id];
-          setText(s.key, vm.keys.calls[i % CALLS_PER_PAGE] ?? '');
+          if (s.node.style.order !== String(at + 1)) s.node.style.order = String(at + 1);
+          setText(s.key, vm.keys.calls[at] ?? '');
           setText(s.cost, num(call.cost));
           setData(s.node, 'selected', targeting && vm.target === s.id ? '1' : '0');
           setData(s.node, 'poor', vm.supply < call.cost ? '1' : '0');

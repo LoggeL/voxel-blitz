@@ -22,7 +22,7 @@ const TICK = 1000 / 60;
 {
   assert.equal(normalizeKit('nope'), 'assault');
   assert.equal(normalizeVariant(1), 1);
-  assert.equal(normalizeVariant(7), 0);
+  assert.equal(normalizeVariant(9999), 0);
   assert.equal(kitIndex('recon'), 3);
   assert.equal(kitIndex('nope'), -1);
   assert.equal(KIT_MENU.length, 9);
@@ -204,7 +204,7 @@ function fixture({ live = true } = {}) {
   // Unknown kit keeps the previous kit; an unknown variant is variant 0.
   f.roles.applyLoadout(p, 'bogus');
   assert.equal(f.roles.kitOf(p), 'support');
-  f.roles.applyLoadout(p, 'recon', 9);
+  f.roles.applyLoadout(p, 'recon', 9999);
   assert.equal(WEAPON_IDS[p.weapon], 'sniper');
   const fields = f.roles.snapshotFields(p);
   assert.deepEqual(fields, { kit: 'recon', squad: 2, down: false, spotted: false, restrictedMs: 0, actionProgress: 0 });

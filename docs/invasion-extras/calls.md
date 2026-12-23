@@ -1,6 +1,6 @@
 # Extra `calls`: vier neue Unterstützungsrufe
 
-BELL DROP, FREIGHT 404, DECOY REGIMENT und HORNETS stehen auf der zweiten Seite der Hotbar.
+BELL DROP, FREIGHT 404, DECOY REGIMENT und HORNETS. Jeder Soldat nimmt vier der zehn Rufe mit ([Ausrüstung](../pve-invasion.md#ausrüstung)).
 Zahlen: `shared/invasion/extras/calls.js`, Preise und Abklingzeiten: `SUPPORT_CALLS` in `shared/invasion/rules.js`.
 Server: `server/modes/conquest/invasion/support/calls/<id>.js` und `support/knock.js` (werfen, läuten).
 Client: `public/js/invasion/support/{bell,freight,decoys,hornets,toll}.js`, Modelle über `forge.js`,
@@ -41,10 +41,9 @@ kostet den Schwarm eine Drohne; gegen Panzerung ohne freie Teile tun sie fast ni
 
 ## Bedienung
 
-- Taste `-` (Aktion `callPage`, umbelegbar) blättert; 5 bis 0 gelten für die sichtbare Seite. Das Feld rechts zeigt 1/2 oder 2/2,
-  Seite 2 hat bernsteinfarbene Rahmen.
-- Controller: Steuerkreuz unten geht durch alle bereiten Rufe beider Seiten, im Zielmodus blättern Y und LB.
-- Touch: Antippen des Seitenfelds. Die Leiste ist nicht breiter als vorher, der Streifen darüber ist frei.
+- Tasten 5 bis 8 für die vier Rufe der eigenen Ausrüstung, in deren Reihenfolge.
+- Controller: Steuerkreuz unten geht durch die bereiten Rufe, im Zielmodus wechseln Y und LB zum nächsten und vorigen.
+- Touch: Antippen in der Leiste.
 
 ## Debug
 

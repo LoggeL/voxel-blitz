@@ -11,3 +11,6 @@ Generated with gpt-image-2 from the prompt files beside them, two alternatives p
 
 The pictures set layout and hierarchy. Type, colours and spacing come from the existing stylesheets, map pictures from `public/assets/maps`,
 and every name and number from the game state.
+
+Built differently from the picture: the Invasion belt has four CALL places and no SIDEARM place, because the revolver is the only sidearm
+of the mode. Which team mate carries a call stands beside it in the list.

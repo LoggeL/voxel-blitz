@@ -57,6 +57,7 @@ export function createSupport(policy) {
       const rule = SUPPORT_CALLS[action.id], module = callFor(action.id);
       if (!rule || !module) return { ok: false, reason: 'call' };
       if (player.state !== 'alive') return { ok: false, reason: 'dead' };
+      if (!policy.callsOf(player.id).includes(action.id)) return { ok: false, reason: 'belt' };
       const x = action.x + 0.5, z = action.z + 0.5, size = engine.world.dimensions;
       if (size && (x < 1 || z < 1 || x > size.sx - 1 || z > size.sz - 1)) return { ok: false, reason: 'bounds' };
       if (Math.hypot(player.x - x, player.z - z) > CALL_RANGE) return { ok: false, reason: 'range' };
