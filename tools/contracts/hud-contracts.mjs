@@ -199,6 +199,11 @@ export async function runHudContracts(ok, installGlobals) {
         this._innerHTML = '';
         return child;
       }
+      after(...nodes) {
+        const siblings = this.parentNode.children, next = siblings[siblings.indexOf(this) + 1] ?? null;
+        for (const node of nodes) this.parentNode.insertBefore(node, next);
+      }
+
       insertBefore(child, referenceChild) {
         if (referenceChild === null) return this.appendChild(child);
         const referenceIndex = this.children.indexOf(referenceChild);

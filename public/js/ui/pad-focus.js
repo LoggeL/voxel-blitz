@@ -15,15 +15,18 @@ export class PadFocus {
     this.held = null;
     if (this.running) return;
     this.running = true;
-    this.frame(() => this._tick());
+    this.pending = this.frame(() => this._tick());
   }
 
-  stop() { this.running = false; }
+  stop() {
+    if (this.running) globalThis.cancelAnimationFrame?.(this.pending);
+    this.running = false;
+  }
 
   _tick() {
     if (!this.running) return;
     this.poll();
-    if (this.running) this.frame(() => this._tick());
+    if (this.running) this.pending = this.frame(() => this._tick());
   }
 
   poll() {
