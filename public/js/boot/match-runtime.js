@@ -22,6 +22,7 @@ export { projectAimReticle, projectWorldFraction } from '../ui/aim-reticle.js';
 export { LauncherRangefinder } from '../ui/launcher-rangefinder.js';
 export { TttControls } from '../ui/ttt-controls.js';
 export { BastionStragglers } from '../ui/bastion-stragglers.js';
+export { TeamPingsHud } from '../ui/team-pings.js';
 export { LocalPlayer } from '../player/local-player.js';
 export { Killcam } from '../player/killcam.js';
 export { DEATH_HEAD, deathFadeOpacity } from '../player/death-head-cam.js';

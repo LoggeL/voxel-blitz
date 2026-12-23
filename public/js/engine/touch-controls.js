@@ -150,7 +150,8 @@ function visibleTouchMask(context) {
   if (context?.deployOpen === true) return ACTION_BITS.deploy;
   if (!context || context.alive === false || context.wheelOpen || context.pouchOpen || context.scoreboardOpen) return 0;
   let mask = ACTION_BITS.jump;
-  const conquest = context.conquest === true ? ACTION_BITS.bigMap | ACTION_BITS.spot | ACTION_BITS.comms : 0;
+  const conquest = context.conquest === true ? ACTION_BITS.bigMap | ACTION_BITS.spot | ACTION_BITS.comms
+    : context.pings === true ? ACTION_BITS.spot | ACTION_BITS.comms : 0;
   const titanfall = context.titanfall && typeof context.titanfall === 'object' ? context.titanfall : null;
   if (titanfall?.layout === 'titan' && context.vehicleSeated) {
     // Seated in the own titan: fire plus the ability row; EJECT only while doomed.
@@ -380,6 +381,14 @@ export class TouchControls {
       const label = typeof next?.deployLabel === 'string' && next.deployLabel ? next.deployLabel : 'DEPLOY';
       if (this.dom.deploy.textContent !== label) this.dom.deploy.textContent = label;
       this.dom.deploy.dataset.valid = String(next?.deployValid !== false);
+    }
+    if (this.dom.spot) {
+      // Team pings (docs/pings.md): the same button marks whatever the crosshair is on.
+      const label = next?.pings === true ? 'PING' : 'SPOT';
+      if (this.dom.spot.textContent !== label) {
+        this.dom.spot.textContent = label;
+        this.dom.spot.setAttribute('aria-label', label === 'PING' ? 'Ping what you are aiming at for your team' : 'Spot the enemy you are aiming at');
+      }
     }
     if (this.dom.mortar) {
       // The deployable button: MORTAR, the Engineer's FPV, CUT while the drone flies.

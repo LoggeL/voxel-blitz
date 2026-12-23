@@ -95,7 +95,7 @@
     "conditions:test": "node tools/condition-recovery-test.mjs && node tools/condition-wire-test.mjs && node tools/suppression-test.mjs && node tools/condition-presentation-test.mjs && node tools/suppression-performance-test.mjs",
     "conditions:browser": "node tools/condition-browser-test.mjs",
     "medkit:test": "node tools/medkit-test.mjs",
-    "teams:test": "node tools/team-selection-test.mjs",
+    "teams:test": "node tools/team-selection-test.mjs && node tools/team-pings-test.mjs",
     "balance:test": "node tools/combat-balance-test.mjs && node tools/weapon-balance-test.mjs && node tools/ttk-simulation-test.mjs",
     "balance:simulate": "node tools/simulate-ttk.mjs",
     "balance:compare": "node tools/compare-ttk.mjs",

@@ -90,6 +90,7 @@ class BlockDamageMap extends Map {
 }
 
 /** Conquest intent fields, one per `{t:'conquest'}` frame, and their minimum send gaps. */
+const TEAM_PING_GAP_MS = 500;
 const CONQUEST_INTENT_FIELDS = Object.freeze(['deploy', 'spot', 'support', 'redeploy', 'comm', 'order', 'mortar', 'fpv', 'crate']);
 const CONQUEST_INTENT_GAP_MS = Object.freeze({ deploy: 250, spot: 500, support: 100, redeploy: 1000, comm: 500, order: 500, mortar: 1000, fpv: 1000, crate: 500 });
 /** Titanfall intent fields, one per `{t:'titanfall'}` frame (docs/titanfall.md §3.7), and their minimum send gaps (server/lobby.js titanfall()). */
@@ -770,6 +771,14 @@ export class NetClient {
     return true;
   }
 
+  /** Team ping (shared/pings.js): without `call` whatever the crosshair is on, else a pick from the rose. At most 2/s. */
+  sendPing(call = null) {
+    const at = now();
+    if (at - (this._pingCallAt ?? -Infinity) < TEAM_PING_GAP_MS || !this._sendJson({ t: 'teamPing', ...(call ? { call } : {}) })) return false;
+    this._pingCallAt = at;
+    return true;
+  }
+
   /** Send one JSON frame; true only when the open socket accepted it. */
   _sendJson(msg) {
     if (!this.isOpen()) return false;
@@ -1013,6 +1022,9 @@ export class NetClient {
         break;
       case 'tfs':
         this._onTitanfallSelf(msg);
+        break;
+      case 'pings':
+        this._emit('pings', immutableWireCopy({ l: msg.l }));
         break;
       case 'pong': {
         const atMs = now();

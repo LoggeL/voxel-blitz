@@ -761,6 +761,12 @@ export class GameEngine {
     return !!this.mode.conquestIntent?.(player, intent);
   }
 
+  /** Team ping passthrough: {call: null | kind} from parsePing. */
+  teamPing(id, intent) {
+    const player = this.entities.get(String(id));
+    return !!player && this.mode.pings?.request(player, intent) === true;
+  }
+
   /** Titanfall intent passthrough: {type:'loadout'|'call'|'ability'|'eject'|'tac'|'rodeo', value} from parseTitanfallIntent. */
   titanfallIntent(id, intent) {
     const player = this.entities.get(String(id));

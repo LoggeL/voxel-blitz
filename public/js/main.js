@@ -645,6 +645,18 @@ class Game {
       replayHold: () => !!(this.killcam?.active || this.killcam?.pending),
     });
     if (this._ownKitUnlocks) this.conquestHud.handleEvent(this._ownKitUnlocks, this.myId);
+    // Pings in the team modes without Conquest's own comms (docs/pings.md); null elsewhere.
+    this.teamPings = rt.TeamPingsHud.create(document.body, {
+      mode: welcome.gameMode,
+      subscribe: handler => net.on('pings', handler),
+      onPing: call => net.sendPing(call),
+      onCapture: capture => this.input?.setUiCapture?.(capture),
+      onLine: line => this.hud.combat.pingCalled(line),
+      onSound: () => sfx.fieldCue('radar_ping'),
+      inputEnabled: () => this.session.gameplayInputEnabled && !this.input.wheelActive,
+      selfId: () => this.myId,
+      positionOf: id => this.roster?.positionOf(id) ?? null,
+    });
     // The Conquest deploy screen replaces the spectator overlay while dead.
     this.hud.spectator.setSuppressed(welcome.gameMode === 'conquest');
     if (welcome.gameMode === 'conquest') {
@@ -1410,6 +1422,7 @@ class Game {
     Object.assign(ctx, this.conquestHud ? this.conquestHud.touchContextFields() : { conquest: false, deployOpen: false, deployValid: true,
       deployLabel: 'DEPLOY', vehicleSeatCount: 0, vehicleCountermeasure: null, vehicleCountermeasureReady: false, vehicleViewCount: 0, vehicleViewLabel: '',
       canMortar: false, mortarLabel: 'MORTAR' });
+    ctx.pings = !!this.teamPings;
     this.input.setTouchContext(ctx);
     const seatKey = ctx.vehicleSeated ? `${ctx.vehicleId}:${ctx.vehicleSeatId}` : '';
     if (seatKey !== this._inputVehicleSeatKey) {
@@ -1620,6 +1633,7 @@ class Game {
       this.session.gameplayInputEnabled);
     this.conquestHud?.padInput({ pressed: pad?.pressed, held: pad?.held, blocked: !!this.hud.settingsOpen,
       scoped: this.vehicleController?.active !== true && !!this.weapon?.scopeActive });
+    this.teamPings?.padInput({ pressed: pad?.pressed, held: pad?.held, blocked: !!this.hud.settingsOpen || this.session.canOpenBuyMenu() });
     const seated = this.vehicleController?.active === true;
     // Flying the FPV drone: the body stands still on the server, the keys and the look fly the drone.
     const piloting = !seated && this.fpvPilot?.active === true;
@@ -1842,6 +1856,8 @@ class Game {
     this.conquestHud?.refresh({ camera: this.camera, nowMs: (this.serverNow || 0) + Math.max(0, now - (this.smokeObservedAt || now)),
       interactDown: !!this.player?.keys?.interact, chute: this.player?.alive ? this.player.physics.chutePrompt?.() ?? null : null,
       fpv: this.fpvFeedTelemetry(droneCamera, fpvView) });
+    this.teamPings?.update({ camera: this.camera, alive: this.player.alive && this.selfRow?.state === 'alive', touch: this.input.usesTouchControls(),
+      hidden: !!this.killcam?.active || this.matchState?.phase === 'post' });
     this.titanfall?.frame(dt, { camera: this.camera, nowMs: (this.serverNow || 0) + Math.max(0, now - (this.smokeObservedAt || now)) });
     try {
       // Body velocity in the camera frame: +x strafing right, +z backing up. The rig uses
@@ -2169,6 +2185,7 @@ class Game {
     this.cameraShake = null;
     this.vehicleAudio?.dispose(); this.vehicleAudio = null;
     this.conquestHud?.dispose(); this.conquestHud = null; this._ownKitUnlocks = null;
+    this.teamPings?.dispose(); this.teamPings = null;
     this.objectiveCues?.dispose(); this.objectiveCues = null;
     this.hud.spectator?.setSuppressed(false);
     this._vehicleSendAt = 0;

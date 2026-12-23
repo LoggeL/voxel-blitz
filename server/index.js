@@ -21,7 +21,7 @@ import { prepareBattlefield, prepareBattlefieldAsync, warmConquestRoom, warmGrou
 import { coalesceTick, linkMeasured, resetHeldTicks, tickSent, tickSettled, ticksRead } from './protocol/tick-backlog.js';
 import { serializeTick, tickTextFor } from './protocol/snapshot.js';
 import { SNAPSHOT_RATES } from '../shared/networking.js';
-import { TICK_MS, parseAdmissionFrame, parseBuyFrame, parseConquestIntent, parseTitanfallIntent, sanitizeName } from './protocol/admission.js';
+import { TICK_MS, parseAdmissionFrame, parseBuyFrame, parseConquestIntent, parsePing, parseTitanfallIntent, sanitizeName } from './protocol/admission.js';
 
 const MAX_CONNECTIONS = 256;
 const MAX_MESSAGE_BYTES = 64 * 1024;
@@ -530,6 +530,10 @@ async function main() {
         }
         if (msg.t === 'conquest') {
           manager.conquest(meta, parseConquestIntent(msg));
+          return;
+        }
+        if (msg.t === 'teamPing') {
+          manager.teamPing(meta, parsePing(msg));
           return;
         }
         if (msg.t === 'titanfall') {
