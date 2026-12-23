@@ -233,6 +233,7 @@ class Game {
           if (event.kind === 'inv_fx') return;
           // Conquest HUD (ticker, banners, kill feed, hitmarkers) and objective audio see every event first.
           this.conquestHud?.handleEvent(event, this.myId);
+          this.conquestTips?.handleEvent(event);
           this.titanfall?.onEvent(event);
           this.objectiveCues?.handleEvent(event, this.selfRow?.team, this.myId);
           this.conquestSoundscape?.handleEvent(event);
@@ -645,6 +646,15 @@ class Game {
       replayHold: () => !!(this.killcam?.active || this.killcam?.pending),
     });
     if (this._ownKitUnlocks) this.conquestHud.handleEvent(this._ownKitUnlocks, this.myId);
+    // First-match tips (docs/conquest.md, "Tips for the first matches"); null outside Conquest, silent in Invasion.
+    this.conquestTips = rt.ConquestTips.create(document.body, {
+      mode: welcome.gameMode,
+      hud: this.conquestHud,
+      selfId: () => this.myId,
+      inputEnabled: () => this.session.gameplayInputEnabled && !this.input.wheelActive,
+      visible: point => !this.smokeObscures(this.camera.position, { x: point[0], y: point[1], z: point[2] })
+        && rt.isWorldPointVisible(this._world, this.camera, point, 0.6),
+    });
     // Pings in the team modes without Conquest's own comms (docs/pings.md); null elsewhere.
     this.teamPings = rt.TeamPingsHud.create(document.body, {
       mode: welcome.gameMode,
@@ -1856,6 +1866,7 @@ class Game {
     this.conquestHud?.refresh({ camera: this.camera, nowMs: (this.serverNow || 0) + Math.max(0, now - (this.smokeObservedAt || now)),
       interactDown: !!this.player?.keys?.interact, chute: this.player?.alive ? this.player.physics.chutePrompt?.() ?? null : null,
       fpv: this.fpvFeedTelemetry(droneCamera, fpvView) });
+    this.conquestTips?.update({ camera: this.camera, hidden: !!this.killcam?.active });
     this.teamPings?.update({ camera: this.camera, alive: this.player.alive && this.selfRow?.state === 'alive', touch: this.input.usesTouchControls(),
       hidden: !!this.killcam?.active || this.matchState?.phase === 'post' });
     this.titanfall?.frame(dt, { camera: this.camera, nowMs: (this.serverNow || 0) + Math.max(0, now - (this.smokeObservedAt || now)) });
@@ -2185,6 +2196,7 @@ class Game {
     this.cameraShake = null;
     this.vehicleAudio?.dispose(); this.vehicleAudio = null;
     this.conquestHud?.dispose(); this.conquestHud = null; this._ownKitUnlocks = null;
+    this.conquestTips?.dispose(); this.conquestTips = null;
     this.teamPings?.dispose(); this.teamPings = null;
     this.objectiveCues?.dispose(); this.objectiveCues = null;
     this.hud.spectator?.setSuppressed(false);

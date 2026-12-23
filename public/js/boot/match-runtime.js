@@ -50,6 +50,7 @@ export { MapEventFx } from "../fx/map-event-fx.js";
 export { particleCapacityForTier } from "../fx/presets.js";
 export { CameraShake } from "../engine/camera-shake.js";
 export { ConquestHud } from "../ui/conquest-hud.js";
+export { ConquestTips } from "../ui/conquest/tips/index.js";
 export { createObjectiveCues } from "../audio/objective-cues.js";
 export { MapSoundscape } from "../audio/map-soundscape.js";
 export { ConquestSoundscape } from "../audio/conquest-soundscape.js";

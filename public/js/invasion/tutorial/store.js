@@ -1,11 +1,13 @@
 // Coaching progress in localStorage. Private windows and blocked storage fall back to memory.
+import { doneIds, readProgress, writeProgress } from '../../ui/coaching.js';
+
+export { browserStorage } from '../../ui/coaching.js';
 export const TUTORIAL_KEY = 'vb-invasion-tutorial-v1';
 
 export function loadProgress(storage) {
-  let raw = null;
-  try { raw = JSON.parse(storage?.getItem(TUTORIAL_KEY) ?? 'null'); } catch { /* unreadable: start over */ }
+  const raw = readProgress(storage, TUTORIAL_KEY);
   return {
-    done: Array.isArray(raw?.done) ? raw.done.filter(id => typeof id === 'string') : [],
+    done: doneIds(raw?.done),
     dismissed: raw?.dismissed === true,
     // The first match is over (or every step is ticked): stay hidden unless asked for.
     retired: raw?.retired === true,
@@ -13,11 +15,5 @@ export function loadProgress(storage) {
 }
 
 export function saveProgress(storage, progress) {
-  try {
-    storage?.setItem(TUTORIAL_KEY, JSON.stringify({ done: progress.done, dismissed: !!progress.dismissed, retired: !!progress.retired }));
-  } catch { /* quota or blocked storage */ }
-}
-
-export function browserStorage() {
-  try { return globalThis.localStorage ?? null; } catch { return null; }
+  writeProgress(storage, TUTORIAL_KEY, { done: progress.done, dismissed: !!progress.dismissed, retired: !!progress.retired });
 }

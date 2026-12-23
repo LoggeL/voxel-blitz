@@ -994,6 +994,26 @@ Measured on the merged branch (2026-10-20, before the cuts above), in-process wi
 - **Objective audio**: recorded flag cues from the lazily loaded Conquest sound bank, falling back to procedural stingers until the bank loads; a capture tick loop while you stand in a moving zone (the zones and start owners come from the active map's metadata flags, so Redrock's 32 m dam zone is its own; `public/js/audio/objective-cues.js`); announcer lines such as "Objective Charlie captured" (Gemini TTS WAVs in `public/assets/audio/announcer/objective/`, see `docs/audio/announcer.md`).
 - **Sound**: recorded vehicle, weapon, blast, impact and ambience banks (`public/assets/audio/conquest/`). Their wiring, sources and CC BY credits are in `docs/audio/conquest-sfx.md`.
 
+### Tips for the first matches
+
+A newcomer gets one plain line at the moment it is useful (`public/js/ui/conquest/tips/`: `catalog.js` has the tips, `tracker.js` picks, `index.js` reads the HUD's state and draws; `public/styles/conquest-tips.css`). Nothing is sent and nothing on the server changes.
+
+| Tip | Useful when | Done when |
+|---|---|---|
+| `squad` | the deploy screen offers a squad mate (not while downed) | a mate is picked |
+| `revive` | a Medic has a downed mate within 30 m | the `revive` event |
+| `vehicle` | a friendly hull with a free seat stands within 40 m | seated |
+| `flag` | a flag to take is within 160 m (Breakthrough: of the active sector) | standing in a flag the own side is moving |
+| `spot` | an unspotted enemy is in plain sight near the crosshair | the own `spot` event marked somebody |
+| `kit:<gadget>` | the kit just deployed with carries that gadget | it was placed, launched, thrown or (launchers) drawn |
+| `tickets` | the own tickets are down to a quarter; not in Breakthrough | it was read |
+
+- **Quiet.** One tip at a time, each once, 12 s apart and 11 s long at most. None in the first 3 s of a life, none within 6 s of hitting somebody or being hit, none over the full map, the comm rose, a menu or the drone feed. A line that was up for less than 4 s may come back.
+- **Fair.** `spot` asks for a clear line past voxels and smoke, so it never betrays an enemy behind cover.
+- **Words.** Keys come from the player's bindings, on touch and pad the button is named. Tips never apply to Invasion, which has its field manual; the two share `public/js/ui/coaching.js`.
+- **Off and on.** O hides them and brings them back from the start (unless the player bound O to an action), the × does it on touch, and CONQUEST TIPS in the display settings works everywhere. After three matches with at least a minute alive in each they turn themselves off.
+- **Test**: `node tools/conquest-tips-test.mjs` (in `conquest:test`).
+
 ## Breakthrough
 
 Breakthrough is a Conquest variant (lobby setting CONQUEST RULES, `conquestVariant: 'breakthrough'`) on either battlefield, with the same kits, vehicles, deploy screen, squads and bots. WEST attacks an ordered line of sectors toward EAST's HQ, and EAST defends. Its rules are `BREAKTHROUGH_RULES` in `shared/conquest-contract.js`, which `BreakthroughPolicy` (`server/modes/conquest/breakthrough.js`) merges over `CONQUEST_RULES`. The pure sector, front and spawn helpers in `shared/breakthrough.js` are shared by the policy, the bot commander and the HUD.

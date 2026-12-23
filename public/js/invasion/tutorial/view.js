@@ -1,6 +1,7 @@
 // The coaching checklist DOM. On desktop only the step that is due shows; in the touch layout it is a pill with
 // that step which opens the whole list on tap (public/styles/invasion-tutorial.css).
 import { bindingLabel } from '../../keybindings.js';
+import { TIPS_KEY, renderHint } from '../../ui/coaching.js';
 import { STEPS } from './steps.js';
 
 const FLASH_MS = 1400;
@@ -55,7 +56,7 @@ export class TutorialView {
       this.items.set(step.id, { item, how, step });
     }
     const foot = el('div', 'vbi-tut-foot');
-    foot.append(el('kbd', null, 'O'), el('span', null, 'hide tips'));
+    foot.append(el('kbd', null, TIPS_KEY), el('span', null, 'hide tips'));
     this.root.append(head, bar, this.list, foot);
 
     this.toast = el('div', 'vbi-tut-toast');
@@ -83,11 +84,6 @@ export class TutorialView {
     this.toast.hidden = true;
   }
 
-  _how(node, parts) {
-    node.textContent = '';
-    for (const part of parts) node.append(typeof part === 'string' ? this.doc.createTextNode(part) : this.el('kbd', null, part.bind ? bindingLabel(part.bind) : part.key));
-  }
-
   /** m: { visible, done: Set, current: id | null, device, alert: string | null } */
   render(now, m) {
     const toastOn = now < this.toastUntil;
@@ -110,7 +106,7 @@ export class TutorialView {
       item.classList.toggle('is-alert', state === 'current' && id === 'fallback' && !!m.alert);
       if (state === 'current') {
         if (id === 'fallback' && m.alert) how.textContent = m.alert;
-        else this._how(how, step.how[device]);
+        else renderHint(how, step.how[device], this.doc);
       } else how.textContent = '';
     }
     const total = this.items.size;

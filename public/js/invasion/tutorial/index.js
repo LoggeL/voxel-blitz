@@ -4,13 +4,13 @@
  * button hides it; dismissal and ticks are remembered, and it retires after the first finished match.
  * Hooks and ctx: see the MODULES note in ../index.js.
  */
-import { hintDevice, isTypingTarget } from '../../keybindings.js';
+import { hintDevice } from '../../keybindings.js';
+import { TIPS_HIDDEN, isTipsKey, linkStylesheet } from '../../ui/coaching.js';
 import { STEPS } from './steps.js';
 import { browserStorage, loadProgress, saveProgress } from './store.js';
 import { TutorialTracker } from './tracker.js';
 import { TutorialView } from './view.js';
 
-const TOGGLE_CODE = 'KeyO';
 /** How long the finished checklist stays on screen before it retires. */
 const COMPLETE_MS = 7000;
 /** In an assault a step is shown this long when it comes up; then it waits for the quiet between the waves. */
@@ -45,10 +45,7 @@ export function create(ctx) {
 
   function ensureView() {
     if (view) return view;
-    link = doc.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = '/styles/invasion-tutorial.css';
-    doc.head.append(link);
+    link = linkStylesheet('/styles/invasion-tutorial.css', doc);
     view = new TutorialView(doc, doc.getElementById('hud') ?? doc.body, { onDismiss: dismiss });
     return view;
   }
@@ -58,7 +55,7 @@ export function create(ctx) {
     recalled = false;
     save();
     const device = hintDevice();
-    if (device === 'keyboard') ensureView().showToast('Tips hidden. Press O to bring them back.', clock());
+    if (device === 'keyboard') ensureView().showToast(TIPS_HIDDEN, clock());
   }
 
   function recall() {
@@ -81,8 +78,7 @@ export function create(ctx) {
   if (act) ctx.act = observedAct;
 
   const offKey = ctx.onKey?.(event => {
-    if (event.code !== TOGGLE_CODE || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-    if (!ctx.state || tracker.ended || ctx.input?.uiCaptured || isTypingTarget(event.target)) return;
+    if (!isTipsKey(event) || !ctx.state || tracker.ended || ctx.input?.uiCaptured) return;
     if (wanted()) dismiss();
     else recall();
   });
