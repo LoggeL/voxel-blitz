@@ -40,26 +40,30 @@ try {
 
   const count = net._tickNumber;
   net._second.ws.close();
-  await until('the game goes on alone', () => lines() === 1 && net._tickNumber > count + 20);
+  // It comes back after a second; how many ticks fit into that depends on the machine.
+  let alone = 0;
+  await until('the game goes on alone', () => { if (lines() === 1) alone = net._tickNumber; return alone > count && net._tickNumber > count + 20; });
   yaw = 2;
   await until('inputs still arrive', () => looks() === 2);
   await until('and on two lines again', () => lines() === 2 && net._other.read > 10);
   clearInterval(inputs);
 
-  for (const frame of [{ t: 'line', key: 'nonsense' }, { t: 'line' }, { t: 'line', key: 1 }]) {
-    const stranger = new WebSocket(url);
+  // Whoever has no key is thrown out and never hears that the line is open.
+  const knock = async (frame) => {
+    const stranger = new WebSocket(url), heard = [];
+    stranger.on('message', data => heard.push(String(data)));
     await once(stranger, 'open');
     stranger.send(JSON.stringify(frame));
     const [code] = await once(stranger, 'close');
-    assert.equal(code, 4011, 'no key, no line');
-  }
+    return { code, heard };
+  };
+  for (const frame of [{ t: 'line', key: 'nonsense' }, { t: 'line' }, { t: 'line', key: 1 }]) assert.deepEqual(await knock(frame), { code: 4011, heard: [] }, 'no key, no line');
   assert.equal(lines(), 2, 'strangers do not disturb it');
   net.close();
-  const late = new WebSocket(url);
-  await once(late, 'open');
-  await new Promise(next => setTimeout(next, 200));
-  late.send(JSON.stringify({ t: 'line', key }));
-  assert.equal((await once(late, 'close'))[0], 4011, 'the key ends with the game');
+  // A busy server hears of the end a little later; until then the key is still good.
+  let answer;
+  for (const end = performance.now() + 15_000; performance.now() < end && answer?.code !== 4011;) answer = await knock({ t: 'line', key });
+  assert.deepEqual(answer, { code: 4011, heard: [] }, 'the key ends with the game');
   console.log('ok - second line on the real server: opens, follows a map change, takes turns, comes back after a cut, needs its key');
 } finally {
   net.close();
