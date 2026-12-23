@@ -52,7 +52,7 @@ export function frameLimit({ frameMs, scriptMs, gpuMs = null, budgetMs, paced = 
     return gpu > script && gpu > 0.6 ? 'gpu' : 'cpu';
   }
   // The browser's own share (GL encoding, layout, paint) follows the script, so half the frame is already a lot.
-  if (script >= 0.5) return 'cpu';
+  if (script >= 0.5 || scriptMs > budgetMs) return 'cpu';
   return paced && script < PACED ? 'none' : 'gpu';
 }
 

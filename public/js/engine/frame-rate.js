@@ -39,9 +39,10 @@ export function explainFrameRate(stats) {
     return { code: 'gpu', label: 'GRAPHICS CARD LIMIT', detail: `${script}.${gpu} ${GPU_HELP}` };
   }
   // Clearly slow frames have a cause worth naming, even where the browser hides the GPU time: its own work (sending
-  // draw calls, layout, painting) grows with the script's, so half a slow frame in script means the processor.
-  const slow = frameMs > 1000 / Math.min(60, targetFps || 60) * 1.35;
-  if (slow && scriptMs >= frameMs * 0.45) {
+  // draw calls, layout, painting) grows with the script's, so half a slow frame in script means the processor, and
+  // so does script that overruns the budget by itself.
+  const budgetMs = 1000 / Math.min(60, targetFps || 60), slow = frameMs > budgetMs * 1.35;
+  if (slow && (scriptMs >= frameMs * 0.45 || scriptMs > budgetMs)) {
     return { code: 'work', label: 'PROCESSOR LIMIT LIKELY', detail: `${script}; the browser's own work comes on top.${gpu} ${CPU_HELP}` };
   }
   const even = stats.callbackSamples >= 20 && callbackP95Ms <= callbackMs * 1.35;

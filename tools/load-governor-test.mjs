@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 const storage = new Map();
 globalThis.localStorage = { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, String(value)) };
 const { load } = await import('../public/js/engine/load-level.js');
+const { explainFrameRate } = await import('../public/js/engine/frame-rate.js');
 const { LoadGovernor, setPerformanceMode } = await import('../public/js/engine/load-governor.js');
 const { autoTierFor, classifyGpu, gpuName, historyCap, recordMatch } = await import('../public/js/engine/gpu-class.js');
 
@@ -55,6 +56,12 @@ for (const tellsGpu of [true, false]) {
 }
 play(governor, 30, { script: () => 5, gpu: () => 30, resolution: { scale: 0.6, canLower: false, blocked: 0 } });
 assert.equal(load.level, 3);
+
+// What the player reads on a slow machine names a cause (the first is a measured one: 6x slower processor).
+const read = stats => explainFrameRate({ ready: true, targetFps: 0, callbackSamples: 60, skippedFrames: 0, ...stats }).code;
+assert.equal(read({ renderedFps: 2.25, callbackFps: 2.25, callbackMs: 444, callbackP95Ms: 633, cpuMs: 190, cpuRenderFrameMs: 190, gpuMs: 2.3 }), 'work');
+assert.equal(read({ renderedFps: 25, callbackFps: 25, callbackMs: 40, callbackP95Ms: 66, cpuMs: 6, cpuRenderFrameMs: 6, gpuMs: 38 }), 'gpu');
+assert.equal(read({ renderedFps: 25, callbackFps: 25, callbackMs: 40, callbackP95Ms: 66, cpuMs: 6, cpuRenderFrameMs: 6 }), 'gpu', 'inferred where the browser hides it');
 
 // OFF and MAX are absolute and act at once.
 setPerformanceMode('off');
