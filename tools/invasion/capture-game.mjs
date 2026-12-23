@@ -2,7 +2,7 @@
 /**
  * Play Invasion in the real game and screenshot it.
  *
- * Starts the real server on a random port with INVASION_DEBUG=1 (source files, never a stale dist/), opens the client in one muted headless
+ * Starts the real server on a random port with INVASION_DEBUG=1 (source files, never a stale dist/, unless --dist), opens the client in one muted headless
  * GPU Chrome (under the machine-wide lock of capture-unit.mjs), creates an Invasion lobby, starts it,
  * deploys, runs the given steps and prints browser and server errors. Browser, server and lock are
  * always released. Exit code: 0 clean, 1 failed step or runtime error, 2 timeout.
@@ -21,6 +21,7 @@
  *     --no-deploy              leave the soldier on the deploy screen
  *     --no-start               stop in the lobby (menu and lobby shots only)
  *     --keep-going             run the remaining steps after a failed one
+ *     --dist                   play the built client in dist/ (npm run build first), as production serves it
  *     --timeout <s>            hard limit for the whole run (default 420)
  *
  * Steps (one key names the step). Expressions see `s` (window.__vb.stats), `inv` (s.invasion:
@@ -73,7 +74,7 @@ const log = text => console.log(`[${((Date.now() - t0) / 1000).toFixed(1).padSta
 
 function parseArgs(argv) {
   const options = { out: path.join(ROOT, '.artifacts', 'invasion-capture'), steps: [], viewport: null, bots: null,
-    via: 'menu', format: 'jpg', menuShots: false, deploy: true, start: true, keepGoing: false, timeout: 420 };
+    via: 'menu', format: 'jpg', menuShots: false, deploy: true, start: true, keepGoing: false, dist: false, timeout: 420 };
   const inline = [];
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -100,6 +101,7 @@ function parseArgs(argv) {
     else if (arg === '--no-deploy') options.deploy = false;
     else if (arg === '--no-start') options.start = false;
     else if (arg === '--keep-going') options.keepGoing = true;
+    else if (arg === '--dist') options.dist = true;
     else if (arg === '--timeout') options.timeout = Number(value());
     else throw new Error(`unknown argument ${arg} (usage is at the top of ${path.relative(ROOT, fileURLToPath(import.meta.url))})`);
   }
@@ -372,7 +374,7 @@ async function main() {
   }, options.timeout * 1000);
   timer.unref();
   try {
-    server = startServer({ cwd: ROOT, env: { INVASION_DEBUG: '1', VB_NO_DIST: '1' }, ringBuffer: 256_000, portTimeout: 30_000, failureContext: 'Invasion capture' });
+    server = startServer({ cwd: ROOT, env: { INVASION_DEBUG: '1', VB_NO_DIST: options.dist ? '0' : '1' }, ringBuffer: 256_000, portTimeout: 30_000, failureContext: 'Invasion capture' });
     const port = await server.port;
     await waitForHttp(port);
     log(`server on port ${port}`);

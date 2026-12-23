@@ -22,20 +22,19 @@
   "god": true
  },
  {
-  "tp": [
-   764,
-   202
-  ]
+  "expect": "!!(window.__jeep = s.vehicles.filter(v => v.type === \"jeep\").sort((a, b) => Math.hypot(a.x - s.feet.x, a.z - s.feet.z) - Math.hypot(b.x - s.feet.x, b.z - s.feet.z))[0])",
+  "label": "a jeep stands somewhere"
+ },
+ {
+  "eval": "(window.__vb.act(`inv:debug:tp:${Math.round(window.__jeep.x + 2)}_${Math.round(window.__jeep.z)}`), [window.__jeep.x, window.__jeep.z])",
+  "label": "jeep at"
  },
  {
   "wait": 1.5
  },
  {
-  "face": [
-   764.5,
-   32,
-   204.5
-  ]
+  "eval": "(() => { const dx = window.__jeep.x - s.feet.x, dz = window.__jeep.z - s.feet.z; window.__vb.look(Math.atan2(-dx, -dz), -0.25); return [dx, dz]; })()",
+  "label": "jeep from here"
  },
  {
   "wait": 0.5
@@ -71,7 +70,7 @@
   "label": "READY starts wave 1"
  },
  {
-  "waitFor": "inv.units.length >= 5",
+  "waitFor": "inv.units.filter(u => u.type !== \"aegis\").length >= 5",
   "timeout": 40,
   "label": "units spawn"
  },
@@ -80,10 +79,8 @@
   "label": "units at t0"
  },
  {
-  "wait": 7
- },
- {
-  "expect": "inv.units.filter(u => window.__u0[u.id] && Math.hypot(u.x - window.__u0[u.id][0], u.z - window.__u0[u.id][1]) > 8).length >= 3",
+  "waitFor": "inv.units.filter(u => window.__u0[u.id] && Math.hypot(u.x - window.__u0[u.id][0], u.z - window.__u0[u.id][1]) > 8).length >= 3",
+  "timeout": 40,
   "label": "units march"
  },
  {
@@ -224,6 +221,10 @@
   "wait": 1
  },
  {
+  "eval": "(window.__s0 = inv.structures.length)",
+  "label": "structures before"
+ },
+ {
   "debug": "build:wall_790_94_0"
  },
  {
@@ -275,7 +276,7 @@
   "wait": 1.5
  },
  {
-  "expect": "inv.structures.length === 16",
+  "expect": "inv.structures.length === window.__s0 + 16",
   "label": "16 walls stand"
  },
  {
@@ -316,7 +317,7 @@
   "shot": "42-wall-holds"
  },
  {
-  "waitFor": "inv.structures.length < 16",
+  "waitFor": "inv.structures.length < window.__s0 + 16",
   "timeout": 180,
   "label": "the units break a wall"
  },
