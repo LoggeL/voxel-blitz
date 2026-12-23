@@ -5,6 +5,8 @@ import { bindingLabel, subscribeKeybindings } from '../keybindings.js';
 import { ConnectionSettings } from './connection-settings.js';
 import { FrameRateSettings } from './frame-rate-settings.js';
 import { GraphicsSettings } from './graphics-settings.js';
+import { ComfortSettings } from './comfort-settings.js';
+import { PadFocus } from './pad-focus.js';
 import { el, loadPref, loadPrefNum, savePref } from './hud-support.js';
 import { modeLabelFor } from './menu-constants.js';
 import { mapOptionLabel } from './lobby-settings.js';
@@ -97,6 +99,7 @@ export class SettingsController {
     this.connection = new ConnectionSettings();
     this.frameRate = new FrameRateSettings();
     this.graphics = new GraphicsSettings();
+    this.comfort = new ComfortSettings();
     this.keyboard = new KeyboardSettings();
     this._unsubscribeBindings = subscribeKeybindings(() => this._syncDeviceRows());
   }
@@ -185,6 +188,16 @@ export class SettingsController {
     };
   }
 
+  /** SETTINGS in the main menu: the same panel without its match parts. `apply` takes what a match reads. */
+  openFromMenu({ apply = null, device = null } = {}) {
+    if (this._settingsOpen) return;
+    if (apply) this._settingsOnChange = apply;
+    if (device) this.setDeviceInfo(device);
+    this._fromMenu = true;
+    this.openSettings();
+    if (!this._settingsOpen) this._fromMenu = false;
+  }
+
   openSettings() {
     if (this.host.isLobbyOpen?.()) return;
     this.dismissBuyMenu();
@@ -200,6 +213,8 @@ export class SettingsController {
       root.classList.remove('hidden');
       root.style.display = 'flex';
       root.setAttribute('aria-hidden', 'false');
+      this._syncMenuMode();
+      (this.padFocus ??= new PadFocus(root, () => this.resume())).start();
     }
 
     this._defer(() => {
@@ -211,9 +226,21 @@ export class SettingsController {
     });
   }
 
+  /** Which parts belong to a running match, and the menu below out of reach while the panel covers it. */
+  _syncMenuMode() {
+    const { root, title, resumeBtn, resumeHint } = this.settingsDom, menu = this._fromMenu;
+    root.dataset.from = menu ? 'menu' : 'match';
+    title.textContent = menu ? 'MAIN MENU' : 'IN-GAME MENU';
+    resumeBtn.textContent = menu ? 'BACK' : 'RESUME';
+    resumeHint.textContent = menu ? 'ESC · BACK' : 'ESC · RESUME';
+    document.getElementById('menu')?.toggleAttribute?.('inert', menu && this._settingsOpen);
+  }
+
   closeSettings() {
     this.keyboard.cancel();
+    this.padFocus?.stop();
     this._settingsOpen = false;
+    if (this._fromMenu) { this._syncMenuMode(); this._fromMenu = false; }
     this.navigation?.close(this);
     const root = this.settingsDom.root;
     if (root) {
@@ -236,9 +263,10 @@ export class SettingsController {
   resume() {
     if (this._isClosingSettings) return;
     this._isClosingSettings = true;
+    const menu = this._fromMenu;
     try {
       this.closeSettings();
-      this._settingsOnResume?.();
+      if (!menu) this._settingsOnResume?.();
     } finally {
       this._isClosingSettings = false;
     }
@@ -382,6 +410,7 @@ export class SettingsController {
       return { row, slider, value };
     };
 
+    this.comfort.mountSound(sliderRow, volRow);
     const adsMode = choiceRow('settings-ads-mode', 'AIM DOWN SIGHTS', ['', ...ADS_MODES], ADS_MODE_LABELS);
     const pointerMode = choiceRow('settings-pointer-mode', 'POINTING DEVICE', POINTER_MODES, POINTER_MODE_LABELS);
     const padSens = sliderRow('settings-pad-sens', 'GAMEPAD BASE SPEED', PAD_SENSITIVITY);
@@ -397,6 +426,7 @@ export class SettingsController {
     const meleeHint = el('p', 'vb-settings-hint', controls);
     const medkitHint = el('p', 'vb-settings-hint', controls);
     const groups = { controls: [...controls.children], keyboard: [this.keyboard.mount(controls)], display: [], debug: [] };
+    groups.display.push(...this.comfort.mountDisplay(sliderRow, choiceRow));
     groups.display.push(this.graphics.mount(controls));
     groups.display.push(this.frameRate.mount(controls));
     let category = 'display';
@@ -471,7 +501,9 @@ export class SettingsController {
       volVal,
       fovSlider,
       fovVal,
+      title,
       resumeBtn,
+      resumeHint: hint,
       respawnBtn,
       leaveBtn,
       checkBtn,
@@ -624,6 +656,7 @@ export class SettingsController {
     dom.fovVal.textContent = `${config.fov}°`;
     dom.fovSlider.setAttribute('aria-valuenow', String(config.fov));
     dom.fovSlider.setAttribute('aria-valuetext', `${config.fov} degrees`);
+    this.comfort.update();
     for (const [key, select] of Object.entries(dom.displaySelects || {})) {
       select.value = displaySettings()[key] ? '1' : '0';
     }
@@ -647,7 +680,7 @@ export class SettingsController {
     module.openSystemCheck({
       navigation: this.navigation,
       opener,
-      match: {
+      match: this._fromMenu ? null : {
         check: this.connection.check,
         getNet: () => this.connection.getNet(),
         getContext: () => this.connection.getContext(),
@@ -658,7 +691,7 @@ export class SettingsController {
   }
 
   _respawnAvailable() {
-    try { return !!this._respawnAction?.available?.(); } catch (_) { return false; }
+    try { return !this._fromMenu && !!this._respawnAction?.available?.(); } catch (_) { return false; }
   }
 
   /** RESPAWN shows only while the action is available (Conquest, alive, live phase). */

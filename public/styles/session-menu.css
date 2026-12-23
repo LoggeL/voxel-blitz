@@ -331,3 +331,10 @@
   #settings-overlay .vb-pause-match-card { display: none; }
   #settings-overlay .vb-settings-controls { margin-block: 8px 0; }
 }
+/* The kinds of sound are shares of the volume above them. */
+#settings-overlay .vb-setting-share .vb-label { padding-left: 16px; border-left: 2px solid #ffbc4260; }
+#settings-overlay .vb-side-swatches { display: flex; gap: 10px; font-weight: 700; white-space: nowrap; }
+.vb-side-swatches .is-own { color: var(--side-own); }
+.vb-side-swatches .is-enemy { color: var(--side-enemy); }
+/* Opened from the main menu there is no match to resume, leave or count. */
+#settings-overlay[data-from="menu"] :is(.vb-pause-match-name, .vb-leave-match-btn:not(.vb-check-open-btn), .vb-pause-notice, .vb-pause-match-card) { display: none; }

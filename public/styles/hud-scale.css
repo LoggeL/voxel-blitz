@@ -1,0 +1,29 @@
+/* HUD size (public/js/ui/hud-scale.js). Every part listed here grows and shrinks around its own anchor. Not listed,
+   so never scaled: crosshair, hit marks, reticles, scopes, damage direction, world markers, full-screen maps and
+   menus, touch controls. A part must not sit inside another listed one: zoom multiplies.
+   In a listed part, use --hud-w, --hud-h and --hud-dh (style.css) instead of 100vw, 100vh and 100dvh. */
+#hud > :is(#match-header, #player-status-strip, #interaction-bar, #vitals-dock, #net-meter, #powerup-toast,
+  #medkit-progress, #soap-label, #ammo, #grenade-count, #charge-meter, #killfeed, #compass, #spectator-overlay,
+  #run-overlay, #deathnote, #deathrecap),
+#career-badge,
+.vb-conquest-hud > :is(.cq-top, .cq-view, .cq-flight-hint, .cq-banner, .cq-ribbon, .cq-ring, .cq-ticker, .cq-lock,
+  .cq-missile, .cq-restricted, .cq-minimap, .cq-squad, .cq-order, .cq-radio, .cq-vehicle, .cq-mortar,
+  .cq-cluster-reload, .cq-interact, .cq-map-hint, .cq-heal-tick, .cq-radar-chip, .cq-callin-pill),
+:is(.tf-top, .tf-banner, .tf-tactical, .tf-rodeo, .tf-dock, .tf-battery, .tf-at, .tf-weapon, .tf-core, .tf-doom,
+  .tf-dash, .tf-health, .tf-abilities, .tf-smoke, .tf-dead),
+.invb > :is(.invb-toast, .invb-verdict, .invb-card, .invb-bar),
+:is(.inv-top, .inv-radio, .inv-relic, .inv-xok, .xb-gauge, .xb-warn, .vbi-tut, .vbi-tut-toast),
+:is(.vb-ttt-controls, .vb-ttt-radar-panel) {
+  zoom: var(--hud-scale, 1);
+}
+
+/* Where a larger part would meet something that keeps its size, or run out of height (all in HUD pixels). */
+html:not(.vb-touch-mode) .cq-restricted { top: max(24%, 160px); }
+html:not(.vb-touch-mode) .cq-mortar-map { width: min(100%, var(--hud-h) - 450px); justify-self: center; }
+/* The tank's hull gauge above the prompt is drawn in window pixels. */
+html:not(.vb-touch-mode) .vb-conquest-hud[data-seated="tank"]:not([data-vehicle-view="driver"]) .cq-interact { bottom: calc(140px - 168px * (var(--hud-scale, 1) - 1)); }
+/* The board keeps its size and starts below the ticket bar. */
+html:not(.vb-touch-mode) #scoreboard.vb-mode-scoreboard[data-mode="conquest"] {
+  --below: calc((max(14px, env(safe-area-inset-top)) + 84px) * var(--hud-scale, 1));
+  top: var(--below); max-height: calc(100dvh - var(--below) - 14px);
+}

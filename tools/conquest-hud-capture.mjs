@@ -17,6 +17,7 @@
  * the run (exit 1).
  *
  *   node tools/conquest-hud-capture.mjs [--out <dir>] [--only id,id] [--sizes desktop,portrait,landscape,compact] [--map redrock]
+ *   --hud-size 80..130 renders with that HUD SIZE setting (public/js/ui/hud-scale.js; the window may limit it)
  *   node tools/conquest-hud-capture.mjs --sizes compact --only capturing,defending,enter-jeep,tank-driver,tank-commander
  *
  * Not part of conquest:test (it needs a local Chromium).
@@ -35,10 +36,12 @@ const arg = (name, fallback = null) => {
 const outDir = path.resolve(root, arg('--out', 'docs/design/conquest/redesign/hud/captures'));
 // --map redrock renders the same fixtures over Redrock Canyon's flags and overview.
 const fixtureMap = arg('--map', 'frontier');
+const hudSize = arg('--hud-size');
 const only = arg('--only') ? new Set(arg('--only').split(',').map(s => s.trim()).filter(Boolean)) : null;
 
 export const CAPTURE_SIZES = Object.freeze({
   desktop: Object.freeze({ width: 1440, height: 900, mobile: false, touch: false }),
+  laptop: Object.freeze({ width: 1280, height: 720, mobile: false, touch: false }),
   portrait: Object.freeze({ width: 390, height: 844, mobile: true, touch: true }),
   compact: Object.freeze({ width: 320, height: 640, mobile: true, touch: true }),
   landscape: Object.freeze({ width: 844, height: 390, mobile: true, touch: true }),
@@ -103,8 +106,10 @@ async function main() {
   try {
     const port = await server.port;
     const url = `http://127.0.0.1:${port}/conquest-hud-capture.html${fixtureMap === 'frontier' ? '' : `?map=${encodeURIComponent(fixtureMap)}`}`;
-    browser = await launchCdpSession(url, { width: 1440, height: 1037 });
+    browser = await launchCdpSession('about:blank', { width: 1440, height: 1037 });
     const page = browser.page;
+    if (hudSize) await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('vb-hud-size', ${JSON.stringify(hudSize)})` });
+    await page.send('Page.navigate', { url });
     await page.waitFor('window.__cq?.ready === true', { label: 'capture page ready' });
     const ids = (await page.evaluate('window.__cq.ids')).filter(id => !only || only.has(id));
     for (const sizeId of sizes) {

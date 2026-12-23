@@ -7,7 +7,7 @@
   --cq-ribbon-top: max(96px, calc(env(safe-area-inset-top) + 90px));
   position: absolute; top: var(--cq-ribbon-top); left: 50%; transform: translateX(-50%);
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 0 14px;
-  width: 372px; max-width: calc(100vw - 32px); box-sizing: border-box; padding: 9px 14px 10px 12px; overflow: hidden;
+  width: 372px; max-width: calc(var(--hud-w) - 32px); box-sizing: border-box; padding: 9px 14px 10px 12px; overflow: hidden;
   background: linear-gradient(180deg, rgba(12, 20, 27, 0.95), rgba(9, 15, 20, 0.9)); border: 1px solid var(--cq-line);
   border-left: 3px solid var(--cq-contested); border-radius: 4px; box-shadow: 0 4px 18px #0008, inset 0 1px 0 #ffffff0d;
 }
@@ -38,7 +38,7 @@ body.has-conquest-board.has-conquest-board:not(#_) .vb-conquest-hud .cq-ribbon {
 @keyframes cq-ribbon-glint { from { background-position: -60% 0; } to { background-position: 160% 0; } }
 
 /* Touch: smaller, in the banner lane under the card row (portrait) or beside the top bar (landscape). */
-.vb-touch-mode .cq-ribbon { --cq-ribbon-top: calc(max(10px, env(safe-area-inset-top)) + 272px); width: min(300px, calc(100vw - 120px)); gap: 0 10px; padding: 6px 10px 7px 9px; }
+.vb-touch-mode .cq-ribbon { --cq-ribbon-top: calc(max(10px, env(safe-area-inset-top)) + 272px); width: min(300px, calc(var(--hud-w) - 120px)); gap: 0 10px; padding: 6px 10px 7px 9px; }
 .vb-touch-mode .has-banner.has-banner .vb-conquest-hud .cq-ribbon { top: calc(var(--cq-ribbon-top) + 58px); }
 /* Portrait: clear the COMMS button (218 + 44 px), narrow enough to pass between the edge flag markers. With a squad
    order the chip and radio fill that lane, so the toast follows the banner to 340 px and sits tight under it (above the ring). */

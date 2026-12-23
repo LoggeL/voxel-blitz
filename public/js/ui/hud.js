@@ -26,6 +26,7 @@ export class HUD {
       isBuyMenuOpen: () => this.isBuyMenuOpen(),
       isSettingsOpen: () => this.settingsOpen,
       getSensitivity: () => this.settings._settingsConfig.sensitivity,
+      openMenuSettings: () => this.onMenuSettings?.(),
     }, this.menuHistory);
 
     this.settings = new SettingsController(

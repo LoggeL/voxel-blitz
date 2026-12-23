@@ -4,7 +4,7 @@
   --tone: #eef3f6;
   position: fixed; z-index: calc(var(--z-menu, 100) - 10); pointer-events: none;
   left: var(--inv-radio-left, 12px); bottom: var(--inv-radio-bottom, 150px); width: var(--inv-radio-width, 300px);
-  max-width: calc(100vw - 24px); box-sizing: border-box; text-align: center; text-transform: uppercase; text-wrap: balance;
+  max-width: calc(var(--hud-w) - 24px); box-sizing: border-box; text-align: center; text-transform: uppercase; text-wrap: balance;
   color: #f4f1e8; font: 700 21px/1.24 var(--font-ui, system-ui, sans-serif); letter-spacing: 0.045em;
   text-shadow: 0 1px 2px #000, 0 0 3px #000, 0 0 12px #000b;
   opacity: 0; transition: opacity 180ms ease;

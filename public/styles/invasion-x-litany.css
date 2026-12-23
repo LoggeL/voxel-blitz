@@ -1,5 +1,5 @@
 /* The litany under the strip with the defense lines (docs/design/invasion/quiet-hud/quiet-a.jpg). Loaded by public/js/invasion/extras/litany/chip.js. */
-.inv-litany { max-width: min(456px, calc(100vw - 16px)); animation: inv-litany-in 420ms ease-out both; }
+.inv-litany { max-width: min(456px, calc(var(--hud-w) - 16px)); animation: inv-litany-in 420ms ease-out both; }
 .inv-litany-row { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 15px; line-height: 18px; font-weight: 700; letter-spacing: 1.8px; white-space: nowrap; }
 .inv-litany-icon { width: 15px; height: 15px; color: var(--inv-amber); flex: none; }
 .inv-litany-icon svg { display: block; width: 100%; height: 100%; fill: currentColor; filter: drop-shadow(0 1px 2px #000); }

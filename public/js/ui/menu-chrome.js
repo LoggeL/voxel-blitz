@@ -1,7 +1,8 @@
 import { el, MAP_PREVIEWS } from './menu-constants.js';
 import { mountMusicControl } from './music-control.js';
 import { CrossfadeImage } from './crossfade-image.js';
-import { assetUrl } from '../boot/asset-url.js';
+import { assetUrl, loadCssChunk } from '../boot/asset-url.js';
+import { addMenuIcon } from './menu-icons.js';
 import { getBootstrap, readInlineBuildInfo } from '../boot/bootstrap.js';
 
 const MENU_BACKDROPS = Object.freeze({
@@ -83,6 +84,24 @@ export function buildSystemCheckEntry(navigation, menuHistory) {
   el('span', '', button).textContent = 'CHECK';
   button.addEventListener('click', () => {
     void import('./system-check.js').then(({ openSystemCheck }) => openSystemCheck({ navigation: menuHistory, opener: button }));
+  });
+}
+
+/** SETTINGS beside the account, for the boot shell and the rebuilt menu. `open` may load the client first. */
+export function buildSettingsEntry(parent, open) {
+  const button = el('button', 'vb-main-nav-button vb-main-nav-settings', parent, 'settings-open');
+  button.type = 'button';
+  button.setAttribute('aria-haspopup', 'dialog');
+  button.setAttribute('aria-label', 'Settings');
+  addMenuIcon(button, 'gear');
+  el('span', '', button).textContent = 'SETTINGS';
+  button.addEventListener('click', async () => {
+    if (button.getAttribute('aria-busy') === 'true') return;
+    button.setAttribute('aria-busy', 'true');
+    try {
+      await loadCssChunk('match');
+      await open();
+    } finally { button.removeAttribute('aria-busy'); }
   });
 }
 

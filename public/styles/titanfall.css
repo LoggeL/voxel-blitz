@@ -91,7 +91,7 @@ html:not(.vb-touch-mode) body[data-titanfall="titan"] .vb-career-badge { top: 24
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: 16px;
-  width: min(640px, calc(100vw - 32px));
+  width: min(640px, calc(var(--hud-w) - 32px));
   padding: 7px 18px 8px;
   background: var(--tf-glass);
   border: 1px solid var(--tf-line);
@@ -669,7 +669,7 @@ body[data-titanfall-wrist] .tf-hud .tf-tactical { display: none !important; }
 /* ---- narrow screens and touch play ------------------------------------------------ */
 @media (max-width: 900px) {
   .tf-hud { --tf-strut: 4vw; }
-  .tf-top { width: min(420px, calc(100vw - 132px)); gap: 8px; padding: 5px 12px 6px; }
+  .tf-top { width: min(420px, calc(var(--hud-w) - 132px)); gap: 8px; padding: 5px 12px 6px; }
   .tf-team { font-size: 10px; letter-spacing: 0.06em; }
   .tf-score { font-size: 17px; }
   .tf-top-side { gap: 5px; grid-template-columns: auto auto; }
@@ -811,8 +811,8 @@ body[data-titanfall-wrist] .tf-hud .tf-tactical { display: none !important; }
 .vb-touch-mode .tf-eject .tf-key { display: none; }
 /* Touch, phone landscape: the score bar clears pause and leaves the kill feed its corner. */
 @media (orientation: landscape) and (max-height: 480px) {
-  .vb-touch-mode .tf-top { width: min(420px, calc(100vw - 288px)); }
-  .vb-touch-mode body[data-titanfall] #killfeed { max-width: calc(50vw - min(210px, 50vw - 144px) - 18px - env(safe-area-inset-right)); }
+  .vb-touch-mode .tf-top { width: min(420px, calc(var(--hud-w) - 288px)); }
+  .vb-touch-mode body[data-titanfall] #killfeed { max-width: calc(var(--hud-w) / 2 - min(210px, var(--hud-w) / 2 - 144px) - 18px - env(safe-area-inset-right)); }
 }
 /* Short phones (320-375 px high), right-handed: the grenade and pouch buttons sat on the AT card, so it moves
    under the score bar. */

@@ -35,6 +35,11 @@
   --team-bravo-bg:   color-mix(in srgb, var(--team-bravo) 12%, transparent);
   --team-bravo-glow: color-mix(in srgb, var(--team-bravo) 35%, transparent);
 
+  /* The window in the pixels of a HUD part that carries the player's HUD size (styles/hud-scale.css). */
+  --hud-w:  calc(100vw / var(--hud-scale, 1));
+  --hud-h:  calc(100vh / var(--hud-scale, 1));
+  --hud-dh: calc(100dvh / var(--hud-scale, 1));
+
   /* weapon tints */
   --w-rifle:    #ff9f1c;
   --w-smg:      #ffcf5c;

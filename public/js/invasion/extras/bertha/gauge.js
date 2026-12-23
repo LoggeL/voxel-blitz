@@ -1,6 +1,7 @@
 // The charge of GRAND BERTHA: a slim segmented bar on top of the hotbar (reference: docs/design/invasion/carnival-c).
 // It says what she is doing in one line and is the button on a phone.
 import { afterLayout, viewport } from '../../../ui/viewport.js';
+import { hudPx, hudSize } from '../../../ui/hud-scale.js';
 
 const SEGMENTS = 15;
 const GUN = '<svg viewBox="0 0 64 26" aria-hidden="true"><path fill="currentColor" d="M22 10.5 57 .6l1.6 0 .7 2.4-1 1L27 14.2zM3 15.6l4-2.4h9l2-3.6h9l3 3.4 4 2.6h20l5 2v2.2H3zM20.5 6.4h5.4l1.6 2.2H19z"/><g fill="currentColor"><circle cx="9" cy="22.6" r="2.7"/><circle cx="16" cy="22.6" r="2.7"/><circle cx="23" cy="22.6" r="2.7"/><circle cx="38" cy="22.6" r="2.7"/><circle cx="45" cy="22.6" r="2.7"/><circle cx="52" cy="22.6" r="2.7"/></g></svg>';
@@ -42,15 +43,16 @@ export function createGauge(onOpen, touch) {
     // A phone held sideways has the hotbar under the wave panel: a chip at the lower edge, right of the stick.
     const aside = touch && box.width >= 200 && box.top < 140;
     narrow = aside || box.width < 200;
-    const own = root.offsetHeight || 28;
+    const own = (root.offsetHeight || 28) * hudSize.scale;
     // On the ridge above it, or below when there is no room left at the top.
     const above = box.top - own - 6, below = above < 4;
-    const next = aside ? `148|${Math.round(viewport.innerHeight - own - 14)}|150`
+    const next = aside ? `148|${Math.round(viewport.innerHeight - own - 14)}|${150 * hudSize.scale}`
       : `${Math.round(box.left)}|${Math.round(below ? box.bottom + 6 : above)}|${Math.round(box.width)}`;
     setData(root, 'narrow', narrow ? '1' : '0');
-    if (next === place) return;
-    place = next;
-    const [left, top, width] = next.split('|');
+    const key = `${next}|${hudSize.scale}`;
+    if (key === place) return;
+    place = key;
+    const [left, top, width] = next.split('|').map(hudPx);
     root.style.left = `${left}px`; root.style.top = `${top}px`; root.style.width = `${width}px`;
   }
 

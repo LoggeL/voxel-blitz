@@ -46,19 +46,19 @@ html.vb-touch-mode body[data-invasion].has-encore.has-encore .vbi-tut { visibili
 
 @media (orientation: portrait) {
   .vb-touch-mode .vb-conquest-hud[data-invasion="true"] .cq-ribbon { --cq-ribbon-top: calc(max(10px, env(safe-area-inset-top)) + 382px); }
-  html.vb-touch-mode body[data-invasion] :is(.inv-lines, .inv-boss, .inv-front) { left: calc(max(12px, env(safe-area-inset-left)) + 46px); width: min(320px, calc(100vw - 66px)); }
+  html.vb-touch-mode body[data-invasion] :is(.inv-lines, .inv-boss, .inv-front) { left: calc(max(12px, env(safe-area-inset-left)) + 46px); width: min(320px, calc(var(--hud-w) - 66px)); }
   html.vb-touch-mode body[data-invasion] .inv-top:has(.inv-x-encore:not([hidden], [data-folded="true"])) .inv-ready { visibility: hidden; }
   html.vb-touch-mode body[data-invasion] .inv-x-encore:not([data-folded="true"]) { top: 272px; }
 }
 
 @media (orientation: landscape) and (max-height: 500px) {
   html.vb-touch-mode body[data-invasion] :is(.inv-lines, .inv-boss, .inv-front) { left: calc(50% - 160px); }
-  html.vb-touch-mode body[data-invasion] :is(.inv-ready, .inv-post) { top: 2px; left: calc(max(12px, env(safe-area-inset-left)) + 50px); max-width: calc(50vw - 232px); }
+  html.vb-touch-mode body[data-invasion] :is(.inv-ready, .inv-post) { top: 2px; left: calc(max(12px, env(safe-area-inset-left)) + 50px); max-width: calc(var(--hud-w) / 2 - 232px); }
   html.vb-touch-mode body[data-invasion] .inv-ready-btn { min-height: 36px; }
 
   /* The hotbar in one row: supply, the order, then the slots. */
   html.vb-touch-mode body[data-invasion] .invb[data-touch="1"]:not([data-mode="build"]) .invb-bar {
-    --w: 400px; left: calc(50vw - 208px); top: calc(env(safe-area-inset-top, 0px) + 66px);
+    --w: 400px; left: calc(var(--hud-w) / 2 - 208px); top: calc(env(safe-area-inset-top, 0px) + 66px);
     display: flex; align-items: stretch; gap: 4px; padding: 3px; box-sizing: border-box;
   }
   html.vb-touch-mode body[data-invasion] .invb[data-touch="1"]:not([data-mode="build"]) .invb-bar[hidden] { display: none; }

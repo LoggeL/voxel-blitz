@@ -25,7 +25,7 @@ body.has-hud:not(#_) .vb-career-badge { display: block; }
   color: var(--item-color, #9fb6cc); border: 1px solid currentColor; opacity: .9; }
 
 /* ---------- death signatures ---------- */
-#deathnote:has(.vb-death-signature) { transform:translate(-50%,-100%); width:min(420px,calc(100vw - 32px)); padding:12px 16px; animation-name:vb-signature-death-pop; }
+#deathnote:has(.vb-death-signature) { transform:translate(-50%,-100%); width:min(420px,calc(var(--hud-w) - 32px)); padding:12px 16px; animation-name:vb-signature-death-pop; }
 @keyframes vb-signature-death-pop { from { opacity:0; transform:translate(-50%,-95%) scale(.92); } to { opacity:1; transform:translate(-50%,-100%) scale(1); } }
 .vb-death-signature { --signature-color: #ffb347; display:flex; position:relative; align-items:center; justify-content:center; gap:18px; width:min(360px,100%); min-height:76px; box-sizing:border-box; margin:14px auto 0; padding:12px 28px; overflow:hidden; color:var(--signature-color); border:1px solid color-mix(in srgb,var(--signature-color) 55%,transparent); border-left:4px solid var(--signature-color); background:linear-gradient(115deg,#10151ff2,#111622ed); box-shadow:0 10px 40px #0008; text-shadow:none; text-align:left; }
 .vb-death-signature::before { content:''; position:absolute; inset:0; background:repeating-linear-gradient(130deg,transparent 0 21px,color-mix(in srgb,var(--signature-color) 12%,transparent) 22px 23px); opacity:.7; }

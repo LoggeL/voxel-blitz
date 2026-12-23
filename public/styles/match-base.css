@@ -21,7 +21,7 @@
   display: flex;
   align-items: stretch;
   gap: 10px;
-  min-width: min(680px, calc(100vw - 32px));
+  min-width: min(680px, calc(var(--hud-w) - 32px));
   max-width: 860px;
   padding: 6px 12px;
   background: rgba(11, 14, 18, 0.82);
@@ -51,7 +51,7 @@
   align-items: center;
   justify-content: center;
   gap: 7px;
-  width: min(1040px, calc(100vw - 380px));
+  width: min(1040px, calc(var(--hud-w) - 380px));
   min-width: 420px;
   z-index: var(--z-feed);
   pointer-events: none;
@@ -421,7 +421,7 @@
   left: 50%;
   bottom: 8vh;
   transform: translateX(-50%);
-  min-width: min(390px, calc(100vw - 32px));
+  min-width: min(390px, calc(var(--hud-w) - 32px));
   padding: 12px 18px 14px;
   text-align: center;
   color: var(--txt);
@@ -507,7 +507,7 @@
   left: 22px;
   top: 30%;
   min-width: 250px;
-  max-width: min(340px, calc(100vw - 44px));
+  max-width: min(340px, calc(var(--hud-w) - 44px));
   padding: 12px 16px 14px;
   color: var(--txt);
   background: rgba(5, 8, 12, 0.88);
@@ -623,7 +623,7 @@
     left: 10px;
     top: 24%;
     min-width: 0;
-    max-width: calc(100vw - 32px);
+    max-width: calc(var(--hud-w) - 32px);
     padding: 10px 12px 12px;
   }
 
@@ -2180,7 +2180,7 @@ html[data-reduced-motion="true"] .vb-vitals-dock .vb-buy-prompt::before { animat
   left: 50%;
   top: 27%;
   transform: translateX(-50%);
-  max-width: calc(100vw - 32px);
+  max-width: calc(var(--hud-w) - 32px);
   width: max-content;
   padding: 10px 16px;
   border: 1px solid var(--pickup-color, #66cfff);
@@ -3559,7 +3559,7 @@ html:is([data-load="2"], [data-load="3"]) .vb-death-fx {
   width: max-content;
   transform: translateX(-50%);
   padding: 6px 16px;
-  max-width: min(680px, calc(100vw - 48px));
+  max-width: min(680px, calc(var(--hud-w) - 48px));
   text-align: center;
   background: rgba(11, 14, 18, 0.82);
   border: 1px solid rgba(255, 51, 85, 0.45);
@@ -3669,7 +3669,7 @@ body.is-dying .vb-spectator { visibility: hidden; }
   width: max-content;
   transform: translate(-50%, -100%);
   padding: 12px 28px;
-  max-width: min(680px, calc(100vw - 48px));
+  max-width: min(680px, calc(var(--hud-w) - 48px));
   line-height: 1.35;
   text-align: center;
   background: rgba(11, 14, 18, 0.92);
@@ -3936,7 +3936,7 @@ body.has-deploy.has-deploy :is(#deathnote, #deathrecap) { visibility: hidden; }
 
 @media (max-width: 1280px) {
   .vb-match-header {
-    min-width: min(640px, calc(100vw - 32px));
+    min-width: min(640px, calc(var(--hud-w) - 32px));
   }
 }
 
@@ -3971,13 +3971,13 @@ body.has-deploy.has-deploy :is(#deathnote, #deathrecap) { visibility: hidden; }
   }
 
   .vb-match-header {
-    min-width: calc(100vw - 24px);
+    min-width: calc(var(--hud-w) - 24px);
     padding: 5px 8px;
     gap: 6px;
   }
 
   .vb-player-status-strip {
-    width: calc(100vw - 220px);
+    width: calc(var(--hud-w) - 220px);
     min-width: 420px;
   }
 
@@ -4106,7 +4106,7 @@ body.has-deploy.has-deploy :is(#deathnote, #deathrecap) { visibility: hidden; }
 
   .vb-player-status-strip {
     top: 98px;
-    width: calc(100vw - 20px);
+    width: calc(var(--hud-w) - 20px);
     min-width: 0;
   }
 

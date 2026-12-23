@@ -1,3 +1,4 @@
+import { hudSize } from '../ui/hud-scale.js';
 import { GRENADE_TYPE_IDS, GRENADE_POWER_STEPS } from '../../../shared/grenade-rules.js';
 
 const DEFAULT_RADIUS = 54;
@@ -536,6 +537,7 @@ export class TouchControls {
     root.setAttribute('aria-hidden', 'true');
     this.root = root;
     this.document.documentElement?.classList.add('vb-touch-mode');
+    hudSize.apply();
     root.classList.toggle('is-spectating', this._spectating);
     this.document.documentElement?.classList.toggle('vb-touch-spectating', this._spectating);
 
@@ -1124,6 +1126,7 @@ export class TouchControls {
     this._listeners.length = 0;
     this.root?.remove();
     this.document?.documentElement?.classList.remove('vb-touch-mode', 'vb-touch-spectating', 'vb-touch-deploying');
+    hudSize.apply();
     this.root = null;
     this.dom = {};
   }

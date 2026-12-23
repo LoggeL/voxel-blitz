@@ -2555,6 +2555,12 @@ export function beginMenuAction(rawAction) {
   void game.session.begin(action);
 }
 
+/** SETTINGS in the main menu. The session keeps volume, view and input settings, so it takes the changes like in a match. */
+export function openMenuSettings() {
+  game.hud.settings.openFromMenu({ apply: settings => game.session.applySettings(settings), device: game.input.deviceInfo() });
+}
+game.hud.onMenuSettings = openMenuSettings;
+
 export async function adoptMenuBoot(bootState) {
   if (game.session.phase === 'idle') {
     game.session._phase = 'menu';

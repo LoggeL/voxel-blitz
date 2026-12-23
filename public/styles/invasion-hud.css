@@ -22,7 +22,7 @@ body.has-build.has-build.has-build-card.has-build-card .vb-conquest-hud[data-inv
 
 .inv-top {
   position: absolute; left: 50%; top: max(12px, env(safe-area-inset-top)); transform: translateX(-50%);
-  display: flex; flex-direction: column; align-items: center; gap: 7px; width: max-content; max-width: calc(100vw - 16px);
+  display: flex; flex-direction: column; align-items: center; gap: 7px; width: max-content; max-width: calc(var(--hud-w) - 16px);
   --lift: 0 1px 2px #000, 0 0 3px #000c, 0 0 10px #0009;
   text-shadow: var(--lift);
 }
@@ -60,7 +60,7 @@ body.has-build.has-build.has-build-card.has-build-card .vb-conquest-hud[data-inv
 
 /* ----------------------------------------------------------- boss line */
 /* The bar stands under the strip whatever is written beside it. */
-.inv-boss { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; width: min(760px, 100vw - 16px); white-space: nowrap; }
+.inv-boss { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; width: min(760px, var(--hud-w) - 16px); white-space: nowrap; }
 .inv-boss-name { justify-self: end; font-size: 17px; line-height: 1; letter-spacing: 1.6px; }
 .inv-boss-bar { position: relative; width: min(400px, 36vw); height: 8px; background: #0b0f15a6; box-shadow: 0 0 0 1px #0006; }
 .inv-boss-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--inv-orange); transition: width 250ms linear; }
