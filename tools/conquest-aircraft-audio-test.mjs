@@ -113,7 +113,10 @@ try {
   for (const sound of [heli, jet]) {
     assert.equal(sound.panner.distanceModel, 'inverse');
     assert.equal(sound.panner.rolloffFactor, 1.05, 'aircraft share the existing distance rolloff');
-    assert.deepEqual(sound.panner.connections, [master], 'positional sound passes through the shared master');
+    const [vehicles, ...rest] = sound.panner.connections;
+    assert.equal(rest.length, 0);
+    assert.equal(vehicles.gain.value, 1, 'the vehicles volume at 100 percent changes nothing');
+    assert.deepEqual(vehicles.connections, [master], 'positional sound passes through the shared master');
     assert.ok(sound.sources.every(source => source.starts.length === 1));
     assert.ok(level(sound) > 0 && level(sound) <= 0.16, 'aircraft loop level stays bounded');
   }

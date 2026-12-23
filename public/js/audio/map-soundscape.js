@@ -2,6 +2,7 @@
 // sample bank. The battlefield uses the same stream handover and shelter mix.
 import { CONQUEST_STREAMS } from './conquest-bank.js';
 import { createRainStream } from './field-cues.js';
+import { channelBus } from './sound-mix.js';
 import { assetUrl } from '../boot/asset-url.js';
 import { MC_WATER, isSolidBlock } from '../../../shared/world/blocks.js';
 
@@ -137,7 +138,7 @@ export class AmbientBeds {
       this.cover.frequency.value = 14000;
       this.cover.Q.value = -2;
       this.air = ctx.createGain();
-      this.bus.connect(this.cover).connect(this.air).connect(engine.bus);
+      this.bus.connect(this.cover).connect(this.air).connect(channelBus(engine, 'ambience'));
       this.nextProbe = 0;
       this.submerged = null;
       this.enclosure = 0;

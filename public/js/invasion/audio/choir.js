@@ -105,7 +105,7 @@ export class ChoirDrone {
   }
 
   _build(ctx, choir, pedal) {
-    const bus = this.mixer.bus;
+    const bus = this.mixer.outlet('ambience');
     if (!bus) return null;
     const nodes = [], sources = [], detunes = [];
     const gain = (value, dest) => { const g = ctx.createGain(); g.gain.value = value; g.connect(dest); nodes.push(g); return g; };

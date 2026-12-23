@@ -10,8 +10,10 @@
 // Range (opts.range): 'near' (default) rolls off to 170 m; 'far' keeps heavy
 // sources (explosions, tank fire, destruction booms) audible to 400 m. A
 // `lowpass` (Hz) inserts a filter for the distant, muffled "far layer".
+// Channel (opts.channel): a kind of sound with its own volume (sound-mix.js).
 import { acousticPosition, buildEnvironmentVoice } from './environment.js';
 import { byLoad, load } from '../engine/load-level.js';
+import { channelBus } from './sound-mix.js';
 
 export const MAX_POSITIONAL_VOICES = 24;
 export const VOICE_PRIORITY = Object.freeze({ ambient: 0, loop: 1, weapon: 2, anchor: 3 });
@@ -86,12 +88,14 @@ export class VoicePool {
       this._movePanner(panner, opts.pos, activeCtx);
     }
 
+    const channel = opts?.channel ?? null;
+    const bus = channel ? channelBus(this._engine, channel) : this._engine.bus;
     const graph = this._engine.environmentGraph?.(opts);
     const environment = graph
-      ? buildEnvironmentVoice(activeCtx, last, panner, graph, this._engine.bus) : null;
+      ? buildEnvironmentVoice(activeCtx, last, panner, graph, bus) : null;
     if (!environment) {
-      if (panner) last.connect(panner).connect(this._engine.bus);
-      else last.connect(this._engine.bus);
+      if (panner) last.connect(panner).connect(bus);
+      else last.connect(bus);
     }
 
     const entry = {
@@ -102,6 +106,7 @@ export class VoicePool {
       environmentSelf: !Array.isArray(opts?.pos),
       source: Array.isArray(opts?.pos) ? opts.pos.slice(0, 3) : null,
       acousticKind: opts?.acousticKind || 'world',
+      channel,
       acousticAt: -Infinity,
       acousticDeferred: false,
       priority: voicePriority(opts),
@@ -227,6 +232,8 @@ export class VoicePool {
     // moves across unchanged cover, and must never inherit old clear audio.
     entry.environment.update(sample, { self: entry.environmentSelf, kind: entry.acousticKind,
       underwater: this._engine.listenerUnderwater,
+      // The rooms are shared by every kind of sound, so its level has to ride on the voice's own sends.
+      level: entry.channel ? this._engine.channelLevel?.(entry.channel) ?? 1 : 1,
       immediate: initial || sample.deferred });
     if (entry.panner) {
       this._movePanner(entry.panner,

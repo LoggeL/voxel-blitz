@@ -1,5 +1,6 @@
 import { announcerCueInfo } from '../../../shared/announcer.js';
 import { shortVoice } from './short-voice.js';
+import { channelBus } from './sound-mix.js';
 
 export const ANNOUNCER_GAIN = 0.46;
 export const ANNOUNCER_COALESCE_MS = 80;
@@ -72,7 +73,7 @@ export class AnnouncerVoice {
     const buffer = this._buffer(cue);
     if (!buffer || ctx?.state !== 'running' || !this.engine.bus || this.hidden()) return;
     const at = this._stopVoice() ?? ctx.currentTime;
-    const voice = shortVoice(ctx, this.engine.bus, buffer, {
+    const voice = shortVoice(ctx, channelBus(this.engine, 'voice'), buffer, {
       at, level: announcerGain(cue), attack: 0.008, release: 0.02,
       onEnd: () => { if (this.voice === voice) this.voice = null; },
     });
