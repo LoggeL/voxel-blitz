@@ -220,11 +220,14 @@ try {
     expect(full.length === 3 && compact.length > 0 && compact.length < full.length
       && compact.every((r, i) => r.height > 0 && (!i || r.top > compact[i - 1].bottom)),
       'range marks stay clear of each other and the reticle on short screens');
+    // The body classes of ui/hud-flags.js turn in a microtask, before the browser styles the next frame.
     corner.setState({ adsT01: 1, quarryOptic: 'standard', scopeActive: false });
+    await null;
     const breath = document.getElementById('breath-meter').getBoundingClientRect();
     expect(breath.height > 0 && breath.bottom < document.getElementById('crosshair').getBoundingClientRect().top,
       'QUARRY breath feedback stays above the held material and drop marks');
     corner.setState({ quarryOptic: 'scope2', scopeActive: true });
+    await null;
     expect(Number(getComputedStyle(gauge).zIndex) > Number(getComputedStyle(corner.gameplay.dom.scope).zIndex),
       'the QUARRY release countdown stays visible over the scope mask');
     corner.dispose();

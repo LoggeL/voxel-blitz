@@ -99,8 +99,11 @@ export class NetworkHud {
     if (!this.root || atMs - this.lastPaintAt < UPDATE_MS) return;
     this.lastPaintAt = atMs;
     this.applyVisibility(false);
+    if (this.root.style.display === 'none') {
+      this.publishClearance();
+      return;
+    }
     afterLayout(() => this.publishClearance());
-    if (this.root.style.display === 'none') return;
 
     const pingMs = Math.max(0, Number(stats?.pingMs) || 0);
     const jitterMs = Math.max(0, Number(stats?.jitterMs) || 0);
