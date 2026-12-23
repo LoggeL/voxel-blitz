@@ -354,6 +354,13 @@ send at most 180 messages/s, and may send at most 64 KiB per frame.
   long enough for interpolation; the client drains each visible event exactly
   once in arrival order and keeps the most recently drained batch in
   `latestEvents`.
+- The scene of the match (`shared/match-scene.js`): in TDM, Gun Game, S&D and
+  Conquest a match with a moment worth showing carries `match.scene:{from,until}`
+  (server clock) while its result is up, and every member is sent one
+  `{t:'scene',v:1,...}` clip about a second after the end, never earlier
+  (at most 150 KB; `server/sim/match-scene.js` writes it,
+  `public/js/player/match-scene.js` reads it). Clients hold the result back
+  until they have seen or skipped it; votes and countdown do not wait.
 - Titanfall rooms (`docs/titanfall.md` §3.1-3.5) add, only in that mode: a
   player-row `tf` 8-tuple `[mv,titanId|0,loadout,flags,meter100,rodeoVehicleId|0,
   grapple|0,titanKills]` (`PLAYER_KEYS` stay exact), `match.titanfall`
