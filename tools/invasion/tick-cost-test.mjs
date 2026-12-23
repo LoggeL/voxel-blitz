@@ -1,8 +1,10 @@
 // The shortcuts of Invasion's server tick give the plain answers: floor searches over whole columns, flow fields
-// that end past the entries, and the bots' graph taken up a few cells per tick.
+// that end past the entries, the bots' graph taken up a few cells per tick, and the pads of a new front served in turn.
 //   node tools/invasion/tick-cost-test.mjs
 import assert from 'node:assert/strict';
-import { createMapState } from '../../shared/worlddata.js';
+import { GameEngine } from '../../server/game.js';
+import { createMapState, getMapMeta } from '../../shared/worlddata.js';
+import { attachBots } from '../../server/bots.js';
 import { SurfaceNav } from '../../server/bot-surface-nav.js';
 import { FlowField, findFloor } from '../../server/modes/conquest/invasion/units/nav.js';
 
@@ -53,4 +55,24 @@ let steps = 0;
 while (slices.queued.size) { slices.applyQueued(20); steps++; }
 assert.ok(steps > 5, 'the slices take several ticks');
 for (const key of ['flags', 'height', 'edges']) assert.deepEqual(slices[key], once[key], `graph ${key}`);
-console.log(`invasion tick cost: ok (field ${short.cells} cells, graph in ${steps} slices)`);
+
+// A new front sets its hulls down one per tick; a hull that waits is not on the wire, least of all as a wreck.
+let rows = [];
+const game = new GameEngine({ mode: 'conquest', conquestVariant: 'invasion', mapMeta: getMapMeta('longwatch'), world: createMapState('longwatch'), broadcast: s => { rows = s.vehicles ?? []; } });
+attachBots(game, 1);
+for (let i = 0; i < 30; i++) game.step(1000 / 60);
+const standing = () => [...game.vehicles.vehicles.values()].filter(v => v.hp > 0).length;
+game.mode.policy.waves.jump(9, game.now);
+game.mode.policy.lines.setFront(2);
+let before = standing(), set = 0;
+for (let i = 0; i < 60; i++) {
+  game.step(1000 / 60);
+  const now = standing();
+  assert.ok(now - before <= 1, 'one hull per tick');
+  set += Math.max(0, now - before);
+  before = now;
+  assert.equal(rows.filter(r => !(r.hp > 0)).length, 0, 'no wreck of a hull that never stood');
+}
+assert.ok(set >= 3, `the pads of the new front are served within a second (${set})`);
+console.log(`invasion tick cost: ok (${set} pads in turn, field ${short.cells} cells, graph in ${steps} slices)`);
+process.exit(0);

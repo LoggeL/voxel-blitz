@@ -83,6 +83,7 @@ const TAKEOVER_HOLD_INPUT = Object.freeze({ keys: Object.freeze({}), vehicleThro
 const EJECTION_TYPES = new Set(EJECTION.types);
 /** Height of the thin box that feels for a dismounted body's footing: one sub-voxel. */
 const FOOTING_PROBE = 0.25;
+const PAD_RETRY_SECONDS = 0.25;
 export const RUNOVER_RULES = Object.freeze({ minSpeed: 5, maxDamage: 100, cooldownSeconds: 0.75, separateSeconds: 0.12 });
 export const VEHICLE_MOMENTUM_RULES = Object.freeze({ driverCreditSeconds: 5, exitHorizontalSpeed: 16, ejectHorizontalSpeed: 36, ejectVerticalSpeed: 20 });
 /** Heavy hulls below this speed shove a pinned body sideways instead of stopping. */
@@ -240,7 +241,7 @@ export class VehicleSystem {
     this.mounts = new VehicleMounts(this);
     this.locks = new VehicleLocks(this);
     this.padOwners = new Map();
-    this.contactClock = 0; this.clockAnchor = 0; this.anchoredNow = null;
+    this.contactClock = 0; this.clockAnchor = 0; this.anchoredNow = null; this.padTurnTick = -1;
     // Rest replay: a hull at rest whose collision pass would see exactly the
     // inputs of its last pass replays that pass's result (see advanceGround).
     this.restMemos = new WeakMap(); this.attitudeKeys = new WeakMap(); this.infantryTouches = 0;
@@ -260,7 +261,7 @@ export class VehicleSystem {
   teamOf(p) { return p ? this.engine.mode?.teamFor?.(p) ?? p.team : null; }
   canOperate(p) { return !!p && p.state === 'alive' && (!this.engine.mode?.canFire || this.engine.mode.canFire(p)); }
   reset(spawns = this.engine.mapMeta?.conquest?.vehicleSpawns || []) {
-    this.contactClock = 0; this.clockAnchor = 0; this.anchoredNow = null;
+    this.contactClock = 0; this.clockAnchor = 0; this.anchoredNow = null; this.padTurnTick = -1;
     this.infantryContacts = new Map();
     this.hullCrashes = new Map();
     this.trackPressure = new WeakMap();
@@ -314,7 +315,7 @@ export class VehicleSystem {
   }
   freshCondition(v) {
     Object.assign(v, { disabled: false, burning: false, disabledBy: null, lastDamagedAt: -Infinity, damageLog: new Map(),
-      lk: 0, msl: null, spotted: {}, cmReadyAt: 0, flaresUntil: 0, smokeUntil: 0, crewlessFor: 0, padBlockedFor: 0, stuckFor: 0, crewRepairUntil: 0,
+      lk: 0, msl: null, spotted: {}, cmReadyAt: 0, flaresUntil: 0, smokeUntil: 0, crewlessFor: 0, padBlockedFor: 0, padWaitUntil: 0, stuckFor: 0, crewRepairUntil: 0,
       depotServiceUntil: 0, scraping: false, padInactive: false, sleepRevision: null });
   }
   /** Metres of airspace beyond the map rectangle (shared/world/airspace.js), 0 without an apron. */
@@ -1031,6 +1032,17 @@ export class VehicleSystem {
     this.lastDrivers.delete(v.id); this.fallSpeeds.delete(v.id); this.boundaryAvoidance.delete(v.id);
     if (isAircraft(v.type)) v.grounded = true;
     if (isBoatType(v.type)) Object.assign(v, { course: pose.yaw, boatRest: null });
+  }
+  /**
+   * The seconds a pad's try to set its hull down stands for, 0 while it has to wait. Invasion opens a whole
+   * line of pads at once: there one pad tries per tick, and one that is blocked lets the others go first.
+   */
+  padTurn(v, dt) {
+    if (!this.engine.mode?.policy?.choir) return dt;
+    if (this.padTurnTick === this.ramTickId || v.padWaitUntil > this.contactClock) return 0;
+    this.padTurnTick = this.ramTickId;
+    v.padWaitUntil = this.contactClock + PAD_RETRY_SECONDS;
+    return PAD_RETRY_SECONDS;
   }
   /** Try the pad and its alternates; after a long block, nudge infantry off the pad. */
   tryRespawn(v, dt) {
@@ -2301,11 +2313,12 @@ export class VehicleSystem {
     for(const v of this.vehicles.values()) {
       if(!(v.hp>0)) {
         if (v.padInactive) continue;
-        this.advanceWreck(v,dt);
+        // A hull its pad has yet to set down has no wreck.
+        if (v.wreckAge !== Infinity) this.advanceWreck(v,dt);
         if (this.titans?.wreckDone(v) || this.mortars?.wreckDone(v) || this.fpv?.wreckDone(v)) { this.vehicles.delete(v.id); continue; }
         v.respawnIn=Math.max(0,v.respawnIn-dt);
         // A held pad (setPadHeld) takes the wreck away instead of respawning it.
-        if(v.respawnIn===0) { if (v.padHeld) v.padInactive = true; else this.tryRespawn(v, dt); }
+        if(v.respawnIn===0) { if (v.padHeld) v.padInactive = true; else { const turn = this.padTurn(v, dt); if (turn) this.tryRespawn(v, turn); } }
         continue;
       }
       this.damageModel.step(v, dt);
@@ -2603,7 +2616,7 @@ export class VehicleSystem {
   }
   snapshot() {
     const now = this.nowMs(), rows = [];
-    for (const v of this.vehicles.values()) if (!v.padInactive) rows.push(this.row(v, now));
+    for (const v of this.vehicles.values()) if (!v.padInactive && v.wreckAge !== Infinity) rows.push(this.row(v, now));
     return rows;
   }
 }
