@@ -160,6 +160,7 @@
   #menu .vb-menu-footer span:last-child { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { #menu .vb-menu-primary .vb-btn { transition: none; } }
+@media (max-width: 380px) { #menu .vb-brand-lockup { font-size: 19px; } }
 @media (max-width: 360px) {
   #menu .vb-brand-rail { grid-template-columns: minmax(0, 1fr) auto auto; column-gap: 8px; }
   #menu :is(.vb-main-nav-current, .vb-main-nav-button) { letter-spacing: .02em; }

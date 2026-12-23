@@ -119,6 +119,10 @@ export class FakeNode {
     if (index < 0) this.children.push(child); else this.children.splice(index, 0, child);
     return child;
   }
+  after(...nodes) {
+    const siblings = this.parentNode?.children, next = siblings?.[siblings.indexOf(this) + 1] ?? null;
+    for (const node of nodes) this.parentNode?.insertBefore(node, next);
+  }
   removeChild(child) { this.children = this.children.filter(c => c !== child); child.parentNode = null; return child; }
   replaceChildren(...nodes) { this.textContent = ''; nodes.forEach(n => this.appendChild(n)); }
   remove() { this.parentNode?.removeChild(this); }
