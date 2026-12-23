@@ -35,8 +35,9 @@ export const SHADOW_PROFILE = Object.freeze({
   sweepSeconds: Object.freeze([0.25, 0.25, 0.4, 0.6]), // caster flag refresh cadence (new avatars, fades, drops), per load level
   coarseDistance: Object.freeze([24, 24, 18, 12]), // coarse casters farther than this from the viewer never cast, per load level
   // The map is redrawn this often, per load level; between redraws it keeps its matrix, so shadows only lag, never slip.
-  // At level 0 only a viewer who stands or walks slowly gets 30 ms: at speed the shadow of the own hull or body would judder.
-  refreshSeconds: Object.freeze([0, 0.03, 0.06, 0.11]),
+  // At level 0 that is every frame at 60 FPS and every second one above 100; only a viewer who stands or walks slowly
+  // gets 30 ms: at speed the shadow of the own hull or body would judder.
+  refreshSeconds: Object.freeze([0.015, 0.03, 0.06, 0.11]),
   calmRefreshSeconds: 0.03, calmSpeed: 3,
   jump: 4,             // metres the box may drift from the drawn one before it is redrawn at once
   coarseMinRadius: 0.15, // a joint's silhouette mesh needs at least this bounding radius, metres

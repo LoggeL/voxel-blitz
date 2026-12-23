@@ -85,7 +85,7 @@ renderer:
 
 | Level | Sun shadow map redraw | Avatar shadows | SSAO | Ambient particles |
 |---|---|---|---|---|
-| 0 | every frame; 30 ms while the viewer stands | 24 m | on | 100 % |
+| 0 | 15 ms; 30 ms while the viewer stands | 24 m | on | 100 % |
 | 1 | 30 ms | 24 m | on | 100 % |
 | 2 | 60 ms | 18 m | faded out | 60 % |
 | 3 | 110 ms | 12 m | off | 35 % |
@@ -304,7 +304,8 @@ that way when retuning (compare the dark percentiles of captures and the
 avatar-to-surround contrast). Fog always saturates before the 400 m far
 plane (`fog-chunk.js`).
 
-The sky (`sky.js`) is painted in the dome from one 512 px tileable noise sheet
+The dome (`sky.js`) is the last of the opaque draws, at the far plane, so terrain
+in front of it costs no sky shading; stars follow it. It is painted from one 512 px tileable noise sheet
 (`sky-noise.js`): gradient with zenith deepening, sun disc and corona, cirrus,
 cumulus on a curved shell (self-shadowed toward the sun, aerial perspective
 toward the horizon) and the overcast deck. The fine cumulus octaves only round

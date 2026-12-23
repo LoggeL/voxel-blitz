@@ -158,6 +158,7 @@ export function resolveGraphicsProfile(value = preference, env = {}) {
     vehicleGeometry: lean || env.touch ? VEHICLE_GEOMETRY.low : VEHICLE_GEOMETRY.full,
     msaa,
     fxaa: msaa === 0 && base.fxaa !== false,
+    ssao: base.ssao && !!env.halfFloat,
     hdr,
     bloomLevels: hdr ? base.bloomLevels : 0,
     anisotropy: Math.min(base.anisotropy, Number.isFinite(env.maxAnisotropy) ? env.maxAnisotropy : base.anisotropy),

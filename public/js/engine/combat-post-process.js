@@ -380,18 +380,20 @@ void main() {
   float depth = texture2D(sceneDepth, uv).x;
   vec3 p = viewAt(uv, depth);
   float dist = -p.z;
-  if (depth >= 0.999999 || dist < SSAO_NEAR) { gl_FragColor = vec4(1.0); return; }
+  // y carries the distance for the blur, which then needs one texture instead of two.
+  gl_FragColor = vec4(1.0, dist, 0.0, 1.0);
+  if (depth >= 0.999999 || dist < SSAO_NEAR || dist > SSAO_FADE_END) return;
   vec3 r = viewAt(uv + vec2(depthTexel.x, 0.0)) - p;
   vec3 l = p - viewAt(uv - vec2(depthTexel.x, 0.0));
   vec3 u = viewAt(uv + vec2(0.0, depthTexel.y)) - p;
   vec3 d = p - viewAt(uv - vec2(0.0, depthTexel.y));
   vec3 c = cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(d.z) ? u : d);
   float c2 = dot(c, c);
-  if (c2 < 1e-12) { gl_FragColor = vec4(1.0); return; }
+  if (c2 < 1e-12) return;
   vec3 n = c * inversesqrt(c2);
   float radius = min(aoRadius, dist * 0.35);
   float pixels = min(radius * cameraProjection[1][1] * 0.5 * aoResolution.y / dist, 64.0);
-  if (pixels < 1.0) { gl_FragColor = vec4(1.0); return; }
+  if (pixels < 1.0) return;
   float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   float angle = noise * 6.2831853;
   float r2 = radius * radius;
@@ -407,36 +409,31 @@ void main() {
   float ao = 1.0 - clamp(aoIntensity * occlusion / float(SSAO_SAMPLES), 0.0, 1.0);
   ao = mix(ao, 1.0, smoothstep(SSAO_FADE_START, SSAO_FADE_END, dist));
   ao = mix(1.0, ao, smoothstep(SSAO_NEAR, SSAO_NEAR + 0.3, dist));
-  gl_FragColor = vec4(ao, 0.0, 0.0, 1.0);
+  gl_FragColor.x = ao;
 }`;
 
 // 4x4 depth-aware blur that removes the per-pixel rotation noise without
 // letting occlusion bleed across silhouettes.
 const SSAO_BLUR = /* glsl */ `
 uniform sampler2D aoTexture;
-uniform sampler2D sceneDepth;
 uniform vec2 aoTexel;
-uniform float cameraNear;
-uniform float cameraFar;
 varying vec2 vUv;
-float linearDepth(vec2 uv) {
-  float z = texture2D(sceneDepth, uv).x * 2.0 - 1.0;
-  return 2.0 * cameraNear * cameraFar / (cameraFar + cameraNear - z * (cameraFar - cameraNear));
-}
 void main() {
-  float center = linearDepth(vUv);
+  vec2 here = texture2D(aoTexture, vUv).xy;
+  float center = here.y;
   float tolerance = 0.04 * center + 0.05;
   float sum = 0.0;
   float weight = 0.0;
   for (int x = 0; x < 4; x++) {
     for (int y = 0; y < 4; y++) {
       vec2 uv = vUv + (vec2(float(x), float(y)) - 1.5) * aoTexel;
-      float w = max(0.0, 1.0 - abs(linearDepth(uv) - center) / tolerance);
-      sum += texture2D(aoTexture, uv).r * w;
+      vec2 tap = texture2D(aoTexture, uv).xy;
+      float w = max(0.0, 1.0 - abs(tap.y - center) / tolerance);
+      sum += tap.x * w;
       weight += w;
     }
   }
-  gl_FragColor = vec4(weight > 1e-3 ? sum / weight : texture2D(aoTexture, vUv).r, 0.0, 0.0, 1.0);
+  gl_FragColor = vec4(weight > 1e-3 ? sum / weight : here.x, 0.0, 0.0, 1.0);
 }`;
 
 // Center-weighted log luminance; the mip chain of this target averages it.
@@ -678,18 +675,19 @@ export class CombatPostProcess {
   }
 
   _createSsao() {
-    const target = (name) => {
+    const target = (name, format = {}) => {
       const t = new THREE.WebGLRenderTarget(1, 1, {
         minFilter: THREE.LinearFilter,
         magFilter: THREE.LinearFilter,
         depthBuffer: false,
         stencilBuffer: false,
+        ...format,
       });
       t.texture.name = name;
       t.texture.generateMipmaps = false;
       return t;
     };
-    const raw = target('combat-ssao');
+    const raw = target('combat-ssao', { type: THREE.HalfFloatType, format: THREE.RGFormat });
     const blurred = target('combat-ssao-blur');
     const pass = fullScreenMaterial('combat-ssao', SSAO_PASS, {
       sceneDepth: { value: this.target.depthTexture },
@@ -709,10 +707,7 @@ export class CombatPostProcess {
     };
     const blur = fullScreenMaterial('combat-ssao-blur', SSAO_BLUR, {
       aoTexture: { value: raw.texture },
-      sceneDepth: { value: this.target.depthTexture },
       aoTexel: { value: new THREE.Vector2(1, 1) },
-      cameraNear: { value: 0.05 },
-      cameraFar: { value: 400 },
     });
     return { raw, blurred, pass, blur };
   }
@@ -730,8 +725,6 @@ export class CombatPostProcess {
     const u = pass.uniforms;
     u.cameraProjection.value.copy(camera.projectionMatrix);
     u.cameraProjectionInverse.value.copy(camera.projectionMatrixInverse);
-    blur.uniforms.cameraNear.value = Number.isFinite(camera.near) ? camera.near : 0.05;
-    blur.uniforms.cameraFar.value = Number.isFinite(camera.far) ? camera.far : 400;
     this._pass(pass, raw);
     this._pass(blur, blurred);
     this.screen.material = this.material;
