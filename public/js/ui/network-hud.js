@@ -2,6 +2,8 @@ import { displaySettings } from './display-settings.js';
 import { afterLayout } from './viewport.js';
 const BAR_COUNT = 32;
 const UPDATE_MS = 250;
+/** Messages that wait this long for the page mean a computer that cannot keep up, whatever the line is like. */
+const BEHIND_MS = 120;
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
@@ -20,6 +22,7 @@ export class NetworkHud {
     this.ping = null;
     this.fps = null;
     this.limit = null;
+    this.behind = null;
     this.buffer = null;
     this.history = null;
     this.bars = [];
@@ -45,6 +48,8 @@ export class NetworkHud {
     values.append(this.ping, this.fps);
     this.limit = document.createElement('span');
     this.limit.className = 'vb-net-limit';
+    this.behind = document.createElement('span');
+    this.behind.className = 'vb-net-limit';
     const history = document.createElement('div');
     this.history = history;
     history.className = 'vb-net-history';
@@ -57,7 +62,7 @@ export class NetworkHud {
     this.buffer = document.createElement('span');
     this.buffer.className = 'vb-net-buffer';
     this.buffer.textContent = 'BUFFER --';
-    root.append(values, this.limit, history, this.buffer);
+    root.append(values, this.limit, this.behind, history, this.buffer);
     parent.appendChild(root);
     this.root = root;
     this.applyVisibility();
@@ -71,6 +76,7 @@ export class NetworkHud {
     setValue(this.ping.style, 'display', showPing ? '' : 'none');
     setValue(this.fps.style, 'display', showFps ? '' : 'none');
     setValue(this.limit.style, 'display', showFps ? 'block' : 'none');
+    setValue(this.behind.style, 'display', showPing || showNetwork ? 'block' : 'none');
     setValue(this.buffer.style, 'display', showNetwork ? 'block' : 'none');
     setValue(this.history.style, 'display', showNetwork ? 'flex' : 'none');
     if (publish) this.publishClearance();
@@ -105,7 +111,10 @@ export class NetworkHud {
     }
     afterLayout(() => this.publishClearance());
 
-    const pingMs = Math.max(0, Number(stats?.pingMs) || 0);
+    // PING is the line once the server has measured it; the wait for this page is not the line's fault.
+    const measured = Number.isFinite(stats?.linkMs);
+    const pingMs = measured ? Math.max(1, stats.linkMs) : Math.max(0, Number(stats?.pingMs) || 0);
+    const queueMs = measured ? Math.max(0, Number(stats.queueMs) || 0) : 0;
     const jitterMs = Math.max(0, Number(stats?.jitterMs) || 0);
     const bufferMs = Math.max(0, Number(stats?.bufferMs) || 0);
     const fps = frameStats ? (frameStats.ready ? Math.round(frameStats.renderedFps) : 0) : Math.round(this.fpsEma);
@@ -113,6 +122,9 @@ export class NetworkHud {
     setValue(this.fps, 'textContent', fps > 0 ? `FPS ${fps}` : 'FPS --');
     setValue(this.limit, 'textContent', frameStats?.limit?.label || '');
     setValue(this.limit, 'title', frameStats?.limit?.detail || '');
+    const behind = queueMs >= BEHIND_MS && queueMs > pingMs;
+    setValue(this.behind, 'textContent', behind ? `THIS DEVICE IS ${Math.round(queueMs / 10) * 10} MS BEHIND` : '');
+    setValue(this.behind, 'title', behind ? 'The connection is fine. This device takes too long per frame: lower the graphics settings.' : '');
     setValue(this.buffer, 'textContent', `JIT ${Math.round(jitterMs)} · BUF ${Math.round(bufferMs)} MS`);
     const { showPing, showNetwork, showFps } = displaySettings();
     const expectedFps = frameStats?.targetFps || 60;
@@ -144,6 +156,7 @@ export class NetworkHud {
     if (this.ping) setValue(this.ping, 'textContent', 'PING --');
     if (this.fps) setValue(this.fps, 'textContent', 'FPS --');
     if (this.limit) { setValue(this.limit, 'textContent', ''); setValue(this.limit, 'title', ''); }
+    if (this.behind) { setValue(this.behind, 'textContent', ''); setValue(this.behind, 'title', ''); }
     if (this.buffer) setValue(this.buffer, 'textContent', 'BUFFER --');
     if (this.root) {
       toggleClass(this.root, 'vb-net-warn', false);
@@ -159,7 +172,7 @@ export class NetworkHud {
 
   dispose() {
     this.root?.remove();
-    this.root = this.ping = this.fps = this.limit = this.buffer = this.history = null;
+    this.root = this.ping = this.fps = this.limit = this.behind = this.buffer = this.history = null;
     this.bars = [];
     this._barHeights = [];
     this.fpsEma = 0;

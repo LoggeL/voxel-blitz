@@ -20,6 +20,17 @@ const STRUCTURE_EVENTS = new Set(STRUCTURE_EVENT_KINDS);
 const lerp = (a, b, t) => a + (b - a) * t;
 const angle = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
 
+/** Equipment rows stay the same object for as long as nothing changes (netclient.js): normalize each once. */
+const normalized = new WeakMap();
+function cosmeticsOf(value) {
+  if (value === null || typeof value !== 'object') return normalizeCosmeticLoadout(value);
+  let known = normalized.get(value);
+  if (!known) normalized.set(value, known = normalizeCosmeticLoadout(value));
+  return known;
+}
+/** Live snapshots are frozen all the way down: they need no copy. */
+const kept = value => Object.isFrozen(value) ? value : structuredClone(value);
+
 function quarryPose(player, previous, time) {
   if (WEAPON_IDS[player.weapon] !== 'quarry') return null;
   // Only the active pack's count is needed. A five-second hold can begin
@@ -47,19 +58,23 @@ export class KillcamHistory {
     let effects = 0;
     const frame = { time,
       players: (snapshot.players || []).filter(p => p && [p.x, p.y, p.z, p.yaw, p.pitch].every(Number.isFinite))
-        .map(p => ({ ...Object.fromEntries(POSE_FIELDS.map(key => [key, p[key]])), cosmetics: normalizeCosmeticLoadout(p.cosmetics),
-          ...quarryPose(p, previous, time) })),
+        .map(p => {
+          const pose = {};
+          for (const key of POSE_FIELDS) pose[key] = p[key];
+          pose.cosmetics = cosmeticsOf(p.cosmetics);
+          return Object.assign(pose, quarryPose(p, previous, time));
+        }),
       // The server budgets structural events separately. Keep every fragment
       // and its landing even after a burst exhausts the cosmetic effect budget.
-      events: structuredClone((snapshot.events || []).filter(e => {
+      events: (snapshot.events || []).filter(e => {
         if (STRUCTURE_EVENTS.has(e?.kind)) return true;
         if (!EVENT_KINDS.has(e?.kind)) return false;
         return e.kind === 'hit' || e.kind === 'kill' || e.kind === 'quarryGrab' || e.type === 'quarry'
           || (e.kind === 'shoot' && e.w === 'quarry') || effects++ < 256;
-      })),
+      }).map(kept),
       // Conquest hulls and Titanfall titans (VehicleView rows): a shallow copy per frame.
       vehicles: Array.isArray(snapshot.vehicles) ? snapshot.vehicles
-        .filter(v => v && v.id != null && [v.x, v.y, v.z].every(Number.isFinite)).map(v => ({ ...v })) : [],
+        .filter(v => v && v.id != null && [v.x, v.y, v.z].every(Number.isFinite)).map(kept) : [],
       smokeFields: copySmokeFields(snapshot.smokeFields),
       // Titanfall minions (compact `match.titanfall.npc` rows; a snapshot without them keeps the last list).
       npcs: Array.isArray(snapshot.match?.titanfall?.npc) ? snapshot.match.titanfall.npc.slice() : this.frames.at(-1)?.npcs ?? null,

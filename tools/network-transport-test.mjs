@@ -3,7 +3,8 @@
 // the only one that keeps the owner-only fields (OWNER_ONLY_FIELDS), whether or
 // not that member negotiated permessage-deflate. Compressing members must receive a small fraction of the
 // JSON payload on the wire, because consecutive snapshots share one deflate
-// context; members without compression receive plain frames unchanged.
+// context; members without compression receive plain frames unchanged. A member
+// that asks for diffs at a third of the rate rebuilds the same snapshots.
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
@@ -11,25 +12,33 @@ import WebSocket from 'ws';
 
 import { startServer, stopServer } from './lib/server-process.mjs';
 import { OWNER_ONLY_FIELDS } from '../server/protocol/snapshot.js';
+import { applyTickDiff } from '../shared/networking.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const TICKS_MEASURED = 40;
 const TICKS_WARMUP = 10;
 const FRAME_TIMEOUT_MS = 10_000;
 
-function connect(port, firstFrame, { compress }) {
+function connect(port, firstFrame, { compress, net = null }) {
   return new Promise((resolvePromise, reject) => {
     const ws = new WebSocket(`ws://127.0.0.1:${port}/`, { perMessageDeflate: compress });
-    const client = { ws, welcome: null, ticks: [], wireStart: 0, payloadBytes: 0, waiters: [] };
+    const client = { ws, welcome: null, ticks: [], wireStart: 0, payloadBytes: 0, waiters: [],
+      read: 0, diffs: 0, diffBytes: 0, base: null };
     const timer = setTimeout(() => reject(new Error('welcome timeout')), FRAME_TIMEOUT_MS);
     ws.on('open', () => ws.send(JSON.stringify(firstFrame)));
     ws.on('error', reject);
     ws.on('message', (data, isBinary) => {
       if (isBinary) return;
-      const text = data.toString('utf8');
-      const msg = JSON.parse(text);
+      let text = data.toString('utf8'), msg = JSON.parse(text);
+      if (net && msg.t === 'tick') {
+        ws.send(JSON.stringify({ t: 'net', ack: ++client.read }));
+        if (msg.d) { client.diffs++; client.diffBytes += text.length; msg = applyTickDiff(client.base, msg); }
+        client.base = msg;
+        text = JSON.stringify(msg);
+      }
       if (msg.t === 'welcome') {
         clearTimeout(timer);
+        if (net) ws.send(JSON.stringify({ t: 'net', ...net, ack: 0 }));
         client.welcome = msg;
         resolvePromise(client);
         return;
@@ -63,11 +72,13 @@ try {
   const port = await server.port;
   const host = await connect(port, { t: 'create', name: 'deflate', bots: 6, gameMode: 'fun', map: 'foundry' }, { compress: true });
   const plain = await connect(port, { t: 'join', name: 'plain', lobby: host.welcome.lobby.code }, { compress: false });
+  const lean = await connect(port, { t: 'join', name: 'lean', lobby: host.welcome.lobby.code }, { compress: true, net: { diff: true, hz: 20 } });
   assert.match(host.ws.extensions, /permessage-deflate/, 'compressing member negotiates permessage-deflate');
   assert.equal(plain.ws.extensions, '', 'member refusing compression gets plain frames');
 
   host.ws.send(JSON.stringify({ t: 'ready', value: true }));
   plain.ws.send(JSON.stringify({ t: 'ready', value: true }));
+  lean.ws.send(JSON.stringify({ t: 'ready', value: true }));
   await new Promise((r) => setTimeout(r, 200));
   host.ws.send(JSON.stringify({ t: 'start' }));
   await Promise.all([waitForTicks(host, TICKS_MEASURED), waitForTicks(plain, TICKS_MEASURED)]);
@@ -108,10 +119,23 @@ try {
       }
     }
   }
+  let rebuilt = 0;
+  for (const tick of lean.ticks) {
+    const full = plainByNow.get(tick.now);
+    if (!full) continue;
+    // Its events and block edits cover the skipped ticks too.
+    const state = text => { const { blocks, blockDamage, events, ...rest } = JSON.parse(text); return { ...rest, players: rest.players.map(strip) }; };
+    assert.deepEqual(state(tick.text), state(full), `snapshot ${tick.now} rebuilt from diffs`);
+    rebuilt++;
+  }
+  assert.ok(rebuilt >= 8 && lean.diffs >= rebuilt - 1, `the lean member compared ${rebuilt} snapshots (${lean.diffs} diffs)`);
+  assert.ok(lean.ticks.length < host.ticks.length * 0.5, `and got a third of the ticks (${lean.ticks.length} of ${host.ticks.length})`);
   const nows = host.ticks.map((tick) => tick.now);
   assert.ok(nows.every((now, index) => index === 0 || now > nows[index - 1]), 'snapshots stay strictly ordered');
 
-  console.log(`ok - transport: ${shared.length} identical snapshots, compressed ${hostWire}/${host.payloadBytes} bytes, plain ${plainWire}/${plain.payloadBytes} bytes`);
+  console.log(`ok - transport: ${shared.length} identical snapshots, compressed ${hostWire}/${host.payloadBytes} bytes, plain ${plainWire}/${plain.payloadBytes} bytes, `
+    + `diffs ${Math.round(lean.diffBytes / lean.diffs)} bytes a tick`);
+  lean.ws.close();
   host.ws.close();
   plain.ws.close();
 } finally {

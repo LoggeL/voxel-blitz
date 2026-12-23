@@ -123,6 +123,9 @@ export class ServerDiagnostics {
       skippedTicks: meta.skippedTicks ?? 0,
       // Snapshots sent carrying such held deltas.
       mergedSends: meta.mergedSends ?? 0,
+      // The rate it asked for, and how long its game has left the oldest snapshot unread.
+      snapshotHz: meta.snapshotHz ?? null,
+      unreadMs: meta.unreadTicks?.length ? round(at - meta.unreadTicks[0]) : 0,
     };
   }
   /**

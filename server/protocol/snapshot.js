@@ -18,6 +18,7 @@ import { copySmokeFields } from '../../shared/smoke-rules.js';
 import { MOLOTOV_FIRE } from '../../shared/molotov-rules.js';
 import { KIT_IDS } from '../../shared/conquest-contract.js';
 import { encodeTitanfallPlayer } from '../../shared/titan-contract.js';
+import { TICK_DELTAS, TICK_NESTED, TICK_ROWS, isPlainRecord } from '../../shared/networking.js';
 
 const D2 = 100, D3 = 1000;
 
@@ -246,54 +247,117 @@ export const OWNER_ONLY_FIELDS = new Set([
   'ride',
 ]);
 
-function publicRowJson(row) {
-  const keys = Object.keys(row);
-  let i = 0;
-  while (i < keys.length && !OWNER_ONLY_FIELDS.has(keys[i])) i++;
-  if (i === keys.length) return null;
+function publicRow(row) {
   const pub = {};
-  for (const key of keys) if (!OWNER_ONLY_FIELDS.has(key)) pub[key] = row[key];
-  return JSON.stringify(pub);
+  for (const key in row) if (!OWNER_ONLY_FIELDS.has(key)) pub[key] = row[key];
+  return pub;
 }
+
+/** Do two wire values serialize alike? */
+function sameWire(a, b) {
+  if (a === b) return true;
+  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a)) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!sameWire(a[i], b[i])) return false;
+    return true;
+  }
+  for (const key in b) if (b[key] !== undefined && a[key] === undefined) return false;
+  for (const key in a) if (!sameWire(a[key], b[key])) return false;
+  return true;
+}
+
+// A row is compared twice, as the newer and then as the older one: list it once.
+const listed = new WeakMap();
+function listOf(object) {
+  let list = listed.get(object);
+  if (!list) listed.set(object, list = { keys: Object.keys(object), values: Object.values(object) });
+  return list;
+}
+
+/** What turns `before` into `after`, without the braces ('' = nothing). Format: shared/networking.js applyTickDiff. */
+function objectDiff(before, after, nested = null, skip = null) {
+  const a = listOf(before), b = listOf(after);
+  let text = '', gone = null, aligned = a.keys.length === b.keys.length;
+  for (let i = 0; i < b.keys.length; i++) {
+    const key = b.keys[i], value = b.values[i];
+    const old = a.keys[i] === key ? a.values[i] : (aligned = false, before[key]);
+    if (old === value || skip?.has(key)) continue;
+    if (value === undefined) { (gone ??= []).push(key); continue; }
+    let json;
+    if (nested?.[key] && isPlainRecord(value) && isPlainRecord(old)) {
+      const inner = objectDiff(old, value, nested[key]);
+      if (!inner) continue;
+      json = `{${inner}}`;
+    } else if (sameWire(old, value)) continue;
+    else json = JSON.stringify(value);
+    text += `${text ? ',"' : '"'}${key}":${json}`;
+  }
+  if (!aligned) for (let i = 0; i < a.keys.length; i++) {
+    const key = a.keys[i];
+    if (a.values[i] !== undefined && !(key in after) && !skip?.has(key)) (gone ??= []).push(key);
+  }
+  return gone ? `${text}${text ? ',' : ''}"-":${JSON.stringify(gone)}` : text;
+}
+
+function rowDiff(before, row, skip) {
+  if (!before) return JSON.stringify(skip ? publicRow(row) : row);
+  const changes = objectDiff(before, row, null, skip);
+  return `{"id":${JSON.stringify(row.id)}${changes ? `,${changes}` : ''}}`;
+}
+
+const DIFFED_APART = new Set(['t', 'now', ...TICK_DELTAS, ...TICK_ROWS]);
 
 /**
  * Serialize one tick for every recipient at once: `text` is JSON.stringify(tick)
  * with each player row stripped of its owner-only fields, and `spans` records
  * where each stripped row sits so tickTextFor can put one recipient's own full
- * row back.
+ * row back. With `before`, the tick these recipients were sent last, the text is
+ * the diff to it (shared/networking.js applyTickDiff).
  */
-export function serializeTick(tick) {
+export function serializeTick(tick, before = null) {
   const rows = tick.players;
   if (!Array.isArray(rows)) return { text: JSON.stringify(tick), spans: null };
+  if (before && !Array.isArray(before.players)) before = null;
   const spans = new Map();
-  let text = '{', sep = '';
-  for (const key of Object.keys(tick)) {
-    if (key !== 'players') {
-      const json = JSON.stringify(tick[key]);
-      if (json === undefined) continue;
-      text += sep + JSON.stringify(key) + ':' + json;
-    } else {
-      text += sep + '"players":[';
-      for (let i = 0; i < rows.length; i++) {
-        const row = rows[i];
-        if (i) text += ',';
-        const pub = row && typeof row === 'object' && !Array.isArray(row) ? publicRowJson(row) : null;
-        if (pub === null) { text += JSON.stringify(row) ?? 'null'; continue; }
-        spans.set(row.id, { start: text.length, end: text.length + pub.length, row, full: null });
-        text += pub;
-      }
-      text += ']';
+  let text = '';
+  const add = (key, json) => { text += `${text ? ',' : '{'}"${key}":${json}`; };
+  const addPlayers = () => {
+    const known = new Map(before?.players.map(row => [row?.id, row]));
+    add('players', '[');
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i], old = known.get(row?.id);
+      const pub = isPlainRecord(row) ? rowDiff(old, row, OWNER_ONLY_FIELDS) : JSON.stringify(row) ?? 'null';
+      if (i) text += ',';
+      if (isPlainRecord(row)) spans.set(String(row.id), { start: text.length, end: text.length + pub.length, row, old, full: null });
+      text += pub;
     }
-    sep = ',';
+    text += ']';
+  };
+  if (!before) {
+    for (const key of Object.keys(tick)) {
+      const json = key === 'players' ? null : JSON.stringify(tick[key]);
+      if (key === 'players') addPlayers(); else if (json !== undefined) add(key, json);
+    }
+    return { text: `${text || '{'}}`, spans };
   }
-  return { text: text + '}', spans };
+  text = `{"t":"tick","d":1,"now":${JSON.stringify(tick.now)}`;
+  for (const key of TICK_DELTAS) if (tick[key]?.length) add(key, JSON.stringify(tick[key]));
+  addPlayers();
+  if (Array.isArray(tick.vehicles) && !sameWire(before.vehicles, tick.vehicles)) {
+    const known = new Map((before.vehicles ?? []).map(row => [row?.id, row]));
+    add('vehicles', `[${tick.vehicles.map(row => rowDiff(known.get(row?.id), row, null)).join()}]`);
+  }
+  const rest = objectDiff(before, tick, TICK_NESTED, DIFFED_APART);
+  return { text: `${text}${rest ? `,${rest}` : ''}}`, spans };
 }
 
 /** The tick text for one recipient: its own row, if it has one, keeps every field. */
 export function tickTextFor(serialized, recipientId) {
   const span = serialized.spans?.get(String(recipientId));
   if (!span) return serialized.text;
-  span.full ??= JSON.stringify(span.row);
+  span.full ??= rowDiff(span.old, span.row, null);
   return serialized.text.slice(0, span.start) + span.full + serialized.text.slice(span.end);
 }
 

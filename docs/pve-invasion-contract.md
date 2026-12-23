@@ -329,8 +329,9 @@ agree: what you see is what you can hit.
   `public/js/ui/conquest-hud-state.js:1716`. Unknown victims get gore:
   `feedback.js:247-272`.
 - Snapshot: `server/protocol/snapshot.js:318`; backlog coalescing
-  `server/protocol/tick-backlog.js` (only blocks, blockDamage and events are
-  carried over when a frame is dropped).
+  `server/protocol/tick-backlog.js`: a client may skip ticks at any time. Blocks,
+  blockDamage and events are carried over; state that rides only some ticks must be
+  listed in `SPARSE_FIELDS` (`shared/networking.js`), or a skipped tick loses it.
 - Conquest variant registration: `shared/conquest-contract.js:45` (+ bump
   `CONQUEST_CONTRACT_VERSION`), `server/modes.js:187`, lobby settings
   `public/js/ui/lobby-settings.js`.
