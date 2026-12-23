@@ -78,6 +78,11 @@ function phaseSummary(phases) {
   rows.sort((a, b) => b[1] - a[1]);
   return rows.length ? `; ${rows.map(([name, ms]) => `${name} ${ms.toFixed(1)}`).join(', ')} ms` : '';
 }
+/** CPU ms this thread has used (0 before Node 23.9). */
+function threadCpuMs() {
+  const used = process.threadCpuUsage?.();
+  return used ? (used.user + used.system) / 1000 : 0;
+}
 function runAfterTick() {
   afterTickScheduled = false;
   const fn = afterTickQueue.shift();
@@ -185,7 +190,9 @@ export class GameEngine {
     this.tickPhases = new Float64Array(TICK_PHASES.length);
     this.tickTiming = new TickTiming({ budgetMs: () => this.intervalMs,
       describe: () => `${this.mode?.mode}/${this.mapMeta?.id}, ${this.entities.size + this.npcs.size} bodies, ${tickingEngines} rooms`
-        + phaseSummary(this.tickPhases) });
+        + phaseSummary(this.tickPhases) + (this.tickCpuMs > 0 ? `; cpu ${this.tickCpuMs.toFixed(1)} ms` : '') });
+    // The phases are wall clock: a long tick with little CPU was a tick the machine gave to others.
+    this.tickCpuMs = 0;
     this.blockHp = new Map();
     this.blockMining = new Map();
     // Glass damage inside a shaped cell whose coarse material is something else, keyed like blockHp.
@@ -259,9 +266,10 @@ export class GameEngine {
     tickingEngines++;
     let previous = performance.now();
     this.timer = setInterval(() => {
-      const at = performance.now();
+      const at = performance.now(), cpuAt = threadCpuMs();
       try { this.step(this.intervalMs); } finally {
         const finished = performance.now();
+        this.tickCpuMs = threadCpuMs() - cpuAt;
         this.tickTiming.record(finished, finished - at, at - previous);
         previous = at;
         flushAfterTick();
