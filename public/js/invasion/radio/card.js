@@ -4,6 +4,7 @@
  * stick, clear of the thumb buttons, and a phone held sideways at the free lower edge between the thumbs.
  */
 import { afterLayout } from '../../ui/viewport.js';
+import { hudPx, hudSize } from '../../ui/hud-scale.js';
 import { ARROW, aimArrow } from '../hud/aim.js';
 
 const STYLESHEET = '/styles/invasion-radio.css';
@@ -147,17 +148,17 @@ export class RadioCard {
     const slot = computeSlot({
       vw: win.innerWidth, vh: win.innerHeight,
       touch: !!doc.documentElement?.classList?.contains('vb-touch-mode'),
-      height: this.root.offsetHeight || 60,
+      height: (this.root.offsetHeight || 60) * hudSize.scale,
       stick: visibleRects(doc, '.vb-touch-controls.is-active .vb-touch-stick-base')[0] ?? null,
       blockers: visibleRects(doc, BLOCKERS),
     });
-    const key = `${slot.left}:${slot.bottom}:${slot.width}`;
+    const key = `${slot.left}:${slot.bottom}:${slot.width}:${hudSize.scale}`;
     if (key === this.slotKey) return;
     this.slotKey = key;
     const style = this.root.style;
-    style.setProperty('--inv-radio-left', `${slot.left}px`);
-    style.setProperty('--inv-radio-bottom', `${slot.bottom}px`);
-    style.setProperty('--inv-radio-width', `${slot.width}px`);
+    style.setProperty('--inv-radio-left', `${hudPx(slot.left)}px`);
+    style.setProperty('--inv-radio-bottom', `${hudPx(slot.bottom)}px`);
+    style.setProperty('--inv-radio-width', `${hudPx(slot.width)}px`);
     // The width changes the wrapped height: measure again on the next frame.
     this.placeAt = 0;
   }

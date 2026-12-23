@@ -17,6 +17,7 @@ import { imagegenMap } from '../engine/blender-assets.js';
 import { WEAPON_IDS } from '../../../shared/combatmath.js';
 import { getBlock as worldGetBlock } from '../../../shared/world/client-state.js';
 import { nowMs } from '../util/math.js';
+import { teamColorPair, teamPalette } from '../ui/team-colors.js';
 
 /** Wire kind codes (server/sim/titanfall/grunts.js GRUNT_RULES.kinds[*].code). */
 export const NPC_KINDS = Object.freeze(['grunt', 'spectre']);
@@ -48,14 +49,16 @@ const DETAIL_GROUPS = new Set(['grunt_kit', 'grunt_band', 'spectre_arm', 'spectr
  * steel / warm bronze steel) on the large body panels, a team chest and back
  * plate, a dark frame and one team-coloured eye.
  */
+const TINTED = ['suit', 'dark', 'accent', 'glow'];
+const npcLook = (side, look) => teamPalette(look, Object.fromEntries(TINTED.map(part => [part, side])));
 export const NPC_LOOKS = Object.freeze({
   grunt: Object.freeze({
-    alpha: Object.freeze({ suit: 0x3f7fb4, dark: 0x2a3a4c, armor: 0x4d553f, accent: 0x5cc8ff, glow: 0x7fe0ff }),
-    bravo: Object.freeze({ suit: 0xb8662c, dark: 0x4a3226, armor: 0x4d553f, accent: 0xff9a3c, glow: 0xffc070 }),
+    alpha: npcLook('alpha', { suit: 0x3f7fb4, dark: 0x2a3a4c, armor: 0x4d553f, accent: 0x5cc8ff, glow: 0x7fe0ff }),
+    bravo: npcLook('bravo', { suit: 0xb8662c, dark: 0x4a3226, armor: 0x4d553f, accent: 0xff9a3c, glow: 0xffc070 }),
   }),
   spectre: Object.freeze({
-    alpha: Object.freeze({ suit: 0xa3b4c6, dark: 0x5d7690, frame: 0x262c33, armor: 0x5b636c, accent: 0x38bdf8, glow: 0x6fd8ff }),
-    bravo: Object.freeze({ suit: 0xbfa992, dark: 0x8a6f58, frame: 0x2e2824, armor: 0x655e57, accent: 0xfb923c, glow: 0xffb066 }),
+    alpha: npcLook('alpha', { suit: 0xa3b4c6, dark: 0x5d7690, frame: 0x262c33, armor: 0x5b636c, accent: 0x38bdf8, glow: 0x6fd8ff }),
+    bravo: npcLook('bravo', { suit: 0xbfa992, dark: 0x8a6f58, frame: 0x2e2824, armor: 0x655e57, accent: 0xfb923c, glow: 0xffb066 }),
   }),
 });
 
@@ -119,7 +122,7 @@ function repaintRivetAccent(avatar, color) {
  * apart with the body; the role layer is disposed with the avatar.
  */
 export function applyNpcLook(avatar, kind, team) {
-  const key = `${kind}:${team}`;
+  const key = `${kind}:${team}:${teamColorPair().id}`;
   if (!avatar || avatar.tfNpcLook === key) return;
   const look = NPC_LOOKS[kind]?.[team] ?? NPC_LOOKS.grunt.alpha;
   avatar._roleLayer?.clear();

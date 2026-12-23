@@ -26,6 +26,7 @@ import {
   HudSupport,
 } from './menu-constants.js';
 import { assetUrl } from '../boot/asset-url.js';
+import { hudPx, hudSize } from './hud-scale.js';
 export {
   MODE_LABELS,
   MAP_LABELS,
@@ -329,14 +330,16 @@ export function watchVitalsClear(hud) {
   const publish = () => {
     const [card, ...rest] = nodes.map((node) => node.getBoundingClientRect());
     const bottoms = [card, ...rest.filter((r) => r.left < card.right)].filter((r) => r.height).map((r) => r.bottom);
-    if (bottoms.length) style.setProperty('--vb-vitals-clear', `${Math.ceil(Math.max(...bottoms))}px`);
+    if (bottoms.length) style.setProperty('--vb-vitals-clear', `${Math.ceil(hudPx(Math.max(...bottoms)))}px`);
     else style.removeProperty('--vb-vitals-clear');
   };
   const observer = new ResizeObserver(publish);
   for (const node of nodes) observer.observe(node, { box: 'border-box' });
   window.addEventListener('resize', publish);
+  const release = hudSize.subscribe(publish);
   return () => {
     observer.disconnect();
+    release();
     window.removeEventListener('resize', publish);
     style.removeProperty('--vb-vitals-clear');
   };

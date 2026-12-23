@@ -8,7 +8,7 @@ import { loadingScreen, formatBytes } from '../ui/loading-screen.js';
 import { AssetScheduler } from './asset-scheduler.js';
 import { loadCssChunk } from './asset-url.js';
 import { getBootstrap } from './bootstrap.js';
-import { buildRecordsEntry, buildSystemCheckEntry, buildTrainingCard, buildMenuShell, setMenuBackdrop } from '../ui/menu-chrome.js';
+import { buildRecordsEntry, buildSettingsEntry, buildSystemCheckEntry, buildTrainingCard, buildMenuShell, setMenuBackdrop } from '../ui/menu-chrome.js';
 import { MenuHistory } from '../ui/menu-history.js';
 import { addMenuIcon } from '../ui/menu-icons.js';
 import { buildQuickModes } from '../ui/quick-modes.js';
@@ -125,6 +125,8 @@ export function startMenuBoot() {
 
   rail.insertBefore(navigation, rail.querySelector('.vb-music-control'));
   const accountNav = el('div', 'vb-main-account-nav', rail);
+  // The panel lives in the full client; ensureMain() is the load that a play button would start.
+  buildSettingsEntry(accountNav, async () => (await state.ensureMain()).openMenuSettings());
   const accountNavOpen = el('button', 'vb-main-nav-button', accountNav, 'account-nav-open');
   accountNavOpen.type = 'button';
   accountNavOpen.setAttribute('aria-haspopup', 'dialog');

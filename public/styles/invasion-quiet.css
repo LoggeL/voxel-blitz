@@ -49,7 +49,7 @@ html:not(.vb-touch-mode) body[data-invasion].has-conquest.has-conquest #healthba
 
 /* --------------------------------------------- hotbar: icons, keys, supply */
 body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-bar { background: none; border: 0; box-shadow: none; padding: 0; }
-body[data-inv-phase="assault"] .invb:not([data-mode="build"])[data-touch="0"] .invb-bar { --w: 320px; bottom: 16px; left: calc(50vw - var(--w) / 2); display: flex; align-items: flex-end; gap: 16px; }
+body[data-inv-phase="assault"] .invb:not([data-mode="build"])[data-touch="0"] .invb-bar { --w: 320px; bottom: 16px; left: calc(var(--hud-w) / 2 - var(--w) / 2); display: flex; align-items: flex-end; gap: 16px; }
 body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-head { gap: 0; padding: 0; }
 body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-head :is(svg, span), body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-head::before, body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-head::after { display: none; }
 body[data-inv-phase="assault"] .invb:not([data-mode="build"])[data-touch="0"] .invb-head { min-width: 74px; justify-content: flex-end; padding-bottom: 18px; }

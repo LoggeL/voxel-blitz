@@ -4,6 +4,7 @@
  */
 import { RANKS, TRICKS, TOP_RANK, trickLabel } from '../../../../../shared/invasion/extras/overkill.js';
 import { afterLayout, viewport } from '../../../ui/viewport.js';
+import { hudPx } from '../../../ui/hud-scale.js';
 
 const LINE_MS = 2200;
 const TOUCH_LINE_MS = 1700;
@@ -80,7 +81,7 @@ export function createMeter() {
     }
     const right = root.getBoundingClientRect().right || viewport.innerWidth - SMALL.right;
     const slot = freeSlot({ left: right - SMALL.width, right, vh: viewport.innerHeight, rects });
-    root.style.top = slot ? `${slot.top}px` : '';
+    root.style.top = slot ? `${hudPx(slot.top)}px` : '';
     setData(root, 'tight', String(!slot || slot.tight));
   }
 

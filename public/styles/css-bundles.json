@@ -43,7 +43,8 @@
       "styles/conquest-cards.css",
       "styles/conquest-radar.css",
       "styles/chaos.css",
-      "styles/ttt.css"
+      "styles/ttt.css",
+      "styles/hud-scale.css"
     ],
     "check": [
       "styles/system-check.css"

@@ -1,12 +1,12 @@
 /* Team pings (public/js/ui/team-pings.js): marks in the world and Conquest's comm rose (styles/conquest.css) in the other team modes. */
 .vb-team-pings {
-  --cq-own: #4cc3ff; --cq-squad: #7ef29a; --cq-text: #eef3f6; --cq-sub: #9fb0bd;
+  --cq-own: var(--side-own, #4cc3ff); --cq-squad: #7ef29a; --cq-text: #eef3f6; --cq-sub: #9fb0bd;
   position: fixed; inset: 0; z-index: calc(var(--z-menu, 100) - 9); pointer-events: none;
   color: var(--cq-text); font-family: var(--font-ui, system-ui, sans-serif);
 }
 .vb-team-pings[hidden], .vb-team-pings [hidden] { display: none !important; }
 .tp-mark { position: absolute; left: 0; top: 0; color: #8fdcff; will-change: transform; }
-.tp-mark[data-kind="enemy"] { color: #ff7a63; }
+.tp-mark[data-kind="enemy"] { color: var(--side-enemy, #ff8a3d); }
 .tp-mark:is([data-kind="help"], [data-kind="bomb"], [data-kind="site"]) { color: #ffd166; }
 /* The glyph's foot is the pinged point; pinned to the edge, its middle is. */
 .tp-body {

@@ -16,7 +16,11 @@
 #menu .vb-main-nav-current { color: #ffb32d; border-bottom-color: #ffb32d; }
 #menu .vb-main-nav-button { cursor: pointer; }
 #menu .vb-main-nav-button:hover { color: #fff; border-bottom-color: #ffb32d; }
+#menu .vb-main-account-nav { display: flex; align-items: center; gap: 14px; }
 #menu .vb-main-account-nav .vb-main-nav-button { min-width: 84px; border: 1px solid #7b858c; }
+#menu .vb-main-account-nav .vb-main-nav-settings { min-width: 0; padding: 0 6px; border-color: transparent; }
+#menu .vb-main-nav-settings .vb-action-icon { display: none; }
+#menu .vb-main-nav-settings[aria-busy="true"] { opacity: .6; cursor: progress; }
 #menu .vb-brand-rail > .vb-music-control { margin: 0 0 0 auto; padding-block: 5px; border: 0; background: transparent; width: 178px; }
 #menu .vb-menu-stage { padding: 24px 3% 0; align-items: stretch; }
 #menu .vb-main-menu-panel { display: flex; flex-direction: column; width: 100%; max-width: none; margin: 0; }
@@ -131,13 +135,16 @@
 }
 @media (max-width: 760px) {
   #menu { background-position: 65% top; background-attachment: fixed; }
-  #menu .vb-brand-rail { display: grid; grid-template-columns: 1fr auto auto; gap: 4px 14px; padding: 12px 16px 0; }
+  #menu .vb-brand-rail { display: grid; grid-template-columns: 1fr auto auto; gap: 4px 8px; padding: 12px 16px 0; }
   #menu .vb-brand-lockup { font-size: 22px; }
   #menu .vb-main-nav { grid-column: 1 / -1; grid-row: 2; justify-content: space-between; gap: 4px; }
   #menu .vb-main-nav-current, #menu .vb-main-nav-button { padding: 0 2px; font-size: 11px; }
-  #menu .vb-main-account-nav { grid-column: 3; grid-row: 1; }
+  #menu .vb-main-account-nav { grid-column: 3; grid-row: 1; justify-content: flex-end; gap: 2px; }
   #menu .vb-main-account-nav .vb-main-nav-button { min-height: 32px; min-width: 72px; }
-  #menu .vb-brand-rail > .vb-music-control { grid-column: 2; grid-row: 1; width: 92px; min-width: 92px; padding: 2px 0; font-size: 8px; }
+  #menu .vb-brand-rail > .vb-music-control { grid-column: 2; grid-row: 1; width: 76px; min-width: 76px; padding: 2px 0; font-size: 8px; }
+  #menu .vb-main-account-nav .vb-main-nav-settings { min-width: 34px; min-height: 40px; margin-block: -4px; }
+  #menu .vb-main-nav-settings .vb-action-icon { position: static; display: block; width: 22px; height: 22px; }
+  #menu .vb-main-nav-settings span { display: none; }
   #menu .vb-menu-stage { padding: 18px 16px 0; }
   #menu .vb-menu-primary { display: flex; flex-direction: column; gap: 18px; padding-bottom: 18px; }
   #menu .vb-menu-deployment, #menu .vb-menu-showcase { width: 100%; max-width: 520px; align-self: center; }

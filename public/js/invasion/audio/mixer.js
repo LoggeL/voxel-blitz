@@ -205,6 +205,9 @@ export class Mixer {
     this.generation++;
   }
 
+  /** Where a kind of sound with its own volume goes (audio/sound-mix.js); a plain engine has only the submix. */
+  outlet(kind) { return this.engine?.channel?.(kind) ?? this.bus; }
+
   /** Listener position: the engine's (set by the game every frame), else the camera. */
   listener() {
     let p = null;
@@ -264,7 +267,7 @@ export class Mixer {
       pan.pan.value = clamp(opts.pan, -1, 1);
       tail.connect(pan); tail = pan; nodes.push(pan);
     }
-    tail.connect(this.bus);
+    tail.connect(opts.cat === 'alert' ? this.outlet('voice') : this.bus);
     const delay = (opts.delay ?? 0) + (opts.travel && pos ? Math.min(MAX_TRAVEL_S, d / SPEED_OF_SOUND) : 0);
     const kit = new Kit(ctx, this.noise, out, now + 0.005 + delay, this.random, this.bank);
     try {

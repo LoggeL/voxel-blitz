@@ -6,6 +6,7 @@ import { FOOTSTEP_SLOTS, footstepMaterial } from '../audio/footsteps.js';
 import { ASPHALT, MUD, isSolidBlock } from '../../../shared/world/blocks.js';
 import { PICKAXE_DIG_SLOTS } from '../audio/pickaxe.js';
 import { createVoices } from '../audio/primitives.js';
+import { channelBus } from '../audio/sound-mix.js';
 import { riverSurfaceAt } from '../../../shared/world/battlefield-plans.js';
 import { LocalSampleBank } from '../audio/samples.js';
 
@@ -563,7 +564,7 @@ export class TitanSynth {
     const lowpass = k ? 15000 * (TITAN_AUDIO.lowpassFar / 15000) ** Math.sqrt(k) : 0;
     const duration = life + delay;
     const opts = { pos: self ? null : pos, range: far ? 'far' : 'near', priority, lowpass,
-      environment, acousticKind: weapon ? 'titanWeapon' : 'titan' };
+      environment, acousticKind: weapon ? 'titanWeapon' : 'titan', channel: weapon ? null : 'vehicles' };
     const out = pool ? pool.acquire(opts, duration) : ctx.createGain();
     if (pool) {
       if (!this._trackOutput(pool, out)) return null;
@@ -573,7 +574,7 @@ export class TitanSynth {
       const nodes = [out];
       if (lowpass) { last = last.connect(v.biquad('lowpass', lowpass, 0.55)); nodes.push(last); }
       if (!self) { last = last.connect(this._panner(ctx, pos, far)); nodes.push(last); }
-      last.connect(engine.bus);
+      last.connect(weapon ? engine.bus : channelBus(engine, 'vehicles'));
       const release = () => {
         clearTimeout(timer);
         this.outputs.delete(out);
@@ -941,20 +942,20 @@ export class TitanSynth {
   // Share one moving position and acoustic path per remote hull. Keep a stable
   // input so a stolen route can rejoin a sustained sound without restarting it.
   _hullRoute(state, pos, { ctx, engine, pool }) {
-    if (state.self) { state.sink = engine.bus; return; }
+    if (state.self) { state.sink = channelBus(engine, 'vehicles'); return; }
     state.sink ??= ctx.createGain();
     if (!pool) {
       if (state.panner) this._place(state.panner, pos, ctx);
       else {
         state.panner = this._panner(ctx, pos);
-        state.sink.connect(state.panner).connect(engine.bus);
+        state.sink.connect(state.panner).connect(channelBus(engine, 'vehicles'));
       }
       return;
     }
     if (state.panner) { state.sink.disconnect(state.panner); state.panner.disconnect(); state.panner = null; }
     if (state.route && pool.refresh(state.route, { pos }, 0.6)) return;
     if (ctx.currentTime < state.retryAt) return;
-    const out = pool.acquire({ pos, priority: 1, acousticKind: 'titanDrive' }, 0.6);
+    const out = pool.acquire({ pos, priority: 1, acousticKind: 'titanDrive', channel: 'vehicles' }, 0.6);
     if (!this._trackOutput(pool, out)) { state.retryAt = ctx.currentTime + 0.25; return; }
     state.route = out;
     out.gain.setValueAtTime(0.0001, ctx.currentTime);
@@ -1390,8 +1391,8 @@ class JetCockpitAudio {
     const { engine, ctx, pool } = audio;
     const at = ctx.currentTime;
     const life = JET_COCKPIT_HOLD + JET_COCKPIT_FADE;
-    const output = pool ? pool.acquire({ priority: 1 }, life) : ctx.createGain();
-    if (!pool) output.connect(engine.bus);
+    const output = pool ? pool.acquire({ priority: 1, channel: 'vehicles' }, life) : ctx.createGain();
+    if (!pool) output.connect(channelBus(engine, 'vehicles'));
     const master = ctx.createGain();
     master.gain.value = 0;
     master.connect(output);
@@ -1440,8 +1441,8 @@ class JetCockpitAudio {
     const { engine, ctx, pool } = audio;
     const at = ctx.currentTime, life = 0.3;
     const strength = Math.max(0.35, Math.min(1, speed / 45));
-    const output = pool ? pool.acquire({ priority: 1 }, life) : ctx.createGain();
-    if (!pool) output.connect(engine.bus);
+    const output = pool ? pool.acquire({ priority: 1, channel: 'vehicles' }, life) : ctx.createGain();
+    if (!pool) output.connect(channelBus(engine, 'vehicles'));
     const thump = ctx.createOscillator();
     thump.type = 'sine';
     thump.frequency.setValueAtTime(92, at);

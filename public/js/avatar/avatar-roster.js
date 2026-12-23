@@ -14,6 +14,7 @@ import { rowInteraction } from '../session/interact-anim.js';
 import { nowMs, smooth01 } from '../util/math.js';
 import { boundedMapSet } from '../util/bounded-map.js';
 import { hashInt } from '../util/hash.js';
+import { teamMain } from '../ui/team-colors.js';
 import { BodyBatch } from './body-batch.js';
 import { withGoreDamage } from '../weapons/gore-profile.js';
 import { isSolidBlock } from '../../../shared/world/blocks.js';
@@ -578,9 +579,10 @@ export class AvatarRoster {
 
   /** Test the player's head, so a tag above cover cannot reveal a hidden enemy. */
   updateLabels(camera, raycast, mode, ownTeam, obscured = null) {
+    const friend = teamMain('own', 0x69cfff), foe = teamMain('enemy', 0xff4055);
     for (const avatar of this._avatars.values()) {
       const friendly = isTeamMode(mode) && ownTeam != null && avatar.team === ownTeam;
-      avatar.tag.material.color.setHex(friendly ? 0x69cfff : 0xff4055);
+      avatar.tag.material.color.setHex(friendly ? friend : foe);
       let visible = avatar.alive && avatar.group.visible && !avatar.disguised;
       if (visible) {
         avatar.head.getWorldPosition(this._labelTarget);

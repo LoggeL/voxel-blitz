@@ -16,6 +16,7 @@ import { quarryContact } from './quarry.js';
 import { ChargeLoop } from './charge.js';
 import { infantryFireSlot } from './infantry-samples.js';
 import { VoicePool } from './voices.js';
+import { soundMix } from './sound-mix.js';
 import { FlameLoops } from './flame-loop.js';
 import { MinigunMotor, MINIGUN_REPORT, minigunReportChoice, renderMinigunReport } from './minigun-motor.js';
 import {
@@ -56,6 +57,9 @@ import {
 // The AT MINE goes off with the rocket's heavy blast (profile and Conquest bank).
 const BLAST_ALIAS = Object.freeze({ archer: 'rocket', arcball: 'pulse', atmine: 'rocket' });
 const engine = new AudioEngine();
+soundMix.subscribe((kind, level) => engine.setChannelLevel(kind, level));
+/** Engines, rotors, tracks and hull mechanics have their own volume; their guns, blasts and warnings do not. */
+const VEHICLES = 'vehicles';
 const cosmeticAudio = new CosmeticAudio(engine);
 let pool = null;
 let primitives = null;
@@ -407,7 +411,7 @@ function releaseLoop(map, key, voice, fade) {
  * Shared refresh for sustained cue voices: create on demand (evicting the
  * stalest past `max`), hold the level for `hold`, then fade unless refreshed.
  */
-function refreshLoop(map, key, { pos = null, priority = 1, range = 'near', hold, fade, max, level, create, retune, take = null }) {
+function refreshLoop(map, key, { pos = null, priority = 1, range = 'near', channel = null, hold, fade, max, level, create, retune, take = null }) {
   const ctx = engine.ctx;
   if (!ctx || ctx.state !== 'running') return null;
   const at = ctx.currentTime;
@@ -421,7 +425,7 @@ function refreshLoop(map, key, { pos = null, priority = 1, range = 'near', hold,
       const [oldKey, oldest] = [...map.entries()].reduce((a, b) => (a[1].last <= b[1].last ? a : b));
       releaseLoop(map, oldKey, oldest, fade);
     }
-    const output = pool.acquire(pos ? { pos, priority, range } : { priority }, hold + fade);
+    const output = pool.acquire(pos ? { pos, priority, range, channel } : { priority, channel }, hold + fade);
     const gain = ctx.createGain();
     gain.gain.value = 0;
     gain.connect(output);
@@ -1481,7 +1485,7 @@ export const sfx = {
       const late = cue.range >= VEHICLE_SOUND.farRange && distance > VEHICLE_SOUND.thumpFrom ? distance / SOUND_SPEED : 0;
       const life = (typeof cue.life === 'function' ? cue.life(options) : cue.life) + late;
       const output = pool.acquire({ pos: at, priority: cue.priority, ...(cue.range > 170 ? { range: 'far' } : {}),
-        ...(late ? { lowpass: 1600 } : {}) }, life);
+        ...(late ? { lowpass: 1600 } : {}), ...(kind === 'boat_board' ? { channel: VEHICLES } : {}) }, life);
       output.gain.value = cue.gain;
       cue.render(output, primitives, options ?? {}, primitives.nowT(late));
       const take = fieldTake(kind, options);
@@ -1560,7 +1564,7 @@ export const sfx = {
           const [oldKey, oldest] = [...vehicleLoops.entries()].reduce((a, b) => (a[1].last <= b[1].last ? a : b));
           releaseVehicleLoop(oldKey, oldest);
         }
-        const output = pool.acquire(self ? { priority: 1 } : deferredPos ? { pos: deferredPos, priority: 1 } : null,
+        const output = pool.acquire(self ? { priority: 1, channel: VEHICLES } : deferredPos ? { pos: deferredPos, priority: 1, channel: VEHICLES } : { channel: VEHICLES },
           VEHICLE_HOLD + VEHICLE_FADE);
         if (sampled) voice = createSampledVehicleVoice(ctx, output, key, kind, at, self);
         else if (aircraft) voice = createAircraftVehicleVoice(ctx, output, key, kind, at);
@@ -2600,7 +2604,7 @@ export const sfx = {
     run('vehicleBurning', () => {
       const sampled = cqHas('cq.burning');
       refreshLoop(burnLoops, key, {
-        pos: at, priority: 1, hold: VEHICLE_SOUND.burnHold, fade: VEHICLE_SOUND.burnFade,
+        pos: at, priority: 1, channel: VEHICLES, hold: VEHICLE_SOUND.burnHold, fade: VEHICLE_SOUND.burnFade,
         max: VEHICLE_SOUND.maxBurnLoops, take: sampled ? 'cq.burning' : null,
         level: (sampled ? CONQUEST_MIX.burning : VEHICLE_SOUND.burnLevel) * vehicleUnit(intensity),
         create: (voice) => {
@@ -2642,12 +2646,12 @@ export const sfx = {
       // slide on boarding and just the opening movement on disembarking.
       const offset = group === 'cq.hatch.cabin' ? (enter ? 2.08 : 0)
         : group === 'cq.hatch.canopy' ? (enter ? 0.79 : 0.03) : 0;
-      if (group && cqOneShot(group, { pos: self ? null : at, priority: 0 }, {
+      if (group && cqOneShot(group, { pos: self ? null : at, priority: 0, channel: VEHICLES }, {
         gain: (self ? 0.56 : 0.72) * (group === 'cq.hatch.canopy' ? 0.63 : 1),
         rate: (enter ? 0.97 : 1.04) + Math.random() * 0.06, offset,
         hold: !enter && AIRCRAFT_KINDS.has(type) ? 0.84 : Infinity,
       })) return;
-      const output = pool.acquire({ pos: self ? null : at, priority: 0 }, 0.8);
+      const output = pool.acquire({ pos: self ? null : at, priority: 0, channel: VEHICLES }, 0.8);
       const t = primitives.nowT();
       if (enter) {
         primitives.tone(output, { t0: t, type: 'square', f0: 180, f1: 90, att: 0.001, dec: 0.08, g: 0.16 });
@@ -2681,11 +2685,11 @@ export const sfx = {
     run('vehicleReload', () => {
       const group = heavy ? 'cq.reload.heavy' : 'cq.reload.light';
       const slot = cqPick(group);
-      if (slot && cqOneShot(group, { pos: self ? null : at, priority: 0 }, {
+      if (slot && cqOneShot(group, { pos: self ? null : at, priority: 0, channel: VEHICLES }, {
         slot, gain: self ? 0.62 : 0.8, rate: 0.96 + Math.random() * 0.08,
         offset: slot === 'cq.reload.heavy.1' ? 0.335 : 0,
       })) return;
-      const output = pool.acquire({ pos: self ? null : at, priority: 0 }, 0.6);
+      const output = pool.acquire({ pos: self ? null : at, priority: 0, channel: VEHICLES }, 0.6);
       const t = primitives.nowT();
       primitives.tone(output, { t0: t, type: 'square', f0: heavy ? 150 : 260, f1: heavy ? 80 : 160, att: 0.001, dec: 0.06, g: 0.14 });
       primitives.hiss(output, { t0: t + 0.08, filter: 'bandpass', f: heavy ? 700 : 1300, q: 1.6, dec: 0.08, g: 0.22 });
@@ -2818,7 +2822,7 @@ export const sfx = {
       if (cqHas('cq.tank.turretStop')) {
         // The loop already covers the servo whine before the brake engages.
         // A small aim correction should only produce a quiet catch.
-        run('vehicleTurret', () => cqOneShot('cq.tank.turretStop', { pos: self ? null : at, priority: 0 }, {
+        run('vehicleTurret', () => cqOneShot('cq.tank.turretStop', { pos: self ? null : at, priority: 0, channel: VEHICLES }, {
           offset: 0.276, gain: (self ? (voice.steering ? 0.24 : 0.43) : 0.35) * (0.25 + 0.75 * voice.speed),
           rate: 0.96 + Math.random() * 0.08,
         }));
@@ -2830,7 +2834,7 @@ export const sfx = {
     run('vehicleTurret', () => {
       const cutoff = steering ? 1660 : 18000;
       refreshLoop(turretLoops, key, {
-        pos: self ? null : at, priority: 1, hold: 0.15, fade: 0.12, max: 2,
+        pos: self ? null : at, priority: 1, channel: VEHICLES, hold: 0.15, fade: 0.12, max: 2,
         level: CONQUEST_MIX.turret * (self ? (steering ? 0.62 : 1) : 0.5) * (0.45 + 0.55 * rate),
         create: (next) => {
           if (self) {
@@ -2870,7 +2874,7 @@ export const sfx = {
     const down = direction === 'down', heavy = kind === 'transport';
     const hold = down ? (heavy ? 2 : 1.82) : (heavy ? 1.53 : 1.35);
     run('vehicleRotorSpool', () => {
-      const output = cqOneShot(group, { pos: self ? null : at, priority: 1, lowpass: self ? 2500 : 5500 }, {
+      const output = cqOneShot(group, { pos: self ? null : at, priority: 1, channel: VEHICLES, lowpass: self ? 2500 : 5500 }, {
         gain: (self ? 0.27 : 0.39) * (down ? 0.71 : 1), rate: heavy ? 0.92 : 1.03, offset: down ? 2.95 : 0.27, hold,
       });
       bindAircraftCue(id, output, hold);
@@ -2882,7 +2886,7 @@ export const sfx = {
   jetBurnerOn(pos, { self = false } = {}) {
     const at = positionFrom(pos);
     if (!cqHas('cq.jet.burnerOn') || (!self && (!at || listenerDistance(at) > 170))) return false;
-    run('jetBurnerOn', () => cqOneShot('cq.jet.burnerOn', { pos: self ? null : at, priority: 1, lowpass: self ? 1350 : 8600 }, {
+    run('jetBurnerOn', () => cqOneShot('cq.jet.burnerOn', { pos: self ? null : at, priority: 1, channel: VEHICLES, lowpass: self ? 1350 : 8600 }, {
       gain: self ? 0.28 : 0.52, rate: 0.98 + Math.random() * 0.04, hold: 0.94,
     }));
     return true;
@@ -2900,7 +2904,7 @@ export const sfx = {
       const index = Math.max(0, Number(slot?.split('.').pop()) - 1) || 0;
       const timing = alignPeak(delay, JET_FLYBY_PEAKS[index] ?? 3);
       const hold = delay - timing.delay + 3;
-      const output = cqOneShot('cq.jet.flyby', { pos: positionFrom(from) || at, priority: 2, range: 'far' }, {
+      const output = cqOneShot('cq.jet.flyby', { pos: positionFrom(from) || at, priority: 2, range: 'far', channel: VEHICLES }, {
         slot, gain: 0.82, hold, ...timing,
       });
       bindAircraftCue(id, output, hold + timing.delay);
@@ -2952,7 +2956,7 @@ export const sfx = {
   vehicleSkid(pos, { self = false } = {}) {
     const at = positionFrom(pos);
     if (!cqHas('cq.jeep.skid') || (!self && listenerDistance(at) > 70)) return false;
-    run('vehicleSkid', () => cqOneShot('cq.jeep.skid', { pos: self ? null : at, priority: 0 }, {
+    run('vehicleSkid', () => cqOneShot('cq.jeep.skid', { pos: self ? null : at, priority: 0, channel: VEHICLES }, {
       gain: self ? 0.36 : 0.54, rate: 0.92 + Math.random() * 0.16, offset: 0.115,
     }));
     return true;
@@ -2967,7 +2971,7 @@ export const sfx = {
     run('vehicleWade', () => {
       const wash = vehicleUnit(intensity);
       refreshLoop(wadeLoops, key, {
-        pos: self ? null : at, priority: 1, hold: 0.4, fade: 0.4, max: 2,
+        pos: self ? null : at, priority: 1, channel: VEHICLES, hold: 0.4, fade: 0.4, max: 2,
         level: CONQUEST_MIX.wade * wash * (self ? 0.61 : 0.83),
         create: (voice) => { voice.wash = cqLoopSource(voice, 'cq.wade.loop', { offset: Math.random() * 2 }); },
         retune: (voice, t) => voice.wash?.source.playbackRate.setTargetAtTime(0.74 + 0.43 * wash, t, 0.13),
@@ -2983,7 +2987,7 @@ export const sfx = {
     const at = positionFrom(pos);
     if (!cqHas('cq.wade.splash') || (!self && listenerDistance(at) > 70)) return false;
     const surge = vehicleUnit(speed / 15);
-    run('vehicleWadeSplash', () => cqOneShot('cq.wade.splash', { pos: self ? null : at, priority: 0 }, {
+    run('vehicleWadeSplash', () => cqOneShot('cq.wade.splash', { pos: self ? null : at, priority: 0, channel: VEHICLES }, {
       gain: (self ? 0.37 : 0.53) * (0.25 + 0.75 * surge), offset: 1.16, hold: 0.85 + surge * 0.65,
       rate: 1.08 + Math.random() * 0.14 - 0.23 * surge,
     }));

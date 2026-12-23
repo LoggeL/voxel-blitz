@@ -20,6 +20,7 @@
  * stick; an overlap or a page error fails the run (exit 1).
  * Holds .titan-capture.lock (one WebGL capture at a time) unless --no-lock.
  *
+ *   --hud-size 80..130 renders with that HUD SIZE setting (public/js/ui/hud-scale.js; the window may limit it)
  *   node tools/titanfall-hud-capture.mjs [--out <dir>] [--only id,id] [--sizes desktop,portrait,landscape]
  *        [--backdrop live|map] [--no-lock]
  */
@@ -36,11 +37,13 @@ const arg = (name, fallback = null) => {
   return index >= 0 && process.argv[index + 1] ? process.argv[index + 1] : fallback;
 };
 const outDir = path.resolve(root, arg('--out', 'docs/design/titanfall/captures/hud'));
+const hudSize = arg('--hud-size');
 const only = arg('--only') ? new Set(arg('--only').split(',').map(s => s.trim()).filter(Boolean)) : null;
 const LOCK = path.join(root, '.titan-capture.lock');
 
 export const TITANFALL_CAPTURE_SIZES = Object.freeze({
   desktop: Object.freeze({ width: 1920, height: 1080, mobile: false, touch: false }),
+  laptop: Object.freeze({ width: 1280, height: 720, mobile: false, touch: false }),
   portrait: Object.freeze({ width: 390, height: 844, mobile: true, touch: true }),
   landscape: Object.freeze({ width: 844, height: 390, mobile: true, touch: true }),
   // A narrow keyboard/mouse window (phone-sized, no touch): the desktop HUD at its smallest.
@@ -130,8 +133,10 @@ async function main() {
     const port = await server.port;
     const backdrops = backdropMode === 'live' ? await renderBackdrops(port) : null;
     report.backdrop = backdrops ? { mode: 'live', scenes: BACKDROP_SCENES } : { mode: 'map', still: 'public/assets/maps/frontier.jpg' };
-    browser = await launchCdpSession(`http://127.0.0.1:${port}/titanfall-hud-capture.html`, { width: 1920, height: 1080 });
+    browser = await launchCdpSession('about:blank', { width: 1920, height: 1080 });
     const page = browser.page;
+    if (hudSize) await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('vb-hud-size', ${JSON.stringify(hudSize)})` });
+    await page.send('Page.navigate', { url: `http://127.0.0.1:${port}/titanfall-hud-capture.html` });
     await page.waitFor('window.__tf?.ready === true', { label: 'capture page ready' });
     const ids = (await page.evaluate('window.__tf.ids')).filter(id => !only || only.has(id));
     for (const sizeId of sizes) {

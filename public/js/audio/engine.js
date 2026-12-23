@@ -131,6 +131,8 @@ export class AudioEngine {
     this._noiseBuffer = null;
     this._echo = null;
     this._masterVolume = 0.9;
+    this._channels = new Map();       // kind -> gain node in front of the bus, made on first use
+    this._channelLevels = new Map();  // kind -> 0..1 (audio/sound-mix.js)
     this._resumePromise = null;
     this._gestureListenersArmed = false;
     this._visibilityListenerArmed = false;
@@ -174,6 +176,7 @@ export class AudioEngine {
       for (const pool of this._voicePools) pool.disposeAll();
       this._environment?.dispose();
       this._environment = null;
+      this._dropChannels();
       next = new AudioContextCtor();
       this._ctx = next;
       const master = buildMasterGraph(next, this._audibleMasterGain());
@@ -265,6 +268,37 @@ export class AudioEngine {
     this._applyLastListener();
     const changed = this._updateListenerMedium();
     for (const pool of this._voicePools) pool.updateAcoustics(changed);
+  }
+
+  /** The input of one kind of sound (audio/sound-mix.js): its own level in front of the bus. */
+  channel(id) {
+    if (!this._bus) return null;
+    let node = this._channels.get(id);
+    if (!node) {
+      node = this._ctx.createGain();
+      node.gain.value = this.channelLevel(id);
+      node.connect(this._bus);
+      this._channels.set(id, node);
+    }
+    return node;
+  }
+
+  channelLevel(id) { return this._channelLevels.get(id) ?? 1; }
+
+  setChannelLevel(id, value) {
+    const next = Number(value);
+    if (!Number.isFinite(next)) return;
+    this._channelLevels.set(id, Math.min(1, Math.max(0, next)));
+    const node = this._channels.get(id);
+    if (!node || !this._ctx || this._ctx.state === 'closed') return;
+    // A drag must not click in a running engine loop.
+    node.gain.cancelScheduledValues(this._ctx.currentTime);
+    node.gain.setTargetAtTime(this.channelLevel(id), this._ctx.currentTime, 0.02);
+  }
+
+  _dropChannels() {
+    for (const node of this._channels.values()) { try { node.disconnect(); } catch { /* closed */ } }
+    this._channels.clear();
   }
 
   _updateListenerMedium() {
@@ -375,6 +409,7 @@ export class AudioEngine {
     try { this._masterHeadroom?.disconnect(); } catch (_) {}
     try { this._masterSafety?.disconnect(); } catch (_) {}
     try { this._bus?.disconnect(); } catch (_) {}
+    this._dropChannels();
 
     this._ctx = null;
     this._bus = null;

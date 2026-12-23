@@ -2,7 +2,7 @@
    between the squad list and the weapon card. */
 .vb-cq-tips {
   position: fixed; left: 50%; bottom: max(84px, calc(env(safe-area-inset-bottom) + 78px)); transform: translateX(-50%); z-index: calc(var(--z-menu, 100) - 9);
-  display: flex; align-items: center; gap: 4px; width: max-content; max-width: min(560px, calc(100vw - 880px)); pointer-events: none;
+  display: flex; align-items: center; gap: 4px; width: max-content; max-width: min(560px, calc(var(--hud-w) - 880px)); pointer-events: none;
   color: #eef3f6; font-family: var(--font-ui, system-ui, sans-serif); animation: cqt-in 180ms ease-out;
 }
 .vb-cq-tips[hidden], .vb-cq-tips [hidden] { display: none; }

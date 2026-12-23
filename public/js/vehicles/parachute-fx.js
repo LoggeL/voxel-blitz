@@ -8,9 +8,10 @@
  */
 import * as THREE from '../vendor/three.module.js';
 import { CHUTE, EJECTION } from '../../../shared/parachute.js';
+import { onTeamColors, teamPalette } from '../ui/team-colors.js';
 
 export const PARACHUTE_FX = Object.freeze({
-  colors: Object.freeze({ own: 0x4cc3ff, enemy: 0xff8a3d, stripe: 0xe9edf0, line: 0x2a2f33, seat: 0x3b4146, glass: 0x9fd4ff }),
+  colors: teamPalette({ own: 0x4cc3ff, enemy: 0xff8a3d, stripe: 0xe9edf0, line: 0x2a2f33, seat: 0x3b4146, glass: 0x9fd4ff }, { own: 'own', enemy: 'enemy' }),
   segments: 9, arcRadius: 3, arcDegrees: 110, apex: 5.1, depth: 2.1, thickness: 0.16,
   openSeconds: 0.45, debrisSeconds: 3, maxDebris: 12,
   // First person: the own canopy rides higher and behind the eye, so a level
@@ -115,6 +116,16 @@ export class ParachuteFx {
     this.debris = [];
     this.time = 0;
     this._disposed = false;
+    this._offTeamColors = onTeamColors(() => this._recolor());
+  }
+
+  /** The canopies carry their colour in the mesh: sew new ones, the open chutes come back on the next update. */
+  _recolor() {
+    for (const id of [...this.bodies.keys()]) this._drop(id);
+    for (const rel of ['own', 'enemy']) {
+      this.geometries[rel].dispose();
+      this.geometries[rel] = mergedBoxes(canopyBoxes(PARACHUTE_FX.colors[rel]));
+    }
   }
 
   get count() { return this.bodies.size; }
@@ -257,6 +268,7 @@ export class ParachuteFx {
   dispose() {
     if (this._disposed) return;
     this._disposed = true;
+    this._offTeamColors();
     for (const id of [...this.bodies.keys()]) this._drop(id);
     for (const item of this.debris) item.mesh.removeFromParent();
     this.debris.length = 0;

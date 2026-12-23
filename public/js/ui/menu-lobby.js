@@ -32,7 +32,7 @@ import {
   MOUSE_SENSITIVITY,
   SENSITIVITY_PREF_KEY,
 } from '../input-settings.js';
-import { buildRecordsEntry, buildSystemCheckEntry, buildTrainingCard, buildMenuShell, setMenuBackdrop, disposeMenuBackdrop } from './menu-chrome.js';
+import { buildRecordsEntry, buildSettingsEntry, buildSystemCheckEntry, buildTrainingCard, buildMenuShell, setMenuBackdrop, disposeMenuBackdrop } from './menu-chrome.js';
 
 const LEAVE_CONFIRM_MS = 4000;
 const LEAVE_PROMPT = 'PRESS ESC AGAIN TO LEAVE';
@@ -98,7 +98,7 @@ export class MenuLobbyController {
     buildRecordsEntry(navigation, this.navigation);
     buildSystemCheckEntry(navigation, this.navigation);
     rail.insertBefore(navigation, rail.querySelector('.vb-music-control'));
-    el('div', 'vb-main-account-nav', rail);
+    buildSettingsEntry(el('div', 'vb-main-account-nav', rail), () => this.host.openMenuSettings?.());
     const panel = el('div', 'vb-panel vb-main-menu-panel', stage);
 
     const primary = el('section', 'vb-menu-primary', panel, 'menu-primary-step');

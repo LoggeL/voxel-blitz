@@ -18,6 +18,7 @@ import { upgradeSpot } from '../../../shared/vehicle-upgrades.js';
 import { CONQUEST_TOUCH_EVENT } from '../engine/touch-controls.js';
 import { el } from './hud-support.js';
 import { trackHudFlags } from './hud-flags.js';
+import { hudPx, hudSize } from './hud-scale.js';
 import { afterLayout, viewport as windowSize } from './viewport.js';
 import { BigMap } from './conquest/big-map.js';
 import { Banners, LockWarning, MissileWarning, RestrictedOverlay } from './conquest/banners.js';
@@ -1165,7 +1166,9 @@ export class ConquestHud {
     const card = doc?.getElementById?.('healthbar');
     if (!card || !win || typeof win.ResizeObserver !== 'function') return;
     const sync = () => {
-      const { floor, height } = healthCardLayout(card.getBoundingClientRect(), win.innerWidth, win.innerHeight);
+      const r = card.getBoundingClientRect();
+      const rect = { left: hudPx(r.left), top: hudPx(r.top), width: hudPx(r.width), height: hudPx(r.height) };
+      const { floor, height } = healthCardLayout(rect, hudPx(win.innerWidth), hudPx(win.innerHeight));
       if (floor !== this._floor) { this._floor = floor; this.root.style.setProperty('--cq-floor', `${floor}px`); }
       if (height !== this._healthHeight) {
         this._healthHeight = height;
@@ -1177,6 +1180,7 @@ export class ConquestHud {
     this._healthObserver.observe(card);
     this._onViewportResize = sync;
     win.addEventListener('resize', sync);
+    this._offHudSize = hudSize.subscribe(() => { sync(); this.minimap.invalidateSize(); });
     sync();
   }
 
@@ -1189,7 +1193,7 @@ export class ConquestHud {
     const win = this.root.ownerDocument?.defaultView, card = this.vehiclePanel?.root;
     if (!card || !win || typeof win.ResizeObserver !== 'function') return;
     const sync = () => {
-      const height = Math.round(card.getBoundingClientRect().height);
+      const height = Math.round(hudPx(card.getBoundingClientRect().height));
       if (height === this._vehicleHeight) return;
       this._vehicleHeight = height;
       if (height > 0) this.root.style.setProperty('--cq-vehicle-h', `${height}px`);
@@ -1202,6 +1206,7 @@ export class ConquestHud {
 
   dispose() {
     this._healthObserver?.disconnect();
+    this._offHudSize?.();
     this._vehicleObserver?.disconnect();
     this.minimap.dispose();
     this.root.ownerDocument?.body?.style?.removeProperty?.('--cq-health-h');

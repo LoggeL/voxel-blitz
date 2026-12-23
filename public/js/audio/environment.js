@@ -132,7 +132,7 @@ export function buildEnvironmentVoice(context, input, panner, graph, bus) {
   });
   const aim = [];
   return { filter, gain, preDelay, sends, sample: null,
-    update(sample, { kind, self = false, immediate = false, underwater = false } = {}) {
+    update(sample, { kind, self = false, immediate = false, underwater = false, level: share = 1 } = {}) {
       this.sample = sample;
       const now = context.currentTime;
       // HRTF already supplies direction and inverse distance gain. Only
@@ -155,7 +155,7 @@ export function buildEnvironmentVoice(context, input, panner, graph, bus) {
       const wet = sample.wet * (underwater ? 0.18 : 1);
       const field = underwater ? 0 : outdoorReturn(kind, sample);
       for (let i = 0; i < sends.length; i++) {
-        const level = Math.hypot(wet * Math.sqrt(weights[i]), field * FIELD_RETURN[i]);
+        const level = share * Math.hypot(wet * Math.sqrt(weights[i]), field * FIELD_RETURN[i]);
         setParam(aim, 3 + i, sends[i].gain, level, now, immediate);
       }
     },

@@ -24,11 +24,12 @@ import {
 } from '../../../../shared/conquest-map-events.js';
 import { drawIcon } from './icons.js';
 import { clampToEdge } from './projection.js';
+import { teamPalette } from '../team-colors.js';
 import { MAP_EVENT_PRESENTERS } from './map-events/registry.js';
 
-export const MAP_EVENT_COLORS = Object.freeze({
+export const MAP_EVENT_COLORS = teamPalette({
   hazard: '#ffb020', danger: '#ff4b4b', own: '#4cc3ff', enemy: '#ff8a3d', neutral: '#d8d8d8', ink: '#14100a',
-});
+}, { own: 'own', enemy: 'enemy' });
 /** Phase words after the event name when its definition has no text for the phase. */
 export const MAP_EVENT_PHASE_TITLES = Object.freeze({ armed: 'ARMED', warning: 'IMMINENT', active: 'UNDER WAY', done: 'OVER', cooldown: 'STANDING DOWN' });
 const PRIORITY = Object.freeze({ armed: 5, warning: 7, active: 8, done: 4, cooldown: 2 });
@@ -175,9 +176,7 @@ export function mapEventMapItems(cq, selfTeam, { nowMs = 0, presenters = MAP_EVE
   return out;
 }
 
-const TONE_COLORS = Object.freeze({ hazard: MAP_EVENT_COLORS.hazard, danger: MAP_EVENT_COLORS.danger, own: MAP_EVENT_COLORS.own,
-  enemy: MAP_EVENT_COLORS.enemy, neutral: MAP_EVENT_COLORS.neutral });
-export const mapEventToneColor = tone => TONE_COLORS[tone] ?? MAP_EVENT_COLORS.hazard;
+export const mapEventToneColor = tone => MAP_EVENT_COLORS[tone] ?? MAP_EVENT_COLORS.hazard;
 
 function hexPath(ctx, r) {
   ctx.beginPath();

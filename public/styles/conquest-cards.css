@@ -6,7 +6,7 @@
    keep their cards. It loads after those sheets. */
 
 body.has-conquest.has-conquest {
-  --cqc-panel: rgba(9, 15, 20, 0.86); --cqc-line: rgba(140, 166, 186, 0.28); --cqc-own: #4cc3ff;
+  --cqc-panel: rgba(9, 15, 20, 0.86); --cqc-line: rgba(140, 166, 186, 0.28); --cqc-own: var(--side-own);
   --cqc-heal: #7ef29a; --cqc-amber: #ffd166; --cqc-danger: #ff4b4b; --cqc-text: #eef3f6; --cqc-sub: #9fb0bd;
   /* Desktop stack: right edge, bottom edge, gap, column widths. The health row height
      comes from ConquestHud (--cq-health-h, measured), the fallback is one row. */

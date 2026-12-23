@@ -2,7 +2,7 @@
 #hud #compass, #net-meter:not([data-diagnostics="true"]) { display: none; }
 #match-header {
   top: max(12px, env(safe-area-inset-top));
-  min-width: 0; width: max-content; max-width: calc(100vw - 32px);
+  min-width: 0; width: max-content; max-width: calc(var(--hud-w) - 32px);
   gap: 18px; padding: 8px 14px; align-items: center; flex-wrap: nowrap;
   border: 1px solid #ffffff18; border-radius: 7px; clip-path: none;
   background: #0b1014c9; box-shadow: none;
@@ -37,7 +37,7 @@
 #match-header .vb-match-bomb-banner.vb-bastion-banner {
   --bb-accent: #4fd8b4;
   position: absolute; top: calc(100% + 40px); left: 50%; transform: translateX(-50%);
-  box-sizing: border-box; width: max-content; max-width: min(640px, calc(100vw - 32px));
+  box-sizing: border-box; width: max-content; max-width: min(640px, calc(var(--hud-w) - 32px));
   padding: 8px 38px 8px 42px; border: 1px solid color-mix(in srgb, var(--bb-accent) 40%, #0000);
   border-left: 5px solid var(--bb-accent); border-radius: 3px;
   background: linear-gradient(180deg, #1c272cf2, #0b1013eb); box-shadow: inset 0 1px #ffffff1c, 0 6px 18px #0008;
@@ -67,20 +67,20 @@
 /* Touch: no squad row. Landscape sits under the level chip between health and ammo;
    portrait drops below the health card and the credits strip, however tall they are. */
 .vb-touch-mode #match-header .vb-match-bomb-banner.vb-bastion-banner {
-  top: calc(100% + 34px); max-width: max(220px, min(420px, calc(100vw - 316px)));
+  top: calc(100% + 34px); max-width: max(220px, min(420px, calc(var(--hud-w) - 316px)));
   padding: 5px 12px 5px 28px; font-size: 11px; letter-spacing: .03em;
 }
 .vb-touch-mode #match-header .vb-bastion-banner::before { left: 9px; width: 8px; height: 8px; margin-top: -4px; }
 .vb-touch-mode #match-header .vb-bastion-banner::after { display: none; }
 @media (orientation: portrait) and (max-width: 600px) {
   .vb-touch-mode #match-header .vb-match-bomb-banner.vb-bastion-banner {
-    top: calc(var(--vb-vitals-clear, 194px) + 6px - max(10px, env(safe-area-inset-top))); max-width: calc(100vw - 24px);
+    top: calc(var(--vb-vitals-clear, 194px) + 6px - max(10px, env(safe-area-inset-top))); max-width: calc(var(--hud-w) - 24px);
   }
   /* Narrow phones: the header takes the room right of the pause button (as the team modes do)
      and the stage line and hostile counts wrap inside their own columns instead of printing
      over each other. The plate stays centred on the screen, not on the shifted header. */
   .vb-touch-mode #match-header[data-mode="bastion"] {
-    left: auto; right: 12px; transform: none; width: calc(100vw - 80px); max-width: none; gap: 6px; padding: 3px 6px;
+    left: auto; right: 12px; transform: none; width: calc(var(--hud-w) - 80px); max-width: none; gap: 6px; padding: 3px 6px;
   }
   .vb-touch-mode #match-header[data-mode="bastion"] .vb-bastion-banner { left: calc(50% - 28px); }
   .vb-touch-mode #match-header[data-mode="bastion"] .vb-match-center { flex: 1 1 0; min-width: 0; }
@@ -104,7 +104,7 @@
      the longer build-mode line takes a row of its own below the credits. */
   .vb-touch-mode #hud[data-mode="bastion"] #econ-cluster {
     flex-direction: row; flex-wrap: wrap; align-items: stretch; gap: 4px;
-    width: calc(100vw - max(12px, env(safe-area-inset-left)) - max(12px, env(safe-area-inset-right)));
+    width: calc(var(--hud-w) - max(12px, env(safe-area-inset-left)) - max(12px, env(safe-area-inset-right)));
   }
   .vb-touch-mode #hud[data-mode="bastion"] #hud-credits {
     flex-direction: column; justify-content: center; gap: 1px; box-sizing: border-box; min-height: 34px;
@@ -138,7 +138,7 @@
   display: grid; grid-template-columns: 34px minmax(0, 1fr) 28px; grid-auto-rows: min-content;
   align-content: space-evenly; align-items: center; gap: 5px 4px; box-sizing: border-box;
   /* Ends left of the grenade card, which hangs 217 px in from the right edge. */
-  width: clamp(100px, calc(100vw - 240px), 156px); padding: 7px 7px 6px;
+  width: clamp(100px, calc(var(--hud-w) - 240px), 156px); padding: 7px 7px 6px;
 }
 .vb-touch-mode #hud:is([data-mode="bastion"], [data-mode="ttt"]) #healthbar::before { grid-area: 1 / 1; margin: 0; font-size: 9px; line-height: 12px; }
 .vb-touch-mode #hud:is([data-mode="bastion"], [data-mode="ttt"]) #healthbar::after {
@@ -183,7 +183,7 @@
 }
 /* The result screen has its own title; the spectator card would sit behind and across it. */
 .has-result:not(#_) #hud #spectator-overlay { visibility: hidden; }
-#player-status-strip { top: 72px; width: max-content; min-width: 0; max-width: calc(100vw - 24px); gap: 16px; }
+#player-status-strip { top: 72px; width: max-content; min-width: 0; max-width: calc(var(--hud-w) - 24px); gap: 16px; }
 /* Each side sits on the header's dark plate so the count survives a bright sky. */
 #player-status-strip .vb-player-status-group { flex: 0 1 auto; gap: 5px; padding: 4px 8px; border: 1px solid #ffffff18; border-radius: 5px; background: #0b1014d9; }
 #player-status-strip .vb-player-status-summary { padding: 0 4px; background: none; border: 0; font-size: 11px; color: #f1f5f7; text-shadow: 0 1px 2px #000; }
@@ -243,7 +243,7 @@
   :is(#scoreboard, #match-result-scoreboard) .vb-sb-number { min-width: 28px; }
   :is(#scoreboard, #match-result-scoreboard) .vb-sb-progress { min-width: 94px; }
 }
-.vb-touch-mode #match-header { top: max(10px, env(safe-area-inset-top)); max-width: calc(100vw - 100px); gap: 10px; padding: 5px 8px; }
+.vb-touch-mode #match-header { top: max(10px, env(safe-area-inset-top)); max-width: calc(var(--hud-w) - 100px); gap: 10px; padding: 5px 8px; }
 .vb-touch-mode #match-header .vb-team-score { font-size: 18px; }
 .vb-touch-mode #match-header .vb-match-clock { font-size: 19px; }
 .vb-touch-mode #match-header .vb-match-mode-chip { font-size: 9px; }

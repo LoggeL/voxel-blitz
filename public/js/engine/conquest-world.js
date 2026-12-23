@@ -7,6 +7,7 @@ import { disposeObjectTree } from './dispose.js';
 import { ReconGadgetView } from './recon-gadget-view.js';
 import { PouchView } from './pouch-view.js';
 import { SupplyCrateView } from './supply-crate-view.js';
+import { onTeamColors, teamPalette } from '../ui/team-colors.js';
 
 // Conquest objectives in the world, Battlefield style: a mast whose cloth is
 // hoisted and lowered with the authoritative control scalar, a slim tall beam
@@ -25,7 +26,7 @@ import { SupplyCrateView } from './supply-crate-view.js';
 // no program key ever changes after the map loads.
 
 /** Team-relative palette (spec F6): own blue, enemy orange, neutral grey. */
-export const CONQUEST_FLAG_COLORS = Object.freeze({ neutral: 0xd8d8d8, own: 0x4cc3ff, enemy: 0xff8a3d });
+export const CONQUEST_FLAG_COLORS = teamPalette({ neutral: 0xd8d8d8, own: 0x4cc3ff, enemy: 0xff8a3d }, { own: 'own', enemy: 'enemy' });
 export const MAST_HEIGHT = 9;
 export const CLOTH_WIDTH = 2.6;
 export const CLOTH_HEIGHT = 1.6;
@@ -470,6 +471,7 @@ export class ConquestWorld {
     this.buildRings();
     for (const flag of this.order) this.buildLabel(flag);
     this.applyAll();
+    this._offTeamColors = onTeamColors(() => this._recolor());
   }
 
   /**
@@ -664,6 +666,10 @@ export class ConquestWorld {
     if (next === this.viewerTeam) return;
     this.viewerTeam = next;
     this.recon?.setViewerTeam(next);
+    this._recolor();
+  }
+
+  _recolor() {
     for (const flag of this.order) if (flag.label) flag.label.owner = undefined;
     this.applyAll();
   }
@@ -809,6 +815,7 @@ export class ConquestWorld {
   dispose() {
     if (this.disposed) return;
     this.disposed = true; this.group.visible = false;
+    this._offTeamColors?.();
     this.recon?.dispose();
     this.pouches?.dispose();
     this.crates?.dispose();

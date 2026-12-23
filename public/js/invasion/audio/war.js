@@ -221,7 +221,7 @@ export class WarSounds {
 
   /** Roar (flickering low noise) and crackle (snaps) into one positioned gain. */
   _build(ctx, c) {
-    const bus = this.mixer.bus;
+    const bus = this.mixer.outlet('ambience');
     if (!bus) return null;
     const amp = ctx.createGain();
     amp.gain.value = 0;

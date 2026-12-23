@@ -1,7 +1,7 @@
 /* Conquest HUD — design "Option 2 / Immersive command" (docs/design/conquest/redesign/hud/).
    Team-relative colours: own blue, enemy orange, neutral grey. */
 .vb-conquest-hud {
-  --cq-own: #4cc3ff; --cq-own-dim: #0e3a52; --cq-enemy: #ff8a3d; --cq-enemy-dim: #55260a;
+  --cq-own: var(--side-own); --cq-own-dim: var(--side-own-dim); --cq-enemy: var(--side-enemy); --cq-enemy-dim: var(--side-enemy-dim);
   --cq-neutral: #d8d8d8; --cq-squad: #7ef29a; --cq-contested: #ffd166; --cq-danger: #ff4b4b;
   --cq-panel: rgba(9, 15, 20, 0.86); --cq-panel-solid: #0b1319; --cq-line: rgba(140, 166, 186, 0.28);
   --cq-text: #eef3f6; --cq-sub: #9fb0bd;
@@ -31,9 +31,9 @@ body[data-flight-aim="true"] #crosshair { display: none !important; }
 .cq-team-enemy .cq-team-head { flex-direction: row-reverse; }
 .cq-ticket-track { height: 8px; background: #ffffff14; border-radius: 3px; box-shadow: inset 0 0 0 1px #ffffff0a; overflow: hidden; }
 .cq-ticket-fill { display: block; height: 100%; border-radius: 3px; transition: width 300ms linear; }
-.cq-team-own .cq-ticket-fill { background: linear-gradient(90deg, #1f8fc4, var(--cq-own)); box-shadow: 0 0 10px #4cc3ff66; }
+.cq-team-own .cq-ticket-fill { background: linear-gradient(90deg, var(--side-own-deep), var(--cq-own)); box-shadow: 0 0 10px color-mix(in srgb, var(--side-own) 40%, transparent); }
 .cq-team-enemy .cq-ticket-track { transform: scaleX(-1); }
-.cq-team-enemy .cq-ticket-fill { background: linear-gradient(90deg, #c45a1f, var(--cq-enemy)); box-shadow: 0 0 10px #ff8a3d66; }
+.cq-team-enemy .cq-ticket-fill { background: linear-gradient(90deg, var(--side-enemy-deep), var(--cq-enemy)); box-shadow: 0 0 10px color-mix(in srgb, var(--side-enemy) 40%, transparent); }
 .cq-bleed { min-height: 13px; font-size: 12px; font-weight: 800; letter-spacing: 0.6px; color: var(--cq-danger); }
 .cq-team-enemy .cq-bleed { text-align: right; }
 .cq-team[data-bleeding="true"] .cq-ticket-fill { animation: cq-bleed 1s ease-in-out infinite; }
@@ -171,7 +171,7 @@ body.has-conquest-board.has-conquest-board:not(#_) .vb-conquest-hud .cq-weather 
 .cq-view-item { position: relative; padding: 2px 0 3px; font-size: 11px; font-weight: 700; letter-spacing: 1.4px; color: var(--cq-sub); }
 .cq-view-item + .cq-view-item::before { content: "\00b7"; position: absolute; left: -6px; color: #ffffff40; }
 .cq-view-item[data-active="true"] { color: #fff; }
-.cq-view-item[data-active="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 1px; background: var(--cq-own); box-shadow: 0 0 6px #4cc3ff88; }
+.cq-view-item[data-active="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: 1px; background: var(--cq-own); box-shadow: 0 0 6px color-mix(in srgb, var(--side-own) 53%, transparent); }
 @keyframes cq-view-in { from { opacity: 0; transform: translateX(-50%) translateY(-4px); } }
 /* A banner owns the slot under the ticket bar: the strip steps below it. */
 .has-banner.has-banner .vb-conquest-hud .cq-view { top: calc(max(14px, env(safe-area-inset-top)) + 150px); }
@@ -380,13 +380,13 @@ body.has-conquest.has-conquest.has-ring.has-ring #reload-hint { top: -58px; }
   background: #1c2a34; border: 1px solid #ffffff2a; color: #fff; font: 800 10px/1 var(--font-ui);
 }
 .cq-seat em { font-style: normal; color: var(--cq-sub); opacity: 0.8; }
-.cq-seat.is-you { background: #4cc3ff2a; color: #fff; }
+.cq-seat.is-you { background: color-mix(in srgb, var(--side-own) 16%, transparent); color: #fff; }
 .cq-seat.is-you em { color: var(--cq-own); opacity: 1; }
 .cq-seat.is-free { opacity: 0.6; }
 .cq-vehicle-main { display: grid; grid-template-columns: 52px 1fr; gap: 10px; align-items: center; }
 .cq-hull { width: 52px; height: 78px; }
 .cq-hull-svg { width: 100%; height: 100%; overflow: visible; }
-.cq-hull-zone { fill: #4cc3ff22; transition: fill 160ms; }
+.cq-hull-zone { fill: color-mix(in srgb, var(--side-own) 13%, transparent); transition: fill 160ms; }
 .cq-hull-outline { fill: none; stroke: #9fc6dd; stroke-width: 1.6; }
 .cq-hull-zone.is-hit { fill: #ffcf5c; transition: none; }
 .cq-hull-zone.is-spark { fill: #ffffffaa; transition: none; }
@@ -429,7 +429,7 @@ body.has-conquest.has-conquest.has-ring.has-ring #reload-hint { top: -58px; }
 /* The tank's regular driving views use the existing telemetry row. Driver
    view has its own instruments and hides the entire card as before. */
 html:not(.vb-touch-mode) body.has-tank.has-tank.has-tank {
-  --cqc-width: clamp(304px, calc(50vw - 172px), 408px);
+  --cqc-width: clamp(304px, calc(var(--hud-w) / 2 - 172px), 408px);
 }
 .cq-vehicle[data-type="tank"] { gap: 5px; }
 .cq-vehicle[data-type="tank"] .cq-seat { padding-right: 7px; color: #d3dde3; letter-spacing: 0.4px; }
@@ -532,7 +532,7 @@ html:not(.vb-touch-mode) .has-missile.has-missile .vb-conquest-hud .cq-restricte
   .vb-touch-mode .has-missile.has-missile .vb-conquest-hud .cq-restricted-seconds { font-size: 28px; }
 }
 .cq-restricted { position: absolute; left: 50%; top: 24%; transform: translateX(-50%); display: grid; justify-items: center; gap: 2px; padding: 12px 34px 14px;
-  width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; text-align: center;
+  width: max-content; max-width: calc(var(--hud-w) - 32px); box-sizing: border-box; text-align: center;
   background: radial-gradient(ellipse at center, #3a0b0bd8, #1a0505b0 70%, transparent); text-shadow: 0 2px 6px #000; }
 .cq-restricted-title { font-size: 18px; font-weight: 800; letter-spacing: 3px; color: #ffb1a8; }
 .cq-restricted-seconds { font-size: 64px; line-height: 1; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; animation: cq-blink calc(1s - var(--urgency, 0) * 0.6s) steps(2) infinite; }
@@ -562,7 +562,7 @@ html:not(.vb-touch-mode) .has-missile.has-missile .vb-conquest-hud .cq-restricte
   display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 0; padding: 7px 14px;
   /* Centred, so it keeps the width of the right card stack (conquest-cards.css) free on both sides. */
   box-sizing: border-box; width: max-content; min-width: 260px;
-  max-width: min(640px, calc(100vw - 2 * (var(--cqc-width, 408px) + var(--cqc-right, 22px) + 10px)));
+  max-width: min(640px, calc(var(--hud-w) - 2 * (var(--cqc-width, 408px) + var(--cqc-right, 22px) + 10px)));
   background: var(--cq-panel); border: 1px solid var(--cq-line); border-radius: 6px; box-shadow: 0 4px 14px #0007;
   font: 700 12px/1 var(--font-ui); letter-spacing: 1.2px; color: var(--cq-text); white-space: nowrap;
   transition: opacity 500ms ease-out; animation: cq-flight-hint-in 200ms ease-out;
@@ -721,7 +721,7 @@ html:not(.vb-touch-mode) .vb-conquest-hud[data-vehicle-view="driver"] .cq-intera
 .cq-spawn-row { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .cq-spawn { flex: 1 0 auto; display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 7px; align-items: center; min-height: 34px; padding: 3px 7px; text-align: left; cursor: pointer;
   border: 1px solid var(--cq-line); border-radius: 3px; background: linear-gradient(180deg, #15242fe6, #0b141be6); box-shadow: inset 0 1px 0 #ffffff0d; color: #fff; font: 700 12px/1.1 var(--font-ui); }
-.cq-spawn:hover:not(:disabled) { border-color: #4cc3ff88; }
+.cq-spawn:hover:not(:disabled) { border-color: color-mix(in srgb, var(--side-own) 53%, transparent); }
 .cq-spawn.is-selected { border-color: #ffd166; background: #2b2410f0; box-shadow: inset 3px 0 0 #ffd166; }
 .cq-spawn:disabled { opacity: 0.5; cursor: not-allowed; }
 .cq-spawn-icon, .cq-spawn-letter { width: 22px; height: 22px; color: var(--cq-own); }
@@ -735,7 +735,7 @@ html:not(.vb-touch-mode) .vb-conquest-hud[data-vehicle-view="driver"] .cq-intera
 /* Pointer only: a five-seat hull (the transport) condenses its chips to keep one line. Touch keeps the larger, wrapping chips. */
 html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not(.is-takeover) { padding: 2px 1px; font-size: 9px; letter-spacing: 0; }
 /* A seat a bot holds: taking it puts the bot out. */
-.cq-spawn-seat.is-takeover:not(.is-selected) { border-style: dashed; color: var(--cq-own, #4cc3ff); }
+.cq-spawn-seat.is-takeover:not(.is-selected) { border-style: dashed; color: var(--side-own); }
 .cq-deploy-side { display: grid; gap: 8px; }
 .cq-deploy-section { margin: 0; font-size: 12px; letter-spacing: 3px; color: var(--cq-sub); }
 .cq-deploy-section-unlock { margin-top: 2px; }
@@ -825,7 +825,7 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
 .cq-upg-options { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
 .cq-upg-option { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; min-height: 32px; padding: 2px 4px;
   border: 1px solid var(--cq-line); border-radius: 3px; background: #0b141b; color: #c3d3de; font: 700 10px/1.15 var(--font-ui); letter-spacing: 0.5px; text-align: center; cursor: pointer; }
-.cq-upg-option:hover:not(.is-locked):not(.is-selected) { border-color: #4cc3ff88; color: #fff; }
+.cq-upg-option:hover:not(.is-locked):not(.is-selected) { border-color: color-mix(in srgb, var(--side-own) 53%, transparent); color: #fff; }
 .cq-upg-option.is-selected { color: #04131c; background: var(--cq-own); border-color: var(--cq-own); }
 .cq-upg-option.is-locked { border-style: dashed; background: #0b1218d9; color: #7d8b96; cursor: not-allowed; }
 .cq-upg-text { display: grid; min-width: 0; }
@@ -962,7 +962,7 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
 /* Portrait: the card row (HP, grenade, ammo) and the minimap fill the top 228 px and COMMS (beside the minimap, under
    MAP / SPOT) reaches 262 px, so banners sit just below it; while seated, below VIEW (270 + 44 px), and below MORTAR
    (same spot, on foot). */
-.vb-touch-mode .cq-banner { top: calc(max(10px, env(safe-area-inset-top)) + 270px); min-width: 0; width: max-content; max-width: calc(100vw - 40px); padding: 6px 14px; }
+.vb-touch-mode .cq-banner { top: calc(max(10px, env(safe-area-inset-top)) + 270px); min-width: 0; width: max-content; max-width: calc(var(--hud-w) - 40px); padding: 6px 14px; }
 .vb-touch-mode .cq-banner-title { font-size: 15px; letter-spacing: 1px; }
 .vb-touch-mode .cq-banner-detail { font-size: 10px; }
 @media (orientation: portrait) {
@@ -1015,7 +1015,7 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
 .vb-touch-mode .cq-drive-speed { font-size: 16px; }
 .vb-touch-mode .cq-drive-meter { height: 5px; }
 .vb-touch-mode .cq-drive-hint { font-size: 9px; letter-spacing: .2px; }
-.vb-touch-mode .cq-interact { bottom: auto; top: calc(50% + 120px); font-size: 11px; padding: 4px 10px 4px 6px; width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; }
+.vb-touch-mode .cq-interact { bottom: auto; top: calc(50% + 120px); font-size: 11px; padding: 4px 10px 4px 6px; width: max-content; max-width: calc(var(--hud-w) - 32px); box-sizing: border-box; }
 /* A jet's bomb pipper falls below the aim in a dive: the exit prompt steps up, under the vehicle card and clear of VIEW. */
 .vb-touch-mode .vb-conquest-hud[data-bomb-sight="true"] .cq-interact { top: auto; bottom: calc(50% + 132px); left: calc(50% + 30px); }
 /* Phones have room under the ring for the ticker or the interact prompt, not both: the ticker steps above the crosshair. */
@@ -1140,15 +1140,15 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
   /* Phone landscape: the SEAT / FLARES row sits ~150 px above the bottom edge, so the
      vehicle card moves up beside the top bar, no wider than the room right of that
      centred 264 px bar (small phones would cover the enemy tickets). */
-  .vb-touch-mode .cq-vehicle { top: max(8px, env(safe-area-inset-top)); max-height: calc(100vh - 240px); overflow: hidden;
-    width: clamp(140px, calc(50vw - 136px - max(12px, env(safe-area-inset-right))), 196px); }
+  .vb-touch-mode .cq-vehicle { top: max(8px, env(safe-area-inset-top)); max-height: calc(var(--hud-h) - 240px); overflow: hidden;
+    width: clamp(140px, calc(var(--hud-w) / 2 - 136px - max(12px, env(safe-area-inset-right))), 196px); }
   .vb-touch-mode .cq-weapon { grid-template-columns: minmax(0, 1fr) 24px 48px; gap: 4px; }
   .vb-touch-mode .cq-weapon > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* A pilot reads speed, height and throttle off the tapes: the card keeps the room for its weapons and flares. */
   .vb-touch-mode .vb-conquest-hud[data-flight-tapes="true"] .cq-vehicle-telemetry { display: none; }
   .vb-touch-mode .cq-vehicle-main { grid-template-columns: 22px 1fr; }
   .vb-touch-mode .cq-hull { width: 22px; height: 32px; }
-  .vb-touch-mode .cq-vehicle[data-type="tank"] { max-height: calc(100vh - 219px); }
+  .vb-touch-mode .cq-vehicle[data-type="tank"] { max-height: calc(var(--hud-h) - 219px); }
   .vb-touch-mode .cq-vehicle[data-type="tank"] .cq-vehicle-weapons { gap: 1px; }
   .vb-touch-mode .cq-vehicle[data-type="tank"] .cq-weapon { line-height: 11px; }
   .vb-touch-mode .cq-ring { top: calc(50% + 22px); }
@@ -1161,7 +1161,7 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
   .vb-touch-mode .vb-conquest-hud[data-bomb-sight="true"] .cq-interact { top: max(10px, env(safe-area-inset-top)); bottom: auto;
     left: calc(50% - 146px); transform: translateX(-100%); }
   /* Between the squad list and the grenade card; long place names (Redrock's COPPERHEAD MINE) take a smaller title. */
-  .vb-touch-mode .cq-banner { top: calc(max(10px, env(safe-area-inset-top)) + 52px); max-width: calc(100vw - 480px); }
+  .vb-touch-mode .cq-banner { top: calc(max(10px, env(safe-area-inset-top)) + 52px); max-width: calc(var(--hud-w) - 480px); }
   .vb-touch-mode .cq-banner-title { font-size: 13px; letter-spacing: 0.6px; }
   .vb-touch-mode .cq-restricted { top: 16%; }
   /* Landscape: the squad list rides right of the HP card, left of the banner lane and above MAP / SPOT. */
@@ -1222,14 +1222,14 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
   .vb-touch-mode .cq-vehicle[data-type="tank"] .cq-weapon:not(.is-selected) { display: none; }
   /* The mirrored minimap has its own dock. Keep the left one just above the large stick. */
   .vb-touch-mode body:not(.has-lefty.has-lefty) .vb-conquest-hud[data-seated="tank"] .cq-minimap {
-    --cq-minimap: min(104px, 100dvh - 242px);
+    --cq-minimap: min(104px, var(--hud-dh) - 242px);
     top: calc(max(10px, env(safe-area-inset-top)) + 104px);
     left: calc(max(12px, env(safe-area-inset-left)) + (104px - var(--cq-minimap)) / 2);
   }
 }
 @media (orientation: landscape) and (max-height: 500px) and (max-width: 600px) {
   /* The narrowest card: weapon name and ammo only (the ammo text already says RELOAD), a little taller. */
-  .vb-touch-mode .cq-vehicle { max-height: calc(100vh - 212px); }
+  .vb-touch-mode .cq-vehicle { max-height: calc(var(--hud-h) - 212px); }
   .vb-touch-mode .cq-vehicle-main { grid-template-columns: minmax(0, 1fr); }
   .vb-touch-mode .cq-hull, .vb-touch-mode .cq-weapon-meter { display: none; }
   /* A single-seat hull (the jet) needs no seat chip: its flares row fits instead. */
@@ -1314,8 +1314,8 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
 }
 
 /* --------------------------------------------- scoreboard + result (conquest) */
-.vb-mode-scoreboard[data-mode="conquest"] .vb-scoreboard-team[data-rel="own"] .vb-sb-team-heading { color: #4cc3ff; }
-.vb-mode-scoreboard[data-mode="conquest"] .vb-scoreboard-team[data-rel="enemy"] .vb-sb-team-heading { color: #ff8a3d; }
+.vb-mode-scoreboard[data-mode="conquest"] .vb-scoreboard-team[data-rel="own"] .vb-sb-team-heading { color: var(--side-own); }
+.vb-mode-scoreboard[data-mode="conquest"] .vb-scoreboard-team[data-rel="enemy"] .vb-sb-team-heading { color: var(--side-enemy); }
 /* The base board styles cells through #scoreboard (id specificity); these carry it too. */
 :is(#scoreboard, #match-result-scoreboard).vb-mode-scoreboard[data-mode="conquest"] .vb-sb-squad-row td { padding: 12px 8px 3px; text-align: left; font-size: 10px; font-weight: 800; letter-spacing: 2px; color: #7ef29a; border-bottom: 1px solid #7ef29a33; }
 :is(#scoreboard, #match-result-scoreboard).vb-mode-scoreboard[data-mode="conquest"] td.vb-sb-squad { width: 22px; text-align: center; font-weight: 800; color: #7ef29a; }
@@ -1332,12 +1332,12 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
 .vb-touch-mode body[data-vehicle-seated="true"] #killfeed { left: calc(max(12px, env(safe-area-inset-left)) + 52px); right: auto; align-items: flex-start; }
 @media (orientation: landscape) and (min-width: 700px) {
   /* Beside pause the rows stop short of the ticket bar (it starts 132 px left of centre) instead of running under it. */
-  .vb-touch-mode body[data-vehicle-seated="true"] #killfeed { max-width: calc(50vw - 202px - env(safe-area-inset-left)); }
+  .vb-touch-mode body[data-vehicle-seated="true"] #killfeed { max-width: calc(var(--hud-w) / 2 - 202px - env(safe-area-inset-left)); }
 }
 @media (orientation: landscape) and (max-width: 699px) {
   /* No room beside pause: under the ticket bar, between the squad list and the vehicle card. */
   .vb-touch-mode body[data-vehicle-seated="true"] #killfeed {
-    top: calc(max(10px, env(safe-area-inset-top)) + 54px); left: calc(max(12px, env(safe-area-inset-left)) + 216px); max-width: calc(100vw - 440px);
+    top: calc(max(10px, env(safe-area-inset-top)) + 54px); left: calc(max(12px, env(safe-area-inset-left)) + 216px); max-width: calc(var(--hud-w) - 440px);
   }
 }
 @media (orientation: portrait) {
@@ -1363,8 +1363,8 @@ body.has-conquest-board.has-conquest-board:not(#_) :is(.vb-conquest-hud :is(.cq-
 /* The result screen replaces the live HUD: the world layer, banners and touch buttons (drawn above #hud) step aside. */
 body.has-conquest-result.has-conquest-result:not(#_) :is(.vb-conquest-hud, .vb-touch-controls > :not(.vb-touch-pause)) { visibility: hidden; }
 .vb-touch-mode .vb-match-result[data-mode="conquest"] .vb-match-result-eyebrow { padding-left: 50px; }
-.vb-match-result[data-mode="conquest"] .vb-result-alpha-score[data-rel="own"], .vb-match-result[data-mode="conquest"] .vb-result-bravo-score[data-rel="own"] { color: #4cc3ff; }
-.vb-match-result[data-mode="conquest"] .vb-result-alpha-score[data-rel="enemy"], .vb-match-result[data-mode="conquest"] .vb-result-bravo-score[data-rel="enemy"] { color: #ff8a3d; }
+.vb-match-result[data-mode="conquest"] .vb-result-alpha-score[data-rel="own"], .vb-match-result[data-mode="conquest"] .vb-result-bravo-score[data-rel="own"] { color: var(--side-own); }
+.vb-match-result[data-mode="conquest"] .vb-result-alpha-score[data-rel="enemy"], .vb-match-result[data-mode="conquest"] .vb-result-bravo-score[data-rel="enemy"] { color: var(--side-enemy); }
 .vb-result-conquest { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 340px); gap: 14px; margin: 4px 0 10px; }
 .vb-result-conquest[hidden] { display: none; }
 .vb-result-graph { margin: 0; padding: 8px 10px; background: #0b1319c0; border: 1px solid #8ca6ba33; border-radius: 4px; }
@@ -1373,12 +1373,12 @@ body.has-conquest-result.has-conquest-result:not(#_) :is(.vb-conquest-hud, .vb-t
 .vb-result-graph-svg { display: block; width: 100%; height: 110px; overflow: visible; }
 .vb-result-graph-grid { stroke: #ffffff14; stroke-width: 1; }
 .vb-result-graph-line { fill: none; stroke-width: 2.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
-.vb-result-graph-line.is-own { stroke: #4cc3ff; }
-.vb-result-graph-line.is-enemy { stroke: #ff8a3d; }
+.vb-result-graph-line.is-own { stroke: var(--side-own); }
+.vb-result-graph-line.is-enemy { stroke: var(--side-enemy); }
 .vb-result-mvps { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; align-content: start; }
 .vb-result-mvp { display: grid; padding: 6px 9px; background: #0b1319c0; border-left: 3px solid #9fb0bd; border-radius: 3px; }
-.vb-result-mvp[data-rel="own"] { border-left-color: #4cc3ff; }
-.vb-result-mvp[data-rel="enemy"] { border-left-color: #ff8a3d; }
+.vb-result-mvp[data-rel="own"] { border-left-color: var(--side-own); }
+.vb-result-mvp[data-rel="enemy"] { border-left-color: var(--side-enemy); }
 .vb-result-mvp-title { font-size: 9px; font-weight: 800; letter-spacing: 2px; color: #ffd166; }
 .vb-result-mvp-name { font-size: 14px; letter-spacing: 0.6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vb-result-mvp-value { font-size: 10px; font-weight: 700; color: #9fb0bd; }
@@ -1437,7 +1437,7 @@ body.has-conquest-result.has-conquest-result:not(#_) :is(.vb-conquest-hud, .vb-t
 /* Squad order chip above the minimap: SQUAD ORDER / ATTACK C – IRON BRIDGE 240 M. */
 .cq-order {
   position: absolute; left: max(22px, env(safe-area-inset-left)); bottom: calc(var(--cq-floor, 104px) + var(--cq-minimap) + 14px);
-  display: grid; grid-template-columns: 20px auto; align-items: center; gap: 9px; max-width: calc(100vw - 44px); padding: 6px 14px 7px 9px;
+  display: grid; grid-template-columns: 20px auto; align-items: center; gap: 9px; max-width: calc(var(--hud-w) - 44px); padding: 6px 14px 7px 9px;
   background: linear-gradient(90deg, rgba(9, 15, 20, 0.92), rgba(9, 15, 20, 0.66)); border: 1px solid #ffffff12; border-left: 3px solid var(--cq-squad);
   border-radius: 2px; text-shadow: 0 1px 2px #000;
 }
@@ -1617,7 +1617,7 @@ body.has-conquest-result.has-conquest-result:not(#_) :is(.vb-conquest-hud, .vb-t
 @media (orientation: portrait) {
   .vb-touch-mode .cq-cluster-reload {
     left: max(10px, env(safe-area-inset-left)); top: calc(max(10px, env(safe-area-inset-top)) + 326px);
-    transform: none; width: min(178px, calc(100vw - 210px)); font-size: clamp(9px, 2.5vw, 11px); letter-spacing: 0.3px;
+    transform: none; width: min(178px, calc(var(--hud-w) - 210px)); font-size: clamp(9px, 2.5vw, 11px); letter-spacing: 0.3px;
   }
 }
 @media (orientation: portrait) and (max-width: 368px) {
@@ -1685,7 +1685,7 @@ body.has-conquest-result.has-conquest-result:not(#_) :is(.vb-conquest-hud, .vb-t
      The normal heading-up map returns as soon as the player lets go. */
   .vb-touch-mode .vb-conquest-hud[data-seated="artillery"] .cq-mortar[data-watching="true"] {
     top: calc(max(10px, env(safe-area-inset-top)) + 214px);
-    width: min(146px, calc(100vw - 184px)); padding: 3px 4px; background: #09161adb; border-color: #68eafa6b;
+    width: min(146px, calc(var(--hud-w) - 184px)); padding: 3px 4px; background: #09161adb; border-color: #68eafa6b;
   }
   .vb-touch-mode .cq-mortar[data-watching="true"] > :not(.cq-mortar-map),
   .vb-touch-mode .cq-mortar[data-watching="true"] .cq-mortar-canvas { display: none; }
@@ -1736,7 +1736,7 @@ body.has-conquest-result.has-conquest-result:not(#_) :is(.vb-conquest-hud, .vb-t
   body.has-lefty-large.has-lefty-large.has-lefty-large { --cq-stick: 108px; }
   body.has-lefty.has-lefty {
     /* 104 px, less where it would reach the vehicle card (large stick) or the ammo card (320 px high). */
-    --cq-lefty-size: min(104px, 206px - var(--cq-stick), 100dvh - 144px - var(--cq-stick));
+    --cq-lefty-size: min(104px, 206px - var(--cq-stick), var(--hud-dh) - 144px - var(--cq-stick));
     --cq-lefty-base: calc(max(20px, env(safe-area-inset-bottom)) + var(--cq-stick) + 4px);
   }
   .vb-touch-mode body.has-lefty.has-lefty .vb-conquest-hud { --cq-minimap: var(--cq-lefty-size); }
@@ -1778,7 +1778,7 @@ body.has-conquest-result.has-conquest-result:not(#_) :is(.vb-conquest-hud, .vb-t
    a pilot's speed and height are on the tapes. */
 @media (orientation: portrait) and (max-width: 380px) {
   .vb-touch-mode .cq-top { left: auto; right: max(12px, env(safe-area-inset-right)); transform: none; }
-  .vb-touch-mode .cq-vehicle { width: calc(100vw - 186px - env(safe-area-inset-left) - env(safe-area-inset-right)); }
+  .vb-touch-mode .cq-vehicle { width: calc(var(--hud-w) - 186px - env(safe-area-inset-left) - env(safe-area-inset-right)); }
   .vb-touch-mode .cq-vehicle-main { grid-template-columns: 22px 1fr; }
   .vb-touch-mode .cq-hull { width: 22px; height: 32px; }
   .vb-touch-mode .cq-weapon { grid-template-columns: minmax(0, 1fr) 20px minmax(40px, max-content); gap: 3px; letter-spacing: 0.2px; }

@@ -33,6 +33,7 @@
  * change (neutralizing → contested → neutralizing).
  */
 import { createVoices } from './primitives.js';
+import { channelBus } from './sound-mix.js';
 import {
   BREAKTHROUGH_CUES, OBJECTIVE_CUES, breakthroughAnnouncerCue, objectiveAnnouncerCue, objectiveCueUrl, titanfallCueUrl,
 } from '../../../shared/announcer.js';
@@ -268,7 +269,7 @@ export function createObjectiveCues({ audioContext = null, announcer = null, fet
       voicesCtx = engine.ctx;
       output = engine.ctx.createGain();
       output.gain.value = STINGER_GAIN;
-      output.connect(engine.bus || engine.ctx.destination);
+      output.connect(channelBus(engine, 'voice') || engine.ctx.destination);
     } catch { voices = null; output = null; }
     return voices;
   };

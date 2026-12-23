@@ -1084,7 +1084,11 @@ ok();
 
 {
   const css = readFileSync(new URL('../public/styles/conquest.css', import.meta.url), 'utf8');
-  assert.match(css, /--cq-own:\s*#4cc3ff/); assert.match(css, /--cq-enemy:\s*#ff8a3d/); assert.match(css, /--cq-neutral:\s*#d8d8d8/);
+  assert.match(css, /--cq-own:\s*var\(--side-own\)/); assert.match(css, /--cq-enemy:\s*var\(--side-enemy\)/); assert.match(css, /--cq-neutral:\s*#d8d8d8/);
+  for (const sheet of ['../public/style.css', '../public/styles/menu-base.css']) {
+    const root = readFileSync(new URL(sheet, import.meta.url), 'utf8');
+    assert.match(root, /--side-own:\s*#4cc3ff/); assert.match(root, /--side-enemy:\s*#ff8a3d/);
+  }
   assert.match(css, /\.cq-team-own \.cq-tickets \{ color: var\(--cq-own\)/, 'own tickets are blue whatever the team');
   ok();
 }

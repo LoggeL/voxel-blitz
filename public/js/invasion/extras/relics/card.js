@@ -6,6 +6,7 @@
 import { RELIC_RULES } from '../../../../../shared/invasion/extras/relics.js';
 import { bindingLabel, hintDevice } from '../../../keybindings.js';
 import { afterLayout } from '../../../ui/viewport.js';
+import { hudPx } from '../../../ui/hud-scale.js';
 
 const STYLESHEET = '/styles/invasion-x-relics.css';
 /** What the buttons do is shown this long, the second time with the same relic shorter; then the card is just a bar. */
@@ -153,8 +154,8 @@ export class RelicCard {
     const ammo = rectOf(this.doc.getElementById('ammo')), pouch = rectOf(this.doc.getElementById('grenade-count'));
     const anchor = ammo && { ...edges(ammo), right: Math.max(ammo.right, pouch?.right ?? 0) };
     const spot = placeCard({ vw: win.innerWidth, vh: win.innerHeight, width: own.width, height: own.height, anchor, thumbs, blockers: thumbs ? blockers : [] });
-    root.style.left = `${spot.left}px`;
-    root.style.top = `${spot.top}px`;
+    root.style.left = `${hudPx(spot.left)}px`;
+    root.style.top = `${hudPx(spot.top)}px`;
   }
 
   dispose() {

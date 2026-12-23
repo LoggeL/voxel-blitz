@@ -1,5 +1,6 @@
 /** Circular, heading-up minimap with a rotating compass ring (bottom left). */
 import { el } from '../hud-support.js';
+import { hudSize } from '../hud-scale.js';
 import { minimapPlacement } from '../conquest-hud-state.js';
 import { imageReady, overviewImage, paintFlag, paintFrontLine, paintSensorRing, paintUnit, paintVectorBase, sortItems, toneColor } from './map-painter.js';
 import { paintBridge, paintBridgeFlag } from './bridge-hud.js';
@@ -48,7 +49,7 @@ export class Minimap {
       if (this._sizeObserver) this._css = css;
     }
     css ||= 184;
-    const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
+    const dpr = Math.min(2, (globalThis.devicePixelRatio || 1) * hudSize.scale);
     const px = Math.round(css * dpr);
     if (px !== this._px) { this._px = px; this.canvas.width = px; this.canvas.height = px; }
     return { css, px, dpr };

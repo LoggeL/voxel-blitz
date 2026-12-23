@@ -34,6 +34,7 @@ import { titanFrame } from '../../../shared/vehicle-handling/titan.js';
 import { vehicleOccupiedSeats } from '../../../shared/vehicle-seats.js';
 import { isSolidBlock } from '../../../shared/world/blocks.js';
 import { fireMaterial, scorchMaterial, guardSphere, TEAM_FX_COLORS, TITAN_FLAME } from './titan-ability-fx.js';
+import { teamColorPair, teamPalette } from '../ui/team-colors.js';
 
 /**
  * Presentation tuning. The `line`, speed, width, radius and blast numbers mirror the server's
@@ -314,7 +315,7 @@ function mergeColored(parts) {
 const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z);
 const prism = (r0, r1, h, sides, y, rot = 0) => new THREE.CylinderGeometry(r1, r0, h, sides).rotateY(rot).translate(0, y + h / 2, 0);
 const STEEL = 0x434a52, DARK = 0x23272c, LIGHT = 0x77808a;
-const TEAM_HEX = { alpha: 0x3aa8e0, bravo: 0xe58a3c, neutral: 0xb8bcc2 };
+const TEAM_HEX = teamPalette({ alpha: 0x3aa8e0, bravo: 0xe58a3c, neutral: 0xb8bcc2 }, { alpha: 'alpha', bravo: 'bravo' });
 let props = null;
 /**
  * Shared prop geometries (module lifetime): the tripwire mine (y up, emitter lens at the top),
@@ -322,7 +323,7 @@ let props = null;
  */
 function propGeometry(kind, team) {
   props ??= new Map();
-  const key = `${kind}:${team}`;
+  const key = `${kind}:${team}:${teamColorPair().id}`;
   if (props.has(key)) return props.get(key);
   const accent = TEAM_HEX[team] ?? TEAM_HEX.neutral;
   let g;

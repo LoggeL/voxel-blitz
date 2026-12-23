@@ -15,6 +15,8 @@ import { el } from '../hud-support.js';
 import { bindingLabel } from '../../keybindings.js';
 import { clampToEdge } from './projection.js';
 import { drawAaReticle } from './aa-hud.js';
+import { CQ_COLORS } from '../conquest-hud-state.js';
+import { hudSize } from '../hud-scale.js';
 
 const AMBER = '#ffcf5c', WHITE = '#f4f7f9', RED = '#ff4b4b', GREEN = '#7ef29a', CYAN = '#4cc3ff';
 /** Sight-guided missile status: `GUIDED MSL ×2 · READY`, the crosshair steers the round in flight. */
@@ -450,7 +452,7 @@ export class Reticles {
     let tapeBottom = touch ? 64 : 96;
     if (!touch || landscape) {
       const tw = touch ? Math.min(250, width * 0.3) : Math.min(440, width * 0.32), th = touch ? 20 : 26;
-      const tx = width / 2 - tw / 2, ty = touch ? 94 : 136, span = touch ? 70 : 90, pxPer = tw / span;
+      const tx = width / 2 - tw / 2, ty = touch ? 94 : Math.round(136 * hudSize.scale), span = touch ? 70 : 90, pxPer = tw / span;
       ctx.save();
       ctx.fillStyle = GLASS; ctx.fillRect(tx, ty, tw, th);
       glow(ctx, PHOS, 6); ctx.strokeStyle = EDGE; ctx.lineWidth = 1; ctx.strokeRect(tx + 0.5, ty + 0.5, tw - 1, th - 1);
@@ -535,7 +537,7 @@ export class Reticles {
       // Desktop: the console at the bottom, under the exit prompt (lifted in this
       // view, conquest.css), centred where it can be but kept right of the squad
       // list (minimap 22 + 184 + 18, list up to 190 wide).
-      const SQUAD_RIGHT = 424;
+      const SQUAD_RIGHT = 424 * Math.max(1, hudSize.scale);
       const bw = Math.min(820, Math.max(560, width - SQUAD_RIGHT - 30)), bh = 128;
       const bx = Math.max(width / 2 - bw / 2, SQUAD_RIGHT + 6), by = height - 18 - bh;
       panel(bx, by, bw, bh);
@@ -719,7 +721,7 @@ export class Reticles {
     // Compact optical corner gate framing on desktop (cleanly clear of radar scope & HUD panels).
     if (!touch && width >= 720 && height >= 480) {
       const gx = 92, gy = 62, arm = 12;
-      ctx.lineWidth = 1.25; ctx.strokeStyle = m.track ? '#ff8a3da8' : '#7ef29a70';
+      ctx.lineWidth = 1.25; ctx.strokeStyle = m.track ? `${CQ_COLORS.enemy}a8` : '#7ef29a70';
       shadowed(ctx, () => {
         ctx.beginPath();
         for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {

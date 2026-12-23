@@ -1,10 +1,10 @@
 /* The extra `encore`: vote panel under the top panel, doctrine name, record line. Loaded by public/js/invasion/extras/encore/index.js. */
 .inv-x-encore {
-  box-sizing: border-box; width: min(690px, calc(100vw - 16px)); padding: 7px 9px 9px;
+  box-sizing: border-box; width: min(690px, calc(var(--hud-w) - 16px)); padding: 7px 9px 9px;
   background: var(--inv-panel); border: 1px solid var(--inv-line); border-radius: 8px;
   box-shadow: 0 6px 20px #0008, inset 0 1px 0 #ffffff0d; pointer-events: auto;
 }
-.inv-x-encore[data-kind="encore"] { width: min(560px, calc(100vw - 16px)); border-color: color-mix(in srgb, var(--inv-orange) 55%, transparent); }
+.inv-x-encore[data-kind="encore"] { width: min(560px, calc(var(--hud-w) - 16px)); border-color: color-mix(in srgb, var(--inv-orange) 55%, transparent); }
 .inv-x-encore.is-in { animation: inv-x-encore-in 320ms cubic-bezier(.2, .9, .3, 1.1); }
 @keyframes inv-x-encore-in { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: none; } }
 
@@ -55,7 +55,7 @@
 .inv-x-encore-card[data-plain="true"] .inv-x-encore-who { margin: 0 0 0 auto; }
 
 /* After one's own vote it folds to a strip and gives the view back. */
-.inv-x-encore[data-folded="true"] { width: max-content; max-width: calc(100vw - 16px); padding: 6px 10px; }
+.inv-x-encore[data-folded="true"] { width: max-content; max-width: calc(var(--hud-w) - 16px); padding: 6px 10px; }
 .inv-x-encore[data-folded="true"] :is(.inv-x-encore-cards, .inv-x-encore-pad, .inv-x-encore-sub) { display: none; }
 .inv-x-encore[data-folded="true"] .inv-x-encore-head { cursor: pointer; }
 .inv-x-encore[data-folded="true"] .inv-x-encore-title { font-size: 13px; letter-spacing: 1.6px; color: var(--inv-cyan); }
@@ -86,15 +86,15 @@
 .vb-touch-mode .inv-x-encore-card[data-plain="true"] .inv-x-encore-up { font-size: 9px; }
 @media (orientation: portrait) {
   /* A column between READY and the sticks, left of the build and call buttons. */
-  .vb-touch-mode .inv-x-encore, .vb-touch-mode .inv-x-encore[data-kind="encore"] { position: absolute; top: 318px; left: 8px; width: min(264px, calc(100vw - 126px)); }
+  .vb-touch-mode .inv-x-encore, .vb-touch-mode .inv-x-encore[data-kind="encore"] { position: absolute; top: 318px; left: 8px; width: min(264px, calc(var(--hud-w) - 126px)); }
   .vb-touch-mode .inv-x-encore .inv-x-encore-cards, .vb-touch-mode .inv-x-encore[data-kind="encore"] .inv-x-encore-cards { grid-template-columns: 1fr; gap: 4px; }
   .vb-touch-mode .inv-x-encore-sub { visibility: hidden; }
   .vb-touch-mode .inv-x-encore[data-folded="true"] { top: 384px; width: max-content; max-width: 264px; }
 }
 @media (orientation: landscape) and (max-height: 500px) {
   /* Under the row of build and call buttons, between COMMS and MELEE. */
-  .vb-touch-mode .inv-x-encore, .vb-touch-mode .inv-x-encore[data-kind="encore"] { position: absolute; top: 142px; left: 0; right: 0; margin: 0 auto; width: min(440px, calc(100vw - 404px)); }
-  .vb-touch-mode .inv-x-encore[data-folded="true"] { width: max-content; max-width: min(440px, calc(100vw - 404px)); }
+  .vb-touch-mode .inv-x-encore, .vb-touch-mode .inv-x-encore[data-kind="encore"] { position: absolute; top: 142px; left: 0; right: 0; margin: 0 auto; width: min(440px, calc(var(--hud-w) - 404px)); }
+  .vb-touch-mode .inv-x-encore[data-folded="true"] { width: max-content; max-width: min(440px, calc(var(--hud-w) - 404px)); }
   .vb-touch-mode .inv-x-encore-card { padding: 4px 6px 5px; }
   .vb-touch-mode .inv-x-encore-up, .vb-touch-mode .inv-x-encore-down { font-size: 9.5px; letter-spacing: 0.1px; }
 }
