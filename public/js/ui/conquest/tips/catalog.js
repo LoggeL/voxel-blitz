@@ -31,7 +31,7 @@ export const TIPS = Object.freeze([
   { id: 'squad', deploy: true,
     when: s => s.mates > 0 && !s.squadSpawn,
     done: s => s.squadSpawn,
-    text: () => ['Pick a mate under SQUAD to start next to them instead of at the base.'] },
+    text: () => ['Pick a mate under SQUAD to start next to them.'] },
   { id: 'revive',
     when: s => (s.kit === 'medic' && !s.seated ? s.downed : null),
     text: (mate, d) => [`${mate.name} is down close by. `, ...(d === 'touch' ? ['Hold ', key('REVIVE')] : ['Hold ', ...press(d, { action: 'interact', pad: 'D-PAD ←' })]), ' next to them to revive.'] },
