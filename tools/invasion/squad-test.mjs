@@ -184,7 +184,11 @@ m.stand(human, 300.5, 60.5);
 
 // --- frags: into the crowd, never into friends -----------------------------------------------------
 {
-  const p = m.kit('assault'), use = () => { const inp = {}; return allies.grenade(p, inp, game.now) ? inp : null; };
+  const p = m.kit('assault'), use = () => {
+    // One pitch of the throw is tried per think.
+    for (let k = 0; k < 4; k++) { const inp = {}; if (allies.grenade(p, inp, game.now)) return inp; }
+    return null;
+  };
   const crowd = () => { m.clear(); for (let i = 0; i < 5; i++) m.dummy('mite', p.x + 17 + (i % 3), p.z + i % 2); m.game.step(TICK_MS); for (const u of m.dummies) u.vx = u.vz = 0; allies.replan(); };
   m.stand(p, 330.5, 60.5);
   for (const b of m.bots()) if (b !== p) m.stand(b, 300.5, b.z);
