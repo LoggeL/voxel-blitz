@@ -276,7 +276,9 @@ try {
   sfx.stopVehicleCues();
 
   // Hull hits, hatches, reloads, countermeasures, missiles, burning.
+  // Debris goes first: at the lowest priority it is not even built once the cues below fill the pool.
   for (const [name, call, group] of [
+    ['block debris', () => sfx.impact('stone', 0.8, [0, 2, -15]), 'cq.debris.stone'],
     ['AT crunch', () => sfx.vehicleHullHit([0, 2, -10], { eff: 1, dmg: 300, cls: 'at' }), 'cq.hull.heavy'],
     ['interior crunch', () => sfx.vehicleHullHit([0, 2, -1], { eff: 1, dmg: 300, cls: 'he', self: true }), 'cq.hull.heavyIn'],
     ['armour ping', () => sfx.vehicleHullHit([0, 2, -10], { eff: 0, cls: 'small', type: 'tank' }), 'cq.hull.small'],
@@ -293,7 +295,6 @@ try {
     ['cluster carrier launch', () => sfx.vehicleMissileLaunch([0, 3, -40], { kind: 'cluster' }), 'cq.arty.cluster'],
     ['missile flight', () => sfx.missileFlight('m1', [0, 30, -50]), 'cq.aa.flight'],
     ['burning', () => sfx.vehicleBurning('b', [0, 2, -15], 1), 'cq.burning'],
-    ['block debris', () => sfx.impact('stone', 0.8, [0, 2, -15]), 'cq.debris.stone'],
     ['ejection', () => sfx.ejectionSeat([0, 50, -20]), 'cq.eject'],
     ['chute open', () => sfx.parachuteOpen([0, 50, -20], { self: true }), 'cq.chute.open'],
     ['chute descent', () => sfx.parachuteDescent('c', [0, 50, -2], { self: true }), 'cq.chute.descent'],
