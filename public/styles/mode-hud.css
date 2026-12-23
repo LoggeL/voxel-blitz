@@ -161,12 +161,12 @@
 @media (orientation: portrait) {
   /* Level with the rank card on the right (styles/cosmetics.css), lower with a charge meter. */
   .vb-touch-mode #hud:is([data-mode="bastion"], [data-mode="ttt"]) #healthbar { min-height: 86px; }
-  .vb-touch-mode:has(#charge-meter.is-visible) #hud:is([data-mode="bastion"], [data-mode="ttt"]) #healthbar { min-height: 118px; }
+  .vb-touch-mode .has-charge:not(#_) #hud:is([data-mode="bastion"], [data-mode="ttt"]) #healthbar { min-height: 118px; }
 }
 
 /* Left hand, landscape: HEAL sits right of the health card, which ends short of it. */
 @media (orientation: landscape) and (max-height: 500px) {
-  .vb-touch-mode body:has(.vb-touch-controls.is-left-handed) #hud:is([data-mode="bastion"], [data-mode="ttt"]) #healthbar { width: 124px; }
+  .vb-touch-mode body.has-lefty.has-lefty #hud:is([data-mode="bastion"], [data-mode="ttt"]) #healthbar { width: 124px; }
 }
 
 /* Short landscape: the build-mode line wraps instead of running across the view. */
@@ -182,7 +182,7 @@
   font-size: 10px; font-weight: 500; letter-spacing: .12em; color: var(--sub);
 }
 /* The result screen has its own title; the spectator card would sit behind and across it. */
-#hud:has(#match-result-screen:not(.hidden)) #spectator-overlay { visibility: hidden; }
+.has-result:not(#_) #hud #spectator-overlay { visibility: hidden; }
 #player-status-strip { top: 72px; width: max-content; min-width: 0; max-width: calc(100vw - 24px); gap: 16px; }
 /* Each side sits on the header's dark plate so the count survives a bright sky. */
 #player-status-strip .vb-player-status-group { flex: 0 1 auto; gap: 5px; padding: 4px 8px; border: 1px solid #ffffff18; border-radius: 5px; background: #0b1014d9; }

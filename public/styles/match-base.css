@@ -24,11 +24,9 @@
   min-width: min(680px, calc(100vw - 32px));
   max-width: 860px;
   padding: 6px 12px;
-  background: var(--glass-soft);
+  background: rgba(11, 14, 18, 0.82);
   border: 1px solid var(--line-dim);
   border-radius: var(--radius);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
   pointer-events: none;
   z-index: var(--z-feed);
@@ -427,13 +425,11 @@
   padding: 12px 18px 14px;
   text-align: center;
   color: var(--txt);
-  background: rgba(5, 8, 12, 0.82);
+  background: rgba(5, 8, 12, 0.88);
   border: 1px solid var(--line);
   border-top: 2px solid var(--amber);
   border-radius: var(--radius);
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.58);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
   z-index: var(--z-feed);
 }
 
@@ -514,13 +510,11 @@
   max-width: min(340px, calc(100vw - 44px));
   padding: 12px 16px 14px;
   color: var(--txt);
-  background: rgba(5, 8, 12, 0.82);
+  background: rgba(5, 8, 12, 0.88);
   border: 1px solid var(--line);
   border-top: 2px solid var(--amber);
   border-radius: var(--radius);
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.58);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
   z-index: var(--z-feed);
 }
 
@@ -1683,9 +1677,8 @@ html:not(.vb-touch-mode) #buy-menu.vb-snd-shop .vb-buy-footer { flex: none; marg
   position: absolute;
   background: #fffdd8;
   opacity: var(--ch-arm-opacity);
-  filter: drop-shadow(0 0 var(--ch-glow) rgba(255, 246, 190, 0.2));
-  box-shadow: 0 0 4px rgba(0, 0, 0, 0.7);
-  transition: transform var(--gap-ease) cubic-bezier(0.2, 0.7, 0.2, 1), opacity 45ms linear, filter 65ms linear;
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.7), 0 0 var(--ch-glow) rgba(255, 246, 190, 0.2);
+  transition: transform var(--gap-ease) cubic-bezier(0.2, 0.7, 0.2, 1), opacity 45ms linear;
   will-change: transform;
 }
 
@@ -2613,11 +2606,9 @@ html[data-reduced-motion="true"] .vb-vitals-dock .vb-buy-prompt::before { animat
   letter-spacing: 0.14em;
   white-space: nowrap;
   color: var(--txt);
-  background: var(--glass-soft);
+  background: rgba(11, 14, 18, 0.82);
   border: 1px solid var(--line-dim);
   border-radius: var(--radius);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
   animation: kfIn 240ms ease-out forwards;
 }
 
@@ -2700,10 +2691,8 @@ html[data-reduced-motion="true"] .vb-vitals-dock .vb-buy-prompt::before { animat
   min-width: 480px;
   max-width: min(640px, calc(100vw - 48px));
   padding: 18px 20px 20px;
-  background: rgba(11, 14, 18, 0.88);
+  background: rgba(11, 14, 18, 0.93);
   border: 1px solid var(--line);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.75);
   clip-path: polygon(
     var(--cut) 0,
@@ -2716,13 +2705,12 @@ html[data-reduced-motion="true"] .vb-vitals-dock .vb-buy-prompt::before { animat
   z-index: var(--z-feed);
 }
 
-/* The result card lays the board out inside its own column, so it drops the held overlay's layer and glass:
-   otherwise it paints over, and blurs, the card's pinned vote footer. `isolation` keeps the sticky table heads inside. */
+/* The result card lays the board out inside its own column, so it drops the held overlay's layer:
+   otherwise it paints over the card's pinned vote footer. `isolation` keeps the sticky table heads inside. */
 #match-result-scoreboard {
   z-index: auto;
   isolation: isolate;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+  background: rgba(11, 14, 18, 0.88);
 }
 
 :is(#scoreboard, #match-result-scoreboard)::before {
@@ -3265,7 +3253,14 @@ html[data-reduced-motion="true"] .vb-vitals-dock .vb-buy-prompt::before { animat
   animation: vb-dmg-stack 140ms ease-out;
 }
 
+/* The next hit on the same number restarts the pop by its other name (ui/damage-numbers.js). */
+.dmgnum.vb-stack.vb-again { animation-name: vb-dmg-stack-again; }
+
 @keyframes vb-dmg-stack {
+  from { transform: translate3d(var(--x, 0), var(--y, 0), 0) scale(1.35); }
+  to   { transform: translate3d(var(--x, 0), var(--y, 0), 0) scale(1); }
+}
+@keyframes vb-dmg-stack-again {
   from { transform: translate3d(var(--x, 0), var(--y, 0), 0) scale(1.35); }
   to   { transform: translate3d(var(--x, 0), var(--y, 0), 0) scale(1); }
 }
@@ -3277,7 +3272,13 @@ body[data-invasion] .dmgnum.vb-stack {
   animation-composition: add;
 }
 
+body[data-invasion] .dmgnum.vb-stack.vb-again { animation-name: vb-dmg-stack-add-again; }
+
 @keyframes vb-dmg-stack-add {
+  from { transform: scale(1.35); }
+  to   { transform: scale(1); }
+}
+@keyframes vb-dmg-stack-add-again {
   from { transform: scale(1.35); }
   to   { transform: scale(1); }
 }
@@ -3414,7 +3415,7 @@ body[data-invasion] .dmgnum.vb-stack {
   --dmgdir-size: calc(clamp(112px, 27vmin, 300px) * 2.4);
 }
 
-#hud:has(> .sniper-scope:is(.active, .exiting)) > #damage-direction {
+.has-scope-up.has-scope-up #hud > #damage-direction {
   z-index: calc(var(--z-scope) + 1);
 }
 
@@ -3490,9 +3491,16 @@ body[data-invasion] .dmgnum.vb-stack {
   -webkit-backdrop-filter: grayscale(0.88) saturate(0.42) contrast(1.22);
   backdrop-filter: grayscale(0.88) saturate(0.42) contrast(1.22);
   transition: opacity 110ms linear, visibility 0s linear 110ms;
-  will-change: transform, opacity, backdrop-filter;
+  will-change: transform, opacity;
 }
 
+/* A struggling machine (load.level, ui/gameplay-hud.js) gets the grading as a plain veil: no pass over the whole picture. */
+html:is([data-load="2"], [data-load="3"]) .vb-death-fx {
+  background-color: rgba(52, 46, 48, 0.46);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  animation: none;
+}
 .vb-death-fx::before {
   content: '';
   position: absolute;
@@ -3517,18 +3525,18 @@ body[data-invasion] .dmgnum.vb-stack {
 @keyframes vbDeathImpact {
   0% {
     transform: translate3d(-7px, 4px, 0) scale(1.025);
-    -webkit-backdrop-filter: grayscale(1) saturate(0.22) contrast(1.38) blur(4px);
-    backdrop-filter: grayscale(1) saturate(0.22) contrast(1.38) blur(4px);
+    -webkit-backdrop-filter: grayscale(1) saturate(0.22) contrast(1.38);
+    backdrop-filter: grayscale(1) saturate(0.22) contrast(1.38);
   }
   28% {
     transform: translate3d(5px, -3px, 0) scale(1.018);
-    -webkit-backdrop-filter: grayscale(0.96) saturate(0.3) contrast(1.3) blur(2.2px);
-    backdrop-filter: grayscale(0.96) saturate(0.3) contrast(1.3) blur(2.2px);
+    -webkit-backdrop-filter: grayscale(0.96) saturate(0.3) contrast(1.3);
+    backdrop-filter: grayscale(0.96) saturate(0.3) contrast(1.3);
   }
   58% {
     transform: translate3d(-2px, 1px, 0) scale(1.008);
-    -webkit-backdrop-filter: grayscale(0.9) saturate(0.38) contrast(1.25) blur(0.7px);
-    backdrop-filter: grayscale(0.9) saturate(0.38) contrast(1.25) blur(0.7px);
+    -webkit-backdrop-filter: grayscale(0.9) saturate(0.38) contrast(1.25);
+    backdrop-filter: grayscale(0.9) saturate(0.38) contrast(1.25);
   }
   100% {
     transform: translate3d(0, 0, 0) scale(1);
@@ -3614,7 +3622,7 @@ body[data-invasion] .dmgnum.vb-stack {
      its recap still fits between it and the spectator card. */
   .vb-touch-mode #deathnote:has(.vb-death-signature) { top: 42%; padding-block: 6px; }
   .vb-touch-mode .vb-death-signature { min-height: 52px; margin-top: 6px; padding-block: 6px; }
-  .vb-touch-mode:has(#deathnote .vb-death-signature) #deathrecap { top: calc(42% + 4px); }
+  .vb-touch-mode .has-signature:not(#_) #deathrecap { top: calc(42% + 4px); }
   .vb-touch-mode .vb-spectator { padding: 8px 18px 10px; }
   .vb-touch-mode .vb-spectator-controls { margin-top: 8px; }
 }
@@ -3694,17 +3702,17 @@ body.is-dying .vb-spectator { visibility: hidden; }
 }
 
 /* The weapon is gone with its owner: no ammo, grenades or rank chip while dead. */
-#hud:has(> #crosshair.vb-dead) > :is(#ammo, #grenade-count, .vb-career-badge) { visibility: hidden; }
+.has-dead:not(#_) #hud > :is(#ammo, #grenade-count, .vb-career-badge) { visibility: hidden; }
 
 /* The spectator view frames its target mid-screen: the banner moves up under the match header. */
-body:not(.is-dying) #hud:has(.vb-spectator:not(.hidden)) { --death-line: max(22%, 104px); }
+body.has-spectator.has-spectator:not(.is-dying) #hud { --death-line: max(22%, 104px); }
 @media (orientation: portrait) and (max-width: 600px) {
-  body:not(.is-dying) #hud:has(.vb-spectator:not(.hidden)) { --death-line: 31%; }
+  body.has-spectator.has-spectator:not(.is-dying) #hud { --death-line: 31%; }
 }
 @media (max-height: 480px) {
   #deathnote { padding: 8px 18px; font-size: 12px; }
   /* 112px clears the two-row Search and Destroy header. */
-  body:not(.is-dying) #hud:has(.vb-spectator:not(.hidden)) { --death-line: 112px; }
+  body.has-spectator.has-spectator:not(.is-dying) #hud { --death-line: 112px; }
   .vb-spectator { bottom: 8px; padding: 6px 14px 8px; }
   .vb-spectator-respawn { margin-bottom: 2px; font-size: 14px; }
   .vb-spectator-target { font-size: 16px; }
@@ -3713,15 +3721,15 @@ body:not(.is-dying) #hud:has(.vb-spectator:not(.hidden)) { --death-line: max(22%
 .vb-touch-mode .vb-spectator-cycle { min-width: 96px; min-height: 34px; }
 /* A killer's signature card (styles/cosmetics.css) makes the banner tall: the line
    comes down so its top still clears the match header (and the phone's credits chip). */
-body:not(.is-dying) #hud:has(.vb-spectator:not(.hidden)):has(> #deathnote .vb-death-signature) { --death-line: max(31%, 290px); }
+body.has-signature:not(#_).has-spectator.has-spectator:not(.is-dying) #hud { --death-line: max(31%, 290px); }
 @media (max-height: 480px) {
   #hud #deathnote .vb-death-signature { min-height: 0; margin-top: 6px; padding: 5px 16px; }
   #hud #deathnote .vb-death-signature svg { width: 28px; height: 28px; }
   #hud #deathnote .vb-death-signature strong { font-size: 16px; }
-  body:not(.is-dying) #hud:has(.vb-spectator:not(.hidden)):has(> #deathnote .vb-death-signature) { --death-line: 178px; }
+  body.has-signature:not(#_).has-spectator.has-spectator:not(.is-dying) #hud { --death-line: 178px; }
 }
 /* Conquest's deploy screen names the killer itself (Titanfall's loadout does the same). */
-body:has(.cq-deploy:not([hidden])) :is(#deathnote, #deathrecap) { visibility: hidden; }
+body.has-deploy.has-deploy :is(#deathnote, #deathrecap) { visibility: hidden; }
 
 /* ---------- settings overlay ---------- */
 
@@ -4005,17 +4013,17 @@ body:has(.cq-deploy:not([hidden])) :is(#deathnote, #deathrecap) { visibility: hi
 @media (orientation: landscape) and (min-width: 480px) {
   /* Training and diagnostics share a separate column, beside the actual
      health/economy rows rather than covering them or extending offscreen. */
-  .vb-touch-mode #hud:has(.vb-run-hud:not(.hidden)) {
+  .vb-touch-mode .has-run.has-run #hud {
     display: grid;
     grid-template-columns: 224px 210px;
     grid-template-rows: auto auto;
     align-content: start;
     align-items: start;
   }
-  .vb-touch-mode #hud:has(.vb-run-hud:not(.hidden)) #healthbar { grid-column: 1; grid-row: 1; }
-  .vb-touch-mode #hud:has(.vb-run-hud:not(.hidden)) #econ-cluster { grid-column: 1; grid-row: 2; }
-  .vb-touch-mode #hud:has(.vb-run-hud:not(.hidden)) .vb-run-hud { grid-column: 2; grid-row: 1; }
-  .vb-touch-mode #hud:has(.vb-run-hud:not(.hidden)) #net-meter { grid-column: 2; grid-row: 2; margin-left: 0; }
+  .vb-touch-mode .has-run.has-run #hud #healthbar { grid-column: 1; grid-row: 1; }
+  .vb-touch-mode .has-run.has-run #hud #econ-cluster { grid-column: 1; grid-row: 2; }
+  .vb-touch-mode .has-run.has-run #hud .vb-run-hud { grid-column: 2; grid-row: 1; }
+  .vb-touch-mode .has-run.has-run #hud #net-meter { grid-column: 2; grid-row: 2; margin-left: 0; }
 }
 
 @media (orientation: landscape) and (max-height: 480px) and (min-width: 480px) and (max-width: 640px) {
@@ -4030,13 +4038,13 @@ body:has(.cq-deploy:not([hidden])) :is(#deathnote, #deathrecap) { visibility: hi
     transform: translateX(-50%);
   }
   .vb-touch-mode #hud .vb-net-history { height: 14px; }
-  .vb-touch-mode #hud:has(.vb-run-hud:not(.hidden)) {
+  .vb-touch-mode .has-run.has-run #hud {
     grid-template-columns: minmax(0, 1fr) 156px minmax(0, 1fr);
     grid-template-rows: auto auto;
     gap: 4px;
     padding-right: max(12px, env(safe-area-inset-right));
   }
-  .vb-touch-mode #hud:has(.vb-run-hud:not(.hidden)) .vb-run-hud {
+  .vb-touch-mode .has-run.has-run #hud .vb-run-hud {
     grid-row: 1;
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -4045,7 +4053,7 @@ body:has(.cq-deploy:not([hidden])) :is(#deathnote, #deathrecap) { visibility: hi
     padding: 4px;
     margin-top: 116px;
   }
-  .vb-touch-mode #hud:has(.vb-run-hud:not(.hidden)) #net-meter {
+  .vb-touch-mode .has-run.has-run #hud #net-meter {
     grid-row: 2;
     position: relative;
     inset: auto;
@@ -4244,8 +4252,8 @@ body:has(.cq-deploy:not([hidden])) :is(#deathnote, #deathrecap) { visibility: hi
 #charge-meter.is-quarry .vb-charge-track i { background: var(--quarry-tone); box-shadow: none; }
 /* Leave the sight line below the reticle clear for the core and its range
    marks. Keep the release countdown visible over a fitted 2x sight's mask. */
-#hud:has(> #ammo.vb-w-quarry) .vb-breath-meter { top: calc(50% - 60px); }
-#hud:has(> .sniper-scope.active) #charge-meter.is-quarry.is-charging { z-index: calc(var(--z-scope) + 1); }
+.has-quarry:not(#_) #hud .vb-breath-meter { top: calc(50% - 60px); }
+.has-scope.has-scope #hud #charge-meter.is-quarry.is-charging { z-index: calc(var(--z-scope) + 1); }
 /* QUARRY range marks sit below the aim point while a block is in the jaws. */
 #quarry-ladder { position: absolute; inset: 0; pointer-events: none; }
 .vb-quarry-mark {
@@ -4256,7 +4264,7 @@ body:has(.cq-deploy:not([hidden])) :is(#deathnote, #deathrecap) { visibility: hi
   position: absolute; left: 9px; top: 50%; transform: translateY(-50%);
   font: 700 9px/1 var(--font-mono); color: #d3fff9; text-shadow: 0 1px 2px #000, 0 0 4px #000;
 }
-body:has(.vb-conquest-hud:not([hidden]) .cq-ring:not([hidden])) #quarry-ladder { display: none; }
+body.has-conquest.has-conquest.has-ring.has-ring #quarry-ladder { display: none; }
 /* On narrower desktops the default pouch sits over the QUARRY's physical dial.
    Dock it above the charge gauge. Conquest and touch have their own card stacks. */
 @media (max-width: 1440px), (max-aspect-ratio: 3/2) {

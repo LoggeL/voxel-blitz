@@ -1,5 +1,7 @@
 // The charge of GRAND BERTHA: a slim segmented bar on top of the hotbar (reference: docs/design/invasion/carnival-c).
 // It says what she is doing in one line and is the button on a phone.
+import { afterLayout, viewport } from '../../../ui/viewport.js';
+
 const SEGMENTS = 15;
 const GUN = '<svg viewBox="0 0 64 26" aria-hidden="true"><path fill="currentColor" d="M22 10.5 57 .6l1.6 0 .7 2.4-1 1L27 14.2zM3 15.6l4-2.4h9l2-3.6h9l3 3.4 4 2.6h20l5 2v2.2H3zM20.5 6.4h5.4l1.6 2.2H19z"/><g fill="currentColor"><circle cx="9" cy="22.6" r="2.7"/><circle cx="16" cy="22.6" r="2.7"/><circle cx="23" cy="22.6" r="2.7"/><circle cx="38" cy="22.6" r="2.7"/><circle cx="45" cy="22.6" r="2.7"/><circle cx="52" cy="22.6" r="2.7"/></g></svg>';
 
@@ -28,6 +30,11 @@ export function createGauge(onOpen, touch) {
   function measure(now) {
     if (now - measuredAt < 200) return;
     measuredAt = now;
+    afterLayout(fit);
+  }
+
+  function fit() {
+    if (root.hidden || !root.isConnected) return;
     const bar = document.querySelector('.invb:not([hidden]) .invb-bar');
     const box = bar?.getBoundingClientRect(), there = box?.width >= 40;
     if ((root.style.visibility === 'hidden') === there) root.style.visibility = there ? '' : 'hidden';
@@ -38,7 +45,7 @@ export function createGauge(onOpen, touch) {
     const own = root.offsetHeight || 28;
     // On the ridge above it, or below when there is no room left at the top.
     const above = box.top - own - 6, below = above < 4;
-    const next = aside ? `148|${Math.round(window.innerHeight - own - 14)}|150`
+    const next = aside ? `148|${Math.round(viewport.innerHeight - own - 14)}|150`
       : `${Math.round(box.left)}|${Math.round(below ? box.bottom + 6 : above)}|${Math.round(box.width)}`;
     setData(root, 'narrow', narrow ? '1' : '0');
     if (next === place) return;

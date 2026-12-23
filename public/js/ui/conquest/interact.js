@@ -77,9 +77,9 @@ export class InteractPrompt {
     this.pump = state;
     if (send) this.onSupport(send);
     this.exitSince = this.type === 'exit' ? this.exitSince ?? nowMs : null;
-    if (!model) { this.root.hidden = true; this._sig = ''; return; }
+    if (!model) { if (!this.root.hidden) this.root.hidden = true; this._sig = ''; return; }
     const age = this.type === 'exit' && !touch ? nowMs - this.exitSince : 0;
-    this.root.hidden = age >= EXIT_PROMPT_MS;
+    if (this.root.hidden !== age >= EXIT_PROMPT_MS) this.root.hidden = age >= EXIT_PROMPT_MS;
     this.root.classList.toggle('is-fading', age >= EXIT_PROMPT_MS - 600);
     // The parachute prompt names Jump; every other prompt is Interact.
     // NEEDS MEDIC is information only: no key to press.
@@ -101,7 +101,7 @@ export class InteractPrompt {
       this.root.setAttribute('aria-label', text);
     }
     this.root.classList.toggle('is-active', state.active);
-    this.ringBox.hidden = !model.hold;
+    if (this.ringBox.hidden !== !model.hold) this.ringBox.hidden = !model.hold;
     const progress = Math.max(0, Math.min(1, model.progress || 0));
     this.arc.setAttribute('stroke-dashoffset', (C * (1 - progress)).toFixed(2));
   }

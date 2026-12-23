@@ -33,7 +33,7 @@
 }
 .inv-xok-glow:is([data-on="stops"], [data-on="tutti"]) { opacity: 1; }
 
-body:has(#scoreboard.is-open) .inv-xok, body:has(#scoreboard.is-touch-open) .inv-xok { visibility: hidden; }
+body.has-board:not(#_) .inv-xok, body.has-touch-board:not(#_) .inv-xok { visibility: hidden; }
 
 /* -------------------------------------------------------------- touch: meter.js puts it into the first free place of the right column */
 .vb-touch-mode .inv-xok { top: 52%; right: max(12px, env(safe-area-inset-right)); width: 66px; }

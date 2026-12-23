@@ -138,12 +138,12 @@ function viewState(type, seatId, view = seatViews(type, seatId)[0]) {
 // --- stylesheet: Conquest-only, loaded after the shared card sheets -----------------------
 {
   const css = readFileSync(new URL('../public/styles/conquest-cards.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-  const scope = 'body:has(> .vb-conquest-hud';
+  const scope = /body\.has-(conquest|driver)\b/;
   const rules = [...css.matchAll(/([^{}]+)\{[^{}]*\}/g)].map(match => match[1].trim()).filter(sel => !sel.startsWith('@'));
   const shared = /#(ammo|healthbar|hpfill|grenade-count|weapon-icon|weaponname|ammocount|ammoreserve|charge-meter|hud)\b|\.vb-(medkit|grenade|ammo|disc|condition|career)/;
   for (const selector of rules) {
     for (const part of selector.split(/,(?![^(]*\))/)) {
-      if (shared.test(part)) check(part.includes(scope), `shared card selector is Conquest-scoped: ${part.trim()}`);
+      if (shared.test(part)) check(scope.test(part), `shared card selector is Conquest-scoped: ${part.trim()}`);
     }
   }
   check(!/^\s*&/m.test(css), 'flat selectors (no CSS nesting)');

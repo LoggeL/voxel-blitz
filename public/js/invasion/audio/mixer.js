@@ -8,6 +8,8 @@
  * its least audible voice or rejects the newcomer. Distance attenuation is computed here (the
  * panner only does direction), so a boss can carry 400 m while a mite dies out in 30.
  */
+import { byLoad } from '../../engine/load-level.js';
+
 export const CAPS = Object.freeze({
   weapon: 10, impact: 4, boom: 4, step: 8, boss: 4, death: 6, unit: 6, structure: 5, whistle: 4, alert: 5,
 });
@@ -242,7 +244,7 @@ export class Mixer {
       d = this.distanceTo(pos);
       gain *= distanceGain(d, opts.ref ?? 8, opts.max ?? 80, opts.rolloff ?? 1);
     }
-    if (!(gain > MIN_AUDIBLE)) { this.stats.culled++; return null; }
+    if (!(gain > MIN_AUDIBLE * byLoad(1, 1.5, 2, 3))) { this.stats.culled++; return null; }
     const score = gain * (opts.priority ?? 1);
     if (!this._admit(opts.cat, score, now)) { this.stats.dropped++; return null; }
     const out = ctx.createGain();

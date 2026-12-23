@@ -31,6 +31,7 @@ import { raycastVoxels } from '../../../shared/raycast.js';
 import { PILOT_RULES, grappleLineClear } from '../../../shared/pilot-movement.js';
 import { EYE_HEIGHT } from '../../../shared/combatmath.js';
 import { TACTICAL_GLYPHS } from './titan-loadout.js';
+import { viewport } from '../ui/viewport.js';
 
 /** Tuning (presentation only; metres in the rig's camera-local space at the base FOV). */
 export const PILOT_WRIST = Object.freeze({
@@ -449,7 +450,7 @@ export class PilotWrist {
    * is worn (wristShown), and IN RANGE either given (`inRange`) or sampled from `camera` against `solidAt`.
    */
   update(tactical, { show = true, inRange = null, camera = null, aim = null, nowMs = now(), touch = false, weapon = null,
-    viewHeight = globalThis.innerHeight } = {}) {
+    viewHeight = viewport.innerHeight } = {}) {
     this.show = !!show && !!tactical;
     this.touch = !!touch;
     this.weapon = weapon;

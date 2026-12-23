@@ -18,6 +18,7 @@
  *     --setting k=v       localStorage entry before boot (repeatable)
  *     --query <string>    extra URL parameters, e.g. shadows=0
  *     --profile           also save a CPU profile per scene
+ *     --trace             also trace what the browser does outside script: style, layout, paint, layers, DOM writes
  *
  * Passes per scene: free run (frame interval, script time), GPU timer queries, GL call counts, wire bytes,
  * optional CPU profile, and the free run again with the CPU slowed down.
@@ -29,6 +30,7 @@ import { fileURLToPath } from 'node:url';
 import { launchCdpSession } from '../lib/cdp-session.mjs';
 import { startServer, stopServer, waitForHttp } from '../lib/server-process.mjs';
 import { acquireCaptureLock } from './capture-unit.mjs';
+import { startDomTrace, stopDomTrace, summarizeTrace } from './perf-trace.mjs';
 
 const HERE = fileURLToPath(new URL('../../', import.meta.url));
 const args = process.argv.slice(2);
@@ -43,6 +45,7 @@ const SECONDS = Number(opt('seconds', 5));
 const THROTTLE = Number(opt('throttle', 4));
 const BOTS = Number(opt('bots', 4));
 const PROFILE = args.includes('--profile');
+const TRACE = args.includes('--trace');
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const t0 = Date.now();
 const log = text => console.error(`[${((Date.now() - t0) / 1000).toFixed(1).padStart(6)}s] ${text}`);
@@ -212,6 +215,17 @@ async function main() {
         if (shooting) await fire(false);
         const { profile } = await page.send('Profiler.stop', {}, 120_000);
         fs.writeFileSync(path.join(OUT, `${name}.cpuprofile`), JSON.stringify(profile));
+      }
+      if (TRACE) {
+        await before(); await stand();
+        if (shooting) await fire(true);
+        await startDomTrace(page);
+        await ev(`window.__perf.start('run')`); await sleep(3000); const { frames } = await ev('window.__perf.stop()');
+        const trace = await stopDomTrace(page);
+        if (shooting) await fire(false);
+        fs.writeFileSync(path.join(OUT, `${name}.trace.json`), JSON.stringify(trace.events));
+        scene.browser = { frames, ...summarizeTrace(trace.events, frames), dom: trace.dom };
+        log(`${name}: browser work per frame ${JSON.stringify(scene.browser.main)}`);
       }
       if (THROTTLE > 1) {
         await before(); await stand();

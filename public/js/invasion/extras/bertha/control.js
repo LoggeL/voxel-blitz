@@ -5,6 +5,7 @@ import * as THREE from '../../../vendor/three.module.js';
 import { BERTHA, SHELLS, clampMark, stationOf } from '../../../../../shared/invasion/extras/bertha.js';
 import { displaySettings } from '../../../ui/display-settings.js';
 import { isTypingTarget } from '../../../keybindings.js';
+import { viewport } from '../../../ui/viewport.js';
 
 const FOV = 60, BACK = 0.5, HEIGHT = 0.87;   // the eye: west of the mark and above it, shares of the distance
 const DISTANCE = 116, MARKERS = 200, SEND_MS = 160;
@@ -194,7 +195,7 @@ export function createControl(ctx, hooks) {
 
   /** Narrow screens look from higher up, so the widest shell still fits. */
   function distance() {
-    const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    const aspect = viewport.innerWidth / Math.max(1, viewport.innerHeight);
     return Math.max(DISTANCE, SHELLS[0].radius * 1.32 / (Math.tan(FOV * Math.PI / 360) * aspect));
   }
 

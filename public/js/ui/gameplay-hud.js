@@ -21,6 +21,7 @@ import { createSniperScope, updateScopeOptics, scopeReticleKind, updateLauncherS
 import { ballisticProfile } from '../../../shared/bullet-ballistics.js';
 import { displaySettings } from './display-settings.js';
 import { NetworkHud } from './network-hud.js';
+import { viewport } from './viewport.js';
 import { PowerupHud } from './powerup-hud.js';
 import { MedkitHud } from './medkit-hud.js';
 import { BubbleHud } from './bubble-hud.js';
@@ -34,6 +35,8 @@ import {
 } from '../../../shared/grenade-rules.js';
 import { CLAYMORE_RULES } from '../../../shared/claymore-rules.js';
 import { GrenadePouchController } from './grenade-pouch.js';
+import { trackHudFlags } from './hud-flags.js';
+import { load } from '../engine/load-level.js';
 import { FLAME_RULES } from '../../../shared/flame-rules.js';
 import { QUARRY_RULES, canQuarryBlock, quarryMaterial, quarryProfile } from '../../../shared/quarry-rules.js';
 
@@ -76,6 +79,7 @@ function clearHudRoot(hud) {
 
 /** Minimum touch target of the match header (and the Conquest / Titanfall score bars) that opens the board. */
 const TOUCH_HEADER_HIT_PX = 44;
+const CLOSED_BOARD_MS = 1000;
 
 /** True when (x, y) lands on a visible `[data-scoreboard-toggle]` bar, grown to a thumb-sized target. */
 function onScoreboardToggle(x, y) {
@@ -153,6 +157,7 @@ export class GameplayHud {
   }
 
   buildHUD() {
+    trackHudFlags();
     this.onBeforeBuild();
     this.built = true;
     if (this.compassRAF) {
@@ -426,6 +431,8 @@ export class GameplayHud {
     if (!d.hpf) return;
     const alive = s.alive !== false && this.readModel.dead !== true;
     const painted = this._painted;
+    // The stylesheets drop their full screen passes at the upper levels.
+    if (painted.load !== load.level) document.documentElement.dataset.load = painted.load = load.level;
     const key = resolveKey(s.wid);
     const quarry = key === 'quarry';
     const captured = quarry && canQuarryBlock(s.quarryBlock);
@@ -570,14 +577,12 @@ export class GameplayHud {
       : s.bloomPx != null ? s.bloomPx : this.chGap;
     const aimX = Number.isFinite(s.crosshairX) ? s.crosshairX * 100 : 50;
     const aimY = Number.isFinite(s.crosshairY) ? s.crosshairY * 100 : 50;
-    if (aimX !== painted.aimX || aimY !== painted.aimY) {
-      painted.aimX = aimX; painted.aimY = aimY;
-      d.ch.style.left = `${aimX}%`;
-      d.ch.style.top = `${aimY}%`;
-      if (d.hitmarker) {
-        d.hitmarker.style.left = `${aimX}%`;
-        d.hitmarker.style.top = `${aimY}%`;
-      }
+    if (aimX !== painted.aimX || aimY !== painted.aimY || viewport.innerWidth !== painted.viewW || viewport.innerHeight !== painted.viewH) {
+      painted.aimX = aimX; painted.aimY = aimY; painted.viewW = viewport.innerWidth; painted.viewH = viewport.innerHeight;
+      // From the centre it stands in (left / top 50 %): a moving crosshair costs no layout.
+      const shift = `${((aimX - 50) / 100 * viewport.innerWidth).toFixed(2)}px ${((aimY - 50) / 100 * viewport.innerHeight).toFixed(2)}px`;
+      d.ch.style.translate = shift;
+      if (d.hitmarker) d.hitmarker.style.translate = shift;
     }
     if (spread != null) this.setSpread(beamRadius > 0 ? Math.max(spread, beamRadius + 3) : spread);
     const showDrop = captured && alive && s.reloading01 == null && !s.grenadeCharging;
@@ -598,14 +603,16 @@ export class GameplayHud {
       if (style.getPropertyValue('--scope-aim-x') !== scopeX) style.setProperty('--scope-aim-x', scopeX);
       if (style.getPropertyValue('--scope-aim-y') !== scopeY) style.setProperty('--scope-aim-y', scopeY);
       const kind = scopeReticleKind(WEAPONS[key]);
-      updateScopeOptics(this.dom.scope, s.scopeFovDeg, ballisticProfile(WEAPONS[key]), globalThis.innerHeight, kind);
+      updateScopeOptics(this.dom.scope, s.scopeFovDeg, ballisticProfile(WEAPONS[key]), viewport.innerHeight || undefined, kind);
       // RX-8 launcher sight: rangefinder readout and impact diamond (main.js samples them at 10 Hz).
       if (kind === 'launcher') updateLauncherSight(this.dom.scope, s.launcherSight ?? null);
     }
     this.setScopeZoom(s.scopeZoom);
-    const opticLabel = this.dom.scope?.querySelector?.(".scope-model-label");
-    const opticText = `${s.wname || WEAPONS[key]?.name || ""} · ${s.opticName || "Factory optic"}`;
-    if (opticLabel && opticLabel.textContent !== opticText) opticLabel.textContent = opticText;
+    if (wantScope) {
+      const opticLabel = this.dom.scope?.querySelector?.(".scope-model-label");
+      const opticText = `${s.wname || WEAPONS[key]?.name || ""} · ${s.opticName || "Factory optic"}`;
+      if (opticLabel && opticLabel.textContent !== opticText) opticLabel.textContent = opticText;
+    }
     this.setBreath(s, alive, adsT);
     this.setMeleeMeter(s, alive);
     this.setConditionMeters(s, alive);
@@ -797,7 +804,8 @@ export class GameplayHud {
     if (gap === this.chGap) return;
     const previous = Number.isFinite(this.chGap) ? this.chGap : gap;
     this.chGap = gap;
-    this.dom.ch.style.setProperty('--gap-ease', gap >= previous ? '52ms' : '115ms');
+    const ease = gap >= previous ? '52ms' : '115ms';
+    if (ease !== this._gapEase) { this._gapEase = ease; this.dom.ch.style.setProperty('--gap-ease', ease); }
     this.dom.ch.style.setProperty('--gap', `${gap}px`);
   }
 
@@ -808,15 +816,19 @@ export class GameplayHud {
     const pain = clamp01(painValue);
     const painImpulse = Number(this.readModel.painImpulse) || 0;
     const stress = alive ? Math.min(1, panic * 0.72 + pain * 0.82 + painImpulse * 0.48) : 0;
-    if (stress === this._painted.stress) return;
-    this._painted.stress = stress;
+    const glow = `${(4 + stress * 2).toFixed(1)}px`;
+    const painted = this._painted;
+    if (glow === painted.glow) return;
     // The reticle tracks actual shot direction. Cosmetic jitter falsely implies
     // an additional aiming penalty, so conditions only change its static glow.
-    ch.style.setProperty('--ch-jx', '0px');
-    ch.style.setProperty('--ch-jy', '0px');
-    ch.style.setProperty('--ch-rot', '0deg');
-    ch.style.setProperty('--ch-arm-opacity', '1');
-    ch.style.setProperty('--ch-glow', `${(4 + stress * 2).toFixed(2)}px`);
+    if (painted.glow === undefined) {
+      ch.style.setProperty('--ch-jx', '0px');
+      ch.style.setProperty('--ch-jy', '0px');
+      ch.style.setProperty('--ch-rot', '0deg');
+      ch.style.setProperty('--ch-arm-opacity', '1');
+    }
+    painted.glow = glow;
+    ch.style.setProperty('--ch-glow', glow);
   }
 
   hideCrosshairForAds(hidden) {
@@ -899,6 +911,7 @@ export class GameplayHud {
   setScoreboard(on) {
     const sb = this.dom.sb;
     if (!sb) return;
+    if (on && sb.style.display !== 'block') this._paintScoreboard();
     sb.style.display = on ? 'block' : 'none';
     // Mode layers above #hud (Conquest markers, minimap, ring) step aside while it is held.
     sb.classList.toggle('is-open', !!on);
@@ -943,7 +956,17 @@ export class GameplayHud {
     if (!Array.isArray(players)) return;
     this.scoreboardMatch = match;
     if (selfRow) this.scoreboardSelfId = selfRow.id;
-    this.scoreboard.update(players, match, this.scoreboardSelfId);
+    this._boardPlayers = players;
+    // Nobody reads a closed board: it is kept up once a second and brought up to date when it opens.
+    const now = performance.now(), open = this.dom.sb?.style.display === 'block';
+    if (!open && match?.mode === this._boardMode && now - this._boardAt < CLOSED_BOARD_MS) return;
+    this._paintScoreboard(now);
+  }
+
+  _paintScoreboard(now = performance.now()) {
+    this._boardAt = now;
+    this._boardMode = this.scoreboardMatch?.mode;
+    this.scoreboard.update(this._boardPlayers ?? [], this.scoreboardMatch, this.scoreboardSelfId);
   }
 
   ensureScope() {

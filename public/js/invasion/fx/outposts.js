@@ -20,6 +20,7 @@ import { createCollapses } from './fabricator/collapse.js';
 import { createDefenceFx } from './fabricator/dome.js';
 import { createMarkers, shieldText } from './fabricator/markers.js';
 import { createWrecks } from './fabricator/wreck.js';
+import { viewport } from '../../ui/viewport.js';
 
 export const OUTPOST_FX_CAPS = Object.freeze({
   outposts: 12, collapses: 6, markers: 5,
@@ -239,8 +240,7 @@ export function create(ctx) {
       if (!doc?.body) return;
       markers = createMarkers(doc);
     }
-    const canvas = ctx.renderer?.domElement;
-    markers.update(entries, camera, canvas?.clientWidth || globalThis.innerWidth || 1280, canvas?.clientHeight || globalThis.innerHeight || 720);
+    markers.update(entries, camera, viewport.innerWidth || 1280, viewport.innerHeight || 720);
   }
 
   /** A fabricator kept for its programs. */

@@ -42,7 +42,7 @@ html.vb-touch-mode body[data-invasion] .inv-post .inv-arrow { width: 16px; heigh
 html.vb-touch-mode body[data-invasion] .cq-flag-marker[data-edge="true"] { visibility: hidden; }
 
 /* While the team votes the cards own the middle: the field manual waits, upright READY too. */
-html.vb-touch-mode body[data-invasion]:has(.inv-x-encore:not([hidden], [data-folded="true"])) .vbi-tut { visibility: hidden; }
+html.vb-touch-mode body[data-invasion].has-encore.has-encore .vbi-tut { visibility: hidden; }
 
 @media (orientation: portrait) {
   .vb-touch-mode .vb-conquest-hud[data-invasion="true"] .cq-ribbon { --cq-ribbon-top: calc(max(10px, env(safe-area-inset-top)) + 382px); }

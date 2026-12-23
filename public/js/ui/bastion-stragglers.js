@@ -1,5 +1,6 @@
 import * as THREE from '../vendor/three.module.js';
 import { el } from './hud-support.js';
+import { viewport } from './viewport.js';
 import { bastionStragglerLabel } from './bastion-hud.js';
 
 const MARK = '#ff554b';   // Bastion urgent red
@@ -25,7 +26,7 @@ export class BastionStragglers {
     if (!active || !game.camera) return;
     game.camera.updateMatrixWorld();
     game.camera.getWorldPosition(this.eye);
-    const width = window.innerWidth, height = window.innerHeight, occupied = [];
+    const width = viewport.innerWidth, height = viewport.innerHeight, occupied = [];
     for (let i = 0; i < list.length; i++) {
       const s = list[i], at = game.roster?.positionOf?.(s.id) || s;
       let marker = this.markers[i];

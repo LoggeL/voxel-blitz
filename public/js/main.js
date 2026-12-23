@@ -32,6 +32,7 @@ import { DEPLOYABLE_ART, MAP_LABELS, weaponImagePath } from './ui/hud-support.js
 import { mapAtmosphere } from './engine/map-atmosphere.js';
 import { GrenadePouchSessionController, WeaponWheelController } from './session/weapon-wheel-controller.js';
 import { RunHud } from './ui/run-hud.js';
+import { viewport } from './ui/viewport.js';
 import { sfx } from './audio/sfx.js';
 import { musicVolume } from './audio/music-volume.js';
 import { footstepSurfaceAt } from './audio/footsteps.js';
@@ -1927,7 +1928,7 @@ class Game {
       crosshairY: reticle.y,
       crosshairDistance: beamAim?.t ?? 20,
       crosshairFov: this.camera.fov,
-      crosshairHeight: innerHeight,
+      crosshairHeight: viewport.innerHeight,
       hp: this.player.hp,
       medkit: this.player.medkit,
       armor: this.selfRow?.armor ?? 0,

@@ -22,7 +22,7 @@
  */
 import { isAircraftType, isDroneType } from '../../../../../shared/vehicle-defs.js';
 import { RADAR_SITES, RADAR_TUNING as T, radarCentre, radarOnline, radarSweepSeconds } from '../../../../../shared/map-events/radar.js';
-import { el } from '../../hud-support.js';
+import { el, setHidden } from '../../hud-support.js';
 import { svgIcon } from '../icons.js';
 
 /** The radar's colours, from the viewer's side (the world FX's antenna accent and sweep wave reuse them). */
@@ -184,7 +184,7 @@ export const RADAR_PRESENTER = Object.freeze({
     }
     ui.cq = cq; ui.nowMs = nowMs;
     const model = living ? radarChipModel(cq, selfTeam, hud.seated?.row ?? null, nowMs) : null;
-    ui.root.hidden = !model;
+    setHidden(ui.root, !model);
     if (!model) return;
     const key = `${model.state}|${model.head}|${model.text}`;
     if (key !== ui.key) {

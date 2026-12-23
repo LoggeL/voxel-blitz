@@ -32,14 +32,15 @@
 .xb-gauge-track { flex: 1; min-width: 0; display: flex; gap: 3px; height: 12px; padding: 0 3px; }
 .xb-gauge-track > span { flex: 1; overflow: hidden; transform: skewX(-24deg); border-radius: 1.5px; background: rgba(120, 165, 195, 0.15); box-shadow: inset 0 0 0 1px rgba(120, 165, 195, 0.12); }
 .xb-gauge-track i { display: block; height: 100%; transform-origin: left; background: linear-gradient(180deg, color-mix(in srgb, var(--tone) 70%, #fff), var(--tone)); transition: transform 260ms ease-out; }
-.xb-gauge[data-state="ready"] { --tone: var(--xb-amber); border-color: var(--xb-amber); animation: xb-pulse 1.25s ease-in-out infinite; }
+.xb-gauge[data-state="ready"] { --tone: var(--xb-amber); border-color: var(--xb-amber); box-shadow: 0 5px 16px rgba(0, 0, 0, 0.34); }
+.xb-gauge[data-state="ready"]::after {
+  content: ''; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; opacity: 0; animation: xb-pulse 1.25s ease-in-out infinite;
+  box-shadow: 0 0 18px 2px rgba(255, 165, 58, 0.55), inset 0 0 14px rgba(255, 165, 58, 0.22);
+}
 .xb-gauge[data-state="busy"], .xb-gauge[data-state="wait"] { --tone: #d9b277; }
 .xb-gauge[data-state="shot"] { --tone: var(--xb-red); border-color: var(--xb-red); }
-@keyframes xb-pulse {
-  0%, 100% { box-shadow: 0 5px 16px rgba(0, 0, 0, 0.34), 0 0 0 0 rgba(255, 165, 58, 0); }
-  50% { box-shadow: 0 5px 16px rgba(0, 0, 0, 0.34), 0 0 18px 2px rgba(255, 165, 58, 0.55), inset 0 0 14px rgba(255, 165, 58, 0.22); }
-}
-:root[data-reduced-motion="true"] .xb-gauge { animation: none; }
+@keyframes xb-pulse { 50% { opacity: 1; } }
+:root[data-reduced-motion="true"] .xb-gauge::after { animation: none; }
 
 /* Phones: a chip as narrow as the hotbar column, the words give way to the bar. */
 .xb-gauge[data-touch="1"] { height: 34px; padding: 0 9px 0 7px; gap: 7px; font-size: 10px; }

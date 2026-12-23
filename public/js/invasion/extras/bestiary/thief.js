@@ -2,6 +2,8 @@
  * A TITHE with a full belly, for everybody on the map: a shaft of amber light over it and a marker with what it
  * carries and how far it is, held at the edge of the screen when it is out of view. Nothing exists until one steals.
  */
+import { viewport } from '../../../ui/viewport.js';
+
 const STYLESHEET = '/styles/invasion-x-bestiary.css';
 const MAX = 4, HEIGHT = 26;
 
@@ -87,7 +89,7 @@ export function createThieves(ctx) {
         const wide = (0.8 + 0.12 * Math.sin(time * 5 + id)) * Math.max(1, Math.min(4, far / 45));
         shaft.setMatrixAt(n++, m.compose(p.set(unit.x, unit.y + 1.3, unit.z), q, s.set(wide, 1, wide)));
         if (!doc || hide) continue;
-        const it = marker(id), width = window.innerWidth, height = window.innerHeight;
+        const it = marker(id), width = viewport.innerWidth, height = viewport.innerHeight;
         it.seen = true;
         view.set(unit.x, unit.y + 3.1, unit.z).applyMatrix4(camera.matrixWorldInverse);
         const at = placeMarker(view, camera.projectionMatrix, width, height);

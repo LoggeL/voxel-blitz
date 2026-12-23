@@ -2,6 +2,7 @@ import { WEAPONS } from '../../../shared/combatmath.js';
 import { ballisticProfile, holdoverMils } from '../../../shared/bullet-ballistics.js';
 import { rocketSightMarks, rocketReachM } from '../../../shared/rocket-rules.js';
 import { el } from './hud-support.js';
+import { viewport } from './viewport.js';
 
 /** Ranges (m) that get a holdover mark on the drop ladder; hundreds carry a numeral. */
 export const SCOPE_BDC_RANGES = Object.freeze([150, 200, 250, 300, 350, 400, 500]);
@@ -166,7 +167,7 @@ export function updateLauncherSight(scope, sample, project = null) {
   const impact = sample?.impact ?? null;
   const at = !impact ? null : sample.screen ?? (typeof project === 'function' ? project(impact.point) : null);
   // Only inside the tube (radius 33.4vmin, as the reticle window's clip); the mask stays black.
-  const w = globalThis.innerWidth, h = globalThis.innerHeight;
+  const w = viewport.innerWidth, h = viewport.innerHeight;
   const inTube = !at || !(w > 0 && h > 0)
     || Math.hypot((at.x - 0.5) * w, (at.y - 0.5) * h) <= 0.334 * Math.min(w, h);
   const visible = !!at && !at.behind && at.x >= 0 && at.x <= 1 && at.y >= 0 && at.y <= 1 && inTube;
@@ -185,7 +186,7 @@ export function updateLauncherSight(scope, sample, project = null) {
  * ladder only for a weapon whose round actually drops (`ballistic`). `kind`
  * ('sniper' | 'launcher', see scopeReticleKind) picks the reticle.
  */
-export function updateScopeOptics(scope, fovDeg, ballistic, viewportHeight = globalThis.innerHeight, kind = 'sniper') {
+export function updateScopeOptics(scope, fovDeg, ballistic, viewportHeight = viewport.innerHeight || undefined, kind = 'sniper') {
   if (!scope) return;
   const launcher = kind === 'launcher';
   if (scope.classList.contains('launcher-sight') !== launcher) {

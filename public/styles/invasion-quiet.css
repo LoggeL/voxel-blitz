@@ -14,36 +14,36 @@ html:not(.vb-touch-mode) .vb-conquest-hud[data-invasion="true"]:not([data-vehicl
 }
 
 /* ------------------------------------------------- weapon, grenades, health */
-html:not(.vb-touch-mode) body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) {
+html:not(.vb-touch-mode) body[data-invasion].has-conquest.has-conquest {
   --cqc-width: 250px; --cqc-grenade-w: 62px; --cqc-card-h: 50px; --cqc-gap: 2px;
 }
-html:not(.vb-touch-mode) body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) :is(#hud #healthbar, #ammo, #grenade-count) {
+html:not(.vb-touch-mode) body[data-invasion].has-conquest.has-conquest :is(#hud #healthbar, #ammo, #grenade-count) {
   background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; text-shadow: 0 1px 2px #000, 0 0 3px #000c, 0 0 10px #0009;
 }
-html:not(.vb-touch-mode) body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) #ammo { padding: 0 6px 6px 0; }
-html:not(.vb-touch-mode) body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) #ammo :is(#weaponname, #weapon-icon),
-html:not(.vb-touch-mode) body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) #ammo::after,
-html:not(.vb-touch-mode) body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) :is(.vb-grenade-name, .vb-grenade-dots, .vb-grenade-pouch, .vb-grenade-key) { display: none; }
-html:not(.vb-touch-mode) body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) #ammocount { font-size: 48px; text-shadow: inherit; }
-html:not(.vb-touch-mode) body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) :is(.vb-ammo-sep, #ammoreserve) { font-size: 22px; color: #dfe6ea; }
-html:not(.vb-touch-mode) body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) #grenade-count {
+html:not(.vb-touch-mode) body[data-invasion].has-conquest.has-conquest #ammo { padding: 0 6px 6px 0; }
+html:not(.vb-touch-mode) body[data-invasion].has-conquest.has-conquest #ammo :is(#weaponname, #weapon-icon),
+html:not(.vb-touch-mode) body[data-invasion].has-conquest.has-conquest #ammo::after,
+html:not(.vb-touch-mode) body[data-invasion].has-conquest.has-conquest :is(.vb-grenade-name, .vb-grenade-dots, .vb-grenade-pouch, .vb-grenade-key) { display: none; }
+html:not(.vb-touch-mode) body[data-invasion].has-conquest.has-conquest #ammocount { font-size: 48px; text-shadow: inherit; }
+html:not(.vb-touch-mode) body[data-invasion].has-conquest.has-conquest :is(.vb-ammo-sep, #ammoreserve) { font-size: 22px; color: #dfe6ea; }
+html:not(.vb-touch-mode) body[data-invasion].has-conquest.has-conquest #grenade-count {
   grid-template-columns: 1fr auto; grid-template-rows: 1fr; align-content: end; align-items: end; column-gap: 4px; padding: 0 2px 6px;
 }
-html:not(.vb-touch-mode) body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) .vb-grenade-card-icon { grid-column: 1; grid-row: 1; justify-self: end; width: 24px; height: 24px; }
-html:not(.vb-touch-mode) body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) .vb-grenade-ammo { grid-column: 2; grid-row: 1; font-size: 18px; }
+html:not(.vb-touch-mode) body[data-invasion].has-conquest.has-conquest .vb-grenade-card-icon { grid-column: 1; grid-row: 1; justify-self: end; width: 24px; height: 24px; }
+html:not(.vb-touch-mode) body[data-invasion].has-conquest.has-conquest .vb-grenade-ammo { grid-column: 2; grid-row: 1; font-size: 18px; }
 /* Health is a line, like in the reference; the number stands beside it, the bandage only while one is hurt. */
-html:not(.vb-touch-mode) body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) #hud #healthbar { grid-template-columns: minmax(0, 1fr) auto auto; min-height: 24px; padding: 0 2px; }
-html:not(.vb-touch-mode) body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) #healthbar::before { display: none; }
-html:not(.vb-touch-mode) body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) #healthbar .hp-track { grid-column: 1; height: 6px; background: #0b0f1599; box-shadow: 0 0 0 1px #0004; border-radius: 0; }
-html:not(.vb-touch-mode) body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) #healthbar::after { content: attr(data-hp); grid-column: 2; font-size: 15px; }
-html:not(.vb-touch-mode) body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) #healthbar .vb-medkit-inventory:not([hidden]) { grid-column: 3; }
-html:not(.vb-touch-mode) body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) #healthbar[data-hp="100"] .vb-medkit-inventory { display: none; }
+html:not(.vb-touch-mode) body[data-invasion].has-conquest.has-conquest #hud #healthbar { grid-template-columns: minmax(0, 1fr) auto auto; min-height: 24px; padding: 0 2px; }
+html:not(.vb-touch-mode) body[data-invasion].has-conquest.has-conquest #healthbar::before { display: none; }
+html:not(.vb-touch-mode) body[data-invasion].has-conquest.has-conquest #healthbar .hp-track { grid-column: 1; height: 6px; background: #0b0f1599; box-shadow: 0 0 0 1px #0004; border-radius: 0; }
+html:not(.vb-touch-mode) body[data-invasion].has-conquest.has-conquest #healthbar::after { content: attr(data-hp); grid-column: 2; font-size: 15px; }
+html:not(.vb-touch-mode) body[data-invasion].has-conquest.has-conquest #healthbar .vb-medkit-inventory:not([hidden]) { grid-column: 3; }
+html:not(.vb-touch-mode) body[data-invasion].has-conquest.has-conquest #healthbar[data-hp="100"] .vb-medkit-inventory { display: none; }
 
 /* Phones: the ammo card stays a button (tap: next weapon, hold: wheel), and the throw button counts the grenades. */
-.vb-touch-mode body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) #grenade-count { display: none; }
-.vb-touch-mode body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) #hud :is(#healthbar, #ammo) { background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; text-shadow: 0 1px 2px #000, 0 0 8px #000b; }
-.vb-touch-mode body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) #ammo #weaponname,
-.vb-touch-mode body[data-invasion]:has(> .vb-conquest-hud:not([hidden])) #healthbar[data-hp="100"] .vb-medkit-inventory { display: none; }
+.vb-touch-mode body[data-invasion].has-conquest.has-conquest #grenade-count { display: none; }
+.vb-touch-mode body[data-invasion].has-conquest.has-conquest #hud :is(#healthbar, #ammo) { background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; text-shadow: 0 1px 2px #000, 0 0 8px #000b; }
+.vb-touch-mode body[data-invasion].has-conquest.has-conquest #ammo #weaponname,
+.vb-touch-mode body[data-invasion].has-conquest.has-conquest #healthbar[data-hp="100"] .vb-medkit-inventory { display: none; }
 
 .vb-touch-mode body[data-inv-phase="assault"] .vb-touch-weapon::before { content: none; }
 

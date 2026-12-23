@@ -17,6 +17,8 @@ import { kitDeployable } from '../../../shared/conquest-kits.js';
 import { upgradeSpot } from '../../../shared/vehicle-upgrades.js';
 import { CONQUEST_TOUCH_EVENT } from '../engine/touch-controls.js';
 import { el } from './hud-support.js';
+import { trackHudFlags } from './hud-flags.js';
+import { afterLayout, viewport as windowSize } from './viewport.js';
 import { BigMap } from './conquest/big-map.js';
 import { Banners, LockWarning, MissileWarning, RestrictedOverlay } from './conquest/banners.js';
 import { CaptureRing } from './conquest/capture-ring.js';
@@ -50,6 +52,7 @@ import { bridgeBanner, bridgeChipBadge, bridgeMapModel, bridgeStateBanner } from
 import { declutterEventMarkers, mapEventBanner, mapEventHud, mapEventMapItems, mapEventMarkerModels, mapEventPoint, syncMapEventPhases, whereText } from './conquest/map-events.js';
 import { MAP_EVENT_DEFS, MAP_EVENT_KIND } from '../../../shared/conquest-map-events.js';
 import { frontModel } from '../invasion/hud/front.js';
+import { byLoad } from '../engine/load-level.js';
 
 const clockNow = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
 /** Per-frame DOM writes compare first: an equal data-* or hidden write still invalidates style. */
@@ -142,6 +145,7 @@ export class ConquestHud {
     // Touch MORTAR: place the Support's mortar (the `mortar` intent, like slot key 3).
     this.onMortar = typeof onMortar === 'function' ? onMortar : () => {};
     this.combatHud = combatHud;
+    trackHudFlags();
     this.root = el('section', 'vb-conquest-hud', parent);
     this.root.hidden = true;
     this.root.setAttribute('aria-label', 'Conquest tactical information');
@@ -225,6 +229,8 @@ export class ConquestHud {
     this.selfTeam = null;
     this.seated = null;
     this._lastNow = 0;
+    // The map models of the last map frame and when that was (_render).
+    this._map = { at: -Infinity, yaw: 0, life: null, items: [], bridge: null, contacts: null };
     this._refreshAt = null;
     this._shownAt = clockNow();
     this._hintUsed = false;
@@ -564,7 +570,7 @@ export class ConquestHud {
     if (interactDown !== undefined) args.interactDown = interactDown;
     this._lastArgs = args;
     this._refreshAt = clockNow();
-    this._render();
+    this._render(true);
   }
 
   /**
@@ -629,7 +635,7 @@ export class ConquestHud {
   }
 
   /** Draw half of update(): every view from the last ingested snapshot and this frame's camera and clock. */
-  _render() {
+  _render(frameDriven = false) {
     const args = this._lastArgs;
     const cq = this.cq;
     if (!args || !cq) return;
@@ -642,8 +648,8 @@ export class ConquestHud {
     const selfTeam = this.selfTeam;
     const doc = globalThis.document;
     const touch = !!doc?.documentElement?.classList?.contains('vb-touch-mode');
-    const width = viewport?.width ?? globalThis.innerWidth ?? 1280;
-    const height = viewport?.height ?? globalThis.innerHeight ?? 720;
+    const width = viewport?.width ?? (windowSize.innerWidth || 1280);
+    const height = viewport?.height ?? (windowSize.innerHeight || 720);
     const alive = !!self && self.state !== 'dead' && self.hp > 0;
     const seated = this.seated;
     // THREE refreshes matrixWorldInverse only while rendering; project with this frame's pose.
@@ -656,17 +662,28 @@ export class ConquestHud {
     // Squad order (the squad tuple's flag) and the comm requests this player should see.
     const order = orderFlagOf(cq, self);
     const requests = alive ? visibleRequests({ self, players, vehicles, seated }) : [];
-    const items = [...withOrderRing(mapItems({ cq, self, players, vehicles, selfTeam }), order), ...requestMapItems(requests),
-      ...mapEventMapItems(cq, selfTeam, { nowMs: now })];
-    const bridge = bridgeMapModel(cq);
-    const contacts = cq.invasion ? this.contacts() : null;
+    // On foot only the minimap and the squad list read these: they follow the map's own clock. A turn shows
+    // at once as far as it goes, everything else on the map moves slowly.
+    const living = !this.dead && alive;
+    const map = this._map;
+    const at = clockNow();
+    const turned = Math.abs(yaw - map.yaw) > 0.008;
+    const paint = !frameDriven || !living || !!seated || this.bigMap.open || map.life !== living || at < map.at
+      || at - map.at >= (turned ? byLoad(30, 45, 60, 80) : byLoad(90, 120, 150, 200));
+    if (paint) {
+      map.at = at; map.yaw = yaw; map.life = living;
+      map.items = [...withOrderRing(mapItems({ cq, self, players, vehicles, selfTeam }), order), ...requestMapItems(requests),
+        ...mapEventMapItems(cq, selfTeam, { nowMs: now })];
+      map.bridge = bridgeMapModel(cq);
+      map.contacts = cq.invasion ? this.contacts() : null;
+    }
+    const { items, bridge, contacts } = map;
     // The minimap paints before this frame's HUD DOM writes: its flag letters are canvas
     // text, and text on a canvas in the document first flushes every pending style change.
-    const living = !this.dead && alive;
     if (touch !== this._touch) { this._touch = touch; this.minimap.invalidateSize(); } // --cq-minimap follows touch mode
     if (living) {
       setHidden(this.minimap.root, false);
-      this.minimap.draw({ items, center: { x: self.x, z: self.z }, yaw, size: cq.size, meta: cq.meta, nowMs: now, bridge, mapEvents: cq.mapEvents,
+      if (paint) this.minimap.draw({ items, center: { x: self.x, z: self.z }, yaw, size: cq.size, meta: cq.meta, nowMs: now, bridge, mapEvents: cq.mapEvents,
         attack: cq.invasion ? frontModel(cq.invasion)?.rows ?? null : null, contacts,
         rangeM: cq.invasion ? INVASION_RANGE_M : MINIMAP_RANGE_M });
     }
@@ -720,7 +737,7 @@ export class ConquestHud {
       this._medkitLeft = null;
       return;
     }
-    this.squadList.update(squadListModel({ cq, self, players, vehicles }));
+    if (paint) this.squadList.update(squadListModel({ cq, self, players, vehicles }));
     this.orderChip.update(squadOrderModel(cq, self));
     setData(this.root, 'order', order ? order.stance : '');
     // The rose keeps its labels current (ORDER follows the crosshair on touch, where the aim stays live).
@@ -885,7 +902,16 @@ export class ConquestHud {
     const key = `${width}x${height}:${touch}:${tank ? this.seated.seat.id : ''}`;
     const at = clockNow();
     const cache = this._obstacleCache;
-    if (cache && cache.key === key && at - cache.at < OBSTACLE_MS) return cache.rects;
+    if (cache?.key !== key) return this._measureObstacles(key, at, tank);
+    if (at - cache.at >= OBSTACLE_MS) {
+      // The same screen a moment later: measured after the frame, where a rect costs no extra layout.
+      cache.at = at;
+      afterLayout(() => { if (this._obstacleCache === cache) this._measureObstacles(key, at, tank); });
+    }
+    return this._obstacleCache.rects;
+  }
+
+  _measureObstacles(key, at, tank) {
     const rects = [];
     const selector = tank ? `${MARKER_OBSTACLES}, #killfeed` : MARKER_OBSTACLES;
     for (const node of globalThis.document?.querySelectorAll?.(selector) ?? []) {

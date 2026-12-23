@@ -14,6 +14,7 @@ import { bearingDeg } from '../ui/damage-direction.js';
 import { isUnitId } from '../../../shared/invasion/wire.js';
 import { HIT_MARK, hitMarkBright, isDefenceWeapon, UNIT_FX } from '../../../shared/invasion/hit-fx.js';
 import { unitDisplayName } from '../invasion/unit-names.js';
+import { viewport as windowSize } from '../ui/viewport.js';
 
 export { bearingDeg };
 
@@ -117,7 +118,7 @@ export class CombatFeedback {
     isRunning,
     camera,
     world,
-    viewport = globalThis,
+    viewport = windowSize,
     respawnLocal,
     onLocalDeath,
     onLocalMine,

@@ -80,6 +80,39 @@ export function paintFrontLine(ctx, item, a, b, scale = 1) {
   ctx.restore();
 }
 
+const letters = new Map();
+const LETTER_BOX = 3;
+
+function writeLetter(ctx, label, color, size, x, y) {
+  ctx.fillStyle = color;
+  ctx.font = `800 ${size}px "Rajdhani", "Barlow Condensed", system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, x, y);
+}
+
+/**
+ * The letter of a flag, centred on the origin (`at`: where that is on the canvas). Text on a canvas in the document
+ * first flushes every pending style change, so each letter is written once onto one that is not, and copied from there.
+ */
+function paintLetter(ctx, label, color, size, at) {
+  if (typeof OffscreenCanvas !== 'function' || String(label).length > 2 || globalThis.document?.fonts?.status === 'loading') {
+    writeLetter(ctx, label, color, size, 0, 1);
+    return;
+  }
+  const key = `${label}|${color}|${size}`;
+  let sprite = letters.get(key);
+  if (!sprite) {
+    if (letters.size >= 64) letters.clear();
+    const half = Math.ceil(size * LETTER_BOX / 2);
+    sprite = new OffscreenCanvas(half * 2, half * 2);
+    writeLetter(sprite.getContext('2d'), label, color, size, half, half + 1);
+    letters.set(key, sprite);
+  }
+  // On whole pixels, or the copy would blur.
+  ctx.drawImage(sprite, Math.round(at.x) - at.x - sprite.width / 2, Math.round(at.y) - at.y - sprite.height / 2);
+}
+
 /**
  * Flag zone ring with owner fill, progress arc toward the leaning side and the
  * letter. Breakthrough: a locked flag is drawn dim with a padlock, a captured
@@ -126,11 +159,7 @@ export function paintFlag(ctx, item, c, radiusPx, { letterSize = 12, pulse = 0 }
   ctx.strokeStyle = item.contested ? TONE.contested : color;
   ctx.strokeRect(-size / 2, -size / 2, size, size);
   ctx.rotate(-Math.PI / 4);
-  ctx.fillStyle = color;
-  ctx.font = `800 ${letterSize}px "Rajdhani", "Barlow Condensed", system-ui, sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(item.label, 0, 1);
+  paintLetter(ctx, item.label, color, letterSize, c);
   if (item.role === 'locked') { ctx.globalAlpha = 0.9; drawIcon(ctx, 'padlock', size * 0.62, -size * 0.62, letterSize * 0.95, '#e8eef2'); }
   if (item.supply) {
     // Supply cache pip (shared/flag-cache.js): a small crate under the letter's right corner, amber

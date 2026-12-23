@@ -17,6 +17,7 @@ import { EYE_HEIGHT, WEAPON_IDS, isScopedWeapon } from '../../../shared/combatma
 import { stanceEye } from '../../../shared/player-stance.js';
 import { LEAN, leanEyeOffset, leanPose } from '../../../shared/player-lean.js';
 import { WEAPON_NAMES, THROWABLE_NAMES } from '../ui/hud-support.js';
+import { viewport } from '../ui/viewport.js';
 import { StructureFx } from '../fx/structure-fx.js';
 import { ParticleField } from '../fx/particle-field.js';
 import { VehicleCamera, seatViews } from '../session/vehicle-camera.js';
@@ -306,7 +307,7 @@ export class Killcam {
     }
     this.scope.classList.toggle('active', this.scopeActive);
     // The killer's launcher sight replays without a rangefinder return (readout "---").
-    updateScopeOptics(this.scope, replayFov, ballisticProfile(def), globalThis.innerHeight, scopeReticleKind(def));
+    updateScopeOptics(this.scope, replayFov, ballisticProfile(def), viewport.innerHeight || undefined, scopeReticleKind(def));
     this.scope.querySelector('.scope-zoom-label').textContent = `${zoom.toFixed(1)}×`;
     this.rig.setCosmetics(target.cosmetics);
     const weapon = WEAPON_IDS[target.weapon] || 'rifle';
