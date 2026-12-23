@@ -198,6 +198,7 @@ export function createUi(handlers, touch) {
       toastUntil = now + 2200;
     },
     hide() {
+      if (root.hidden) return;
       setHidden(root, true);
       document.body.classList.remove('invb-building', 'invb-targeting');
     },
