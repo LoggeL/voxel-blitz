@@ -38,7 +38,7 @@ export async function startDomTrace(page) {
 }
 
 export async function stopDomTrace(page, watchMs = 1200) {
-  await page.send('Tracing.end');
+  await page.send('Tracing.end', {}, 120_000); // A loaded machine takes its time to hand over 40 MB.
   for (const until = Date.now() + 30_000; Date.now() < until && !page.events.some(e => e.method === 'Tracing.tracingComplete');) await new Promise(r => setTimeout(r, 50));
   const events = page.events.filter(e => e.method === 'Tracing.dataCollected').flatMap(e => e.params.value);
   const layers = page.events.filter(e => e.method === 'LayerTree.layerTreeDidChange' && e.params.layers).at(-1)?.params.layers ?? [];
