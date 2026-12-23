@@ -20,7 +20,7 @@
 .cqt-close:focus-visible { outline: 2px solid #fff; outline-offset: -4px; border-radius: 4px; }
 @keyframes cqt-in { from { opacity: 0; } }
 /* In the deploy screen's header, between the title and the killer's card. */
-.cq-deploy-head > .vb-cq-tips { position: static; transform: none; order: 1; flex: 1 1 260px; width: auto; max-width: 620px; }
+.cq-deploy-head > .vb-cq-tips { zoom: 1; position: static; transform: none; order: 1; flex: 1 1 260px; width: auto; max-width: 620px; }
 .cq-deploy-head > .vb-cq-tips .cqt-line { font-size: 14px; text-align: left; }
 .cq-deploy-head > .vb-cq-tips .cqt-foot { font-size: 11px; }
 .cq-deploy-head:has(> .vb-cq-tips) > .cq-deploy-killer { order: 2; }

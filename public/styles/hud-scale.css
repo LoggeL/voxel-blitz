@@ -12,7 +12,7 @@
 :is(.tf-top, .tf-banner, .tf-tactical, .tf-rodeo, .tf-dock, .tf-battery, .tf-at, .tf-weapon, .tf-core, .tf-doom,
   .tf-dash, .tf-health, .tf-abilities, .tf-smoke, .tf-dead),
 .invb > :is(.invb-toast, .invb-verdict, .invb-card, .invb-bar),
-.vb-cq-tips:not(.cq-deploy-head > .vb-cq-tips),
+.vb-cq-tips,
 :is(.inv-top, .inv-radio, .inv-relic, .inv-xok, .xb-gauge, .xb-warn, .vbi-tut, .vbi-tut-toast),
 :is(.vb-ttt-controls, .vb-ttt-radar-panel) {
   zoom: var(--hud-scale, 1);
