@@ -30,6 +30,7 @@
       "styles/bastion.css",
       "styles/weapon-wheel.css",
       "styles/grenade-pouch.css",
+      "styles/session-menu.css",
       "styles/touch-controls.css",
       "styles/mode-hud.css",
       "styles/conquest.css",
