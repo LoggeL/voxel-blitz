@@ -21,6 +21,7 @@ import { NETWORK_PRESENTATION } from '../shared/networking.js';
 import { ARTILLERY_RULES } from '../shared/artillery-rules.js';
 import { TICK_MS } from './protocol/admission.js';
 import { TickTiming } from './diagnostics.js';
+import { startTicker } from './sim/ticker.js';
 import { KILLCAM, isTitanHullKillKey, killcamEligible } from '../shared/killcam-rules.js';
 import { makeSnapshot } from './protocol/snapshot.js';
 import { medkitMovement, medkitCombat, medkitRulesFor } from '../shared/medkit.js';
@@ -184,7 +185,7 @@ export class GameEngine {
     this.now = Date.now();
     this.intervalMs = TICK_MS;
     this.running = false;
-    this.timer = null;
+    this.stopTicker = null;
     // Long ticks are logged with the room's mode, map, bodies, the number of rooms
     // ticking and the step's slow phases (tickPhases: ms per TICK_PHASES entry, last step).
     this.tickPhases = new Float64Array(TICK_PHASES.length);
@@ -265,7 +266,7 @@ export class GameEngine {
     this.running = true;
     tickingEngines++;
     let previous = performance.now();
-    this.timer = setInterval(() => {
+    this.stopTicker = startTicker(tickRateMs, () => {
       const at = performance.now(), cpuAt = threadCpuMs();
       try { this.step(this.intervalMs); } finally {
         const finished = performance.now();
@@ -274,7 +275,7 @@ export class GameEngine {
         previous = at;
         flushAfterTick();
       }
-    }, tickRateMs);
+    });
     return this;
   }
 
@@ -286,9 +287,9 @@ export class GameEngine {
     this.clearCharges();
     this.powerups.clear();
     this.cash.clear();
-    if (this.timer !== null) {
-      clearInterval(this.timer);
-      this.timer = null;
+    if (this.stopTicker) {
+      this.stopTicker();
+      this.stopTicker = null;
       tickingEngines--;
       if (tickingEngines === 0) flushAfterTick();
     }

@@ -1075,7 +1075,7 @@ carries authoritative `match` state and player `team`, `credits`, `owned`,
 `bomb`, and interaction fields. Mode and combat events remain attached to their
 owning snapshots and are dispatched once by the interpolation/event drain.
 Measured RTT pings are independent of tick-arrival jitter. Remote transforms
-use an adaptive 30–180 ms presentation buffer, shortest-arc interpolation, and
+use an adaptive 18–180 ms presentation buffer, shortest-arc interpolation, and
 strictly capped extrapolation through short packet gaps. Server tick time is
 mapped onto the page clock, and bounded hit rewind follows the target age the
 client actually presented. Hit markers and kills the local player caused
@@ -1110,6 +1110,46 @@ takes all snapshots of one frame as one. `PING` shows the line alone; time spent
 waiting for the page shows as `THIS DEVICE IS n MS BEHIND`, and as `linkMs` and
 `queueMs` in `net.networkStats`. `node tools/slow-client-test.mjs` runs the real
 pacing and client on a simulated clock.
+
+### Keeping the ping low
+
+The line to the server is as short as it is. What can be saved is everything around
+it (`node tools/network-line-bench.mjs --base <older checkout>` compares two versions
+on simulated lines, `node tools/second-line-test.mjs` proves that nothing is lost):
+
+- **Two sockets.** TCP delivers in order: one lost packet holds back everything sent
+  after it for a round trip or more. The welcome therefore carries a random `line` key,
+  and the client opens a second socket with `{t:'line', key}`. Snapshots take turns
+  on both (`server/protocol/tick-lines.js`). Each line is a chain of its own: diffs
+  build on the tick it carried last, and it carries the deltas of all ticks since then,
+  so a snapshot lost on one line is made good by the next one on the other. A line
+  whose snapshots stay unread 35 ms longer than its round trip explains is left alone
+  until it recovers. Snapshots carry the tick number `n` and `k`, the events and block
+  edits of each earlier tick in them, and the client drops what it knows. Everything
+  the client sends goes out twice with a counter `u`; the first copy counts. The first
+  socket alone carries the map, lobby state and chat, and it alone decides whether a
+  player is connected. Losing the second costs nothing but its advantage; it is opened
+  again. A new lobby map closes it, and the client reopens it with the new world.
+  `net.networkStats.lines` says how many are in use. Old clients and old servers play
+  on one socket as before.
+- **An exact tick.** `setInterval` counts whole milliseconds, which made rooms on the
+  production host 2.7 % too fast. `server/sim/ticker.js` gives every tick a due time
+  of its own (16.667 ms on average, 0.15 ms of jitter). A room catches up at most two
+  ticks after a stall.
+- **A buffer as large as needed.** For every snapshot the client notes how much delay
+  would have sufficed for the moment before it came, and covers 97 % of the last four
+  seconds (`network-timing.js`). A clean line needs 19 ms instead of 30. When the page
+  itself stood still for a moment, what had queued up meanwhile does not count.
+- **Presses do not wait.** An input with something new in it (a key, the trigger,
+  another weapon) goes out with the frame it was made in, not in the next of the 60
+  slots per second (`local-player.js`).
+
+| Line (3 × 60 s, median/95 %/99 %) | screen behind the room | press to effect |
+|---|---|---|
+| cable | 45/45/45 → 29/30/30 ms | 44/63/66 → 45/63/66 ms (at 144 frames a second 39/51/55 → 36/46/48) |
+| wifi, 1 % loss | 78/127/179 → 49/79/96 ms | 58/99/294 → 56/77/201 ms |
+| mobile, 2 % loss | 120/233/263 → 91/162/184 ms | 107/509/980 → 97/163/344 ms |
+| 5 % loss | 158/248/264 → 110/139/151 ms | 103/703/1140 → 87/160/345 ms |
 
 ## Client boot and asset loading
 

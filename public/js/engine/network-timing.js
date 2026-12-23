@@ -2,6 +2,11 @@ import { NETWORK_PRESENTATION, SNAPSHOT_RATES } from '../../../shared/networking
 
 const DEFAULT_TICK_RATE = 60;
 const ARRIVAL_HISTORY = 48;
+/** The buffer covers all but the worst 3 % of the last 4 s of arrivals, and moves at most this much per snapshot. */
+const NEED_HISTORY = 240, NEED_SHARE = 0.97, NEED_MARGIN_MS = 1.5;
+const MAX_BUFFER_RISE_MS = 3, MAX_BUFFER_FALL_MS = 0.4;
+/** Without a frame for this long (or two usual frames) the page itself stood still; what had queued up comes within as long. */
+const HITCH_MS = 50;
 const PING_HISTORY = 60;
 const MAX_CLOCK_ADJUST_PER_TICK_MS = 2;
 /** A room that runs slower than real time: this far behind the page clock for this many packets in a row. */
@@ -40,11 +45,13 @@ export class SnapshotRate {
     this._frameAt = atMs;
     // A gap that long is a hidden tab or a load, not a slow computer.
     if (gap > 1000) { this._since = null; return false; }
-    this.frameMs = this.frameMs === 0 ? gap : this.frameMs + (gap - this.frameMs) * Math.min(1, gap / 500);
-    const [fast, half, third] = SNAPSHOT_RATES, ms = this.frameMs;
-    const next = this.hz === fast ? (ms > 25 ? half : fast)
-      : this.hz === half ? (ms > 55 ? third : ms < 20 ? fast : half)
-        : (ms < 40 ? half : third);
+    // One long hitch is not a slow computer either: it counts as a slow frame, no more.
+    const ms = Math.min(gap, 100);
+    this.frameMs = this.frameMs === 0 ? ms : this.frameMs + (ms - this.frameMs) * Math.min(1, gap / 500);
+    const [fast, half, third] = SNAPSHOT_RATES, usual = this.frameMs;
+    const next = this.hz === fast ? (usual > 25 ? half : fast)
+      : this.hz === half ? (usual > 55 ? third : usual < 20 ? fast : half)
+        : (usual < 40 ? half : third);
     if (next === this.hz) { this._since = null; return false; }
     this._since ??= atMs;
     if (atMs - this._since < (next < this.hz ? 2000 : 4000)) return false;
@@ -73,6 +80,8 @@ export class NetworkTiming {
       queueMs: { enumerable: true, get: () => this.queueMs === null ? null : Math.round(this.queueMs) },
       // Snapshots read per second, and the rate asked for (SnapshotRate).
       requestedHz: { enumerable: true, get: () => this.requestedHz },
+      // Sockets the game runs on right now (second-line.js).
+      lines: { enumerable: true, get: () => this.lines },
       snapshotHz: { enumerable: true, get: () => this.intervalMs > 0 ? Math.round(1000 / this.intervalMs) : null },
     });
     this.reset(tickRate);
@@ -87,13 +96,18 @@ export class NetworkTiming {
     this.queueMs = null;
     this.intervalMs = 0;
     this.requestedHz = SNAPSHOT_RATES[0];
+    this.lines = 1;
     this.jitterMs = 0;
     this.interpolationDelayMs = NETWORK_PRESENTATION.defaultBufferMs;
     this.pingHistory = Object.freeze([]);
     this._lastArrival = null;
-    this._stepMs = null;
     this._arrivalJitter = [];
     this._jitterScratch = [];
+    this._needs = [];
+    this._frameAt = null;
+    this._frameLimit = HITCH_MS;
+    this._hitchAt = this._hitchUntil = -Infinity;
+    this._needScratch = new Float64Array(NEED_HISTORY);
     this._pendingPings = new Map();
     this._serverClockOffsetMs = null;
     this._lastServerTimeMs = null;
@@ -103,6 +117,23 @@ export class NetworkTiming {
 
   get readModel() {
     return this._readModel;
+  }
+
+  /** A drawn frame, and the usual time between two. */
+  frame(atMs, usualMs = 0) {
+    if (this._frameAt !== null && atMs - this._frameAt > this._frameLimit) {
+      // One after the other is no hitch but a slow page, and its snapshots count as they come.
+      if (atMs - this._hitchAt > 1000) this._hitchUntil = atMs + HITCH_MS;
+      this._hitchAt = atMs;
+    }
+    this._frameAt = atMs;
+    this._frameLimit = Math.max(HITCH_MS, usualMs * 2);
+  }
+
+  /** The page stands still or just did: how late a snapshot is read says nothing about the line. */
+  _hitched(atMs) {
+    if (this._frameAt === null || atMs - this._frameAt > 2000) return false;
+    return atMs < this._hitchUntil || (atMs - this._frameAt > this._frameLimit && atMs - this._hitchAt > 1000);
   }
 
   /** `stepMs`: room time since the snapshot before (the client may take every second or third tick, or a merged one). */
@@ -116,7 +147,6 @@ export class NetworkTiming {
     const spacing = atMs - previous;
     if (!Number.isFinite(spacing) || spacing < 0 || spacing > 2000) return this.interpolationDelayMs;
     this.intervalMs = this.intervalMs === 0 ? spacing : this.intervalMs + (spacing - this.intervalMs) * 0.04;
-    this._stepMs = this._stepMs === null ? expected : this._stepMs + (expected - this._stepMs) * 0.25;
     this._arrivalJitter.push(Math.abs(spacing - expected));
     if (this._arrivalJitter.length > ARRIVAL_HISTORY) this._arrivalJitter.shift();
 
@@ -124,13 +154,23 @@ export class NetworkTiming {
     this.jitterMs = this.jitterMs === 0
       ? robustJitter
       : this.jitterMs * 0.82 + robustJitter * 0.18;
+    // Just before this snapshot came, the view could go no further than the one before it. A
+    // delay of `need` would have been enough for that moment: the step, the jitter and any lost
+    // packet are all in it, each only as far as it showed.
+    if (this._hitched(atMs)) return this.interpolationDelayMs;
+    this._needs.push(atMs - (this._lastMappedTimeMs ?? previous));
+    if (this._needs.length > NEED_HISTORY) this._needs.shift();
+    const sorted = this._needScratch.subarray(0, this._needs.length);
+    sorted.set(this._needs);
+    sorted.sort();
     const target = clamp(
-      this._stepMs * 1.35 + robustJitter * 2.4,
+      sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * NEED_SHARE))] + NEED_MARGIN_MS,
       NETWORK_PRESENTATION.minBufferMs,
       NETWORK_PRESENTATION.maxBufferMs,
     );
-    const response = target > this.interpolationDelayMs ? 0.34 : 0.12;
-    this.interpolationDelayMs += (target - this.interpolationDelayMs) * response;
+    const change = target - this.interpolationDelayMs;
+    // Growing slows the world down for a moment, shrinking speeds it up: neither may be seen.
+    this.interpolationDelayMs += change > 0 ? Math.min(change * 0.34, MAX_BUFFER_RISE_MS) : Math.max(change * 0.12, -MAX_BUFFER_FALL_MS);
     return this.interpolationDelayMs;
   }
 
@@ -153,7 +193,7 @@ export class NetworkTiming {
       this._serverClockOffsetMs = sampledOffset;
       this._lastMappedTimeMs = null;
       this._lagging = 0;
-    } else {
+    } else if (!this._hitched(arrivalAtMs)) {
       const error = sampledOffset - this._serverClockOffsetMs;
       this._lagging = error > SLOW_ROOM_LAG_MS ? this._lagging + 1 : 0;
       const correction = clamp(

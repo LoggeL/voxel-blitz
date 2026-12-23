@@ -13,7 +13,7 @@ const PLAYER_KEYS = PLAYER_KEY_LIST.split(',');
 const REMOTE_PLAYER_KEYS = remoteRowKeys(PLAYER_KEY_LIST).split(',');
 const MATCH_KEYS = MATCH_KEY_LIST.split(',');
 const WELCOME_KEYS = [
-  'blockDamage', 'gameMode', 'id', 'lobby', 'map', 'mapBytes', 'mastery', 'phase', 'spawn', 't',
+  'blockDamage', 'gameMode', 'id', 'line', 'lobby', 'map', 'mapBytes', 'mastery', 'phase', 'spawn', 't',
   'tickRate', 'weaponLoadout',
 ];
 const LOBBY_KEYS = [

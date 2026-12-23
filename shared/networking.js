@@ -1,9 +1,10 @@
 /** Shared bounds for presentation buffering and authoritative hit rewind. */
 // The buffer must cover at least one 60 Hz step (16.7 ms) plus arrival jitter
 // so remote players interpolate between two real snapshots instead of
-// extrapolating; 30 ms is the floor, noisy links adapt up to 180 ms.
+// extrapolating; 18 ms is the floor, noisy links adapt up to 180 ms
+// (public/js/engine/network-timing.js).
 export const NETWORK_PRESENTATION = Object.freeze({
-  minBufferMs: 30,
+  minBufferMs: 18,
   maxBufferMs: 180,
   defaultBufferMs: 40,
   maxExtrapolationMs: 75,

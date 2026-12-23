@@ -78,10 +78,10 @@ export function mergeHeldDeltas(held, tick) {
 }
 
 /** The oldest snapshot this client has not read is older than its line explains. */
-function isBehind(client, at) {
+export function isBehind(client, at, slackMs = UNREAD_SLACK_MS) {
   const unread = client.unreadTicks;
   if (!unread?.length || at - unread[unread.length - 1] >= SILENCE_MS) return false;
-  return at - unread[0] > Math.min(MAX_UNREAD_MS, (client.linkMs ?? UNKNOWN_LINK_MS) + UNREAD_SLACK_MS);
+  return at - unread[0] > Math.min(MAX_UNREAD_MS, (client.linkMs ?? UNKNOWN_LINK_MS) + slackMs);
 }
 
 /**

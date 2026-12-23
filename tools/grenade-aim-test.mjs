@@ -88,6 +88,7 @@ for (const [typeIndex, type] of ['frag', 'limpet', 'pulse', 'molotov', 'smoke'].
 
 {
   const run = client(5);
+  run.player._presses = () => 0; // an input that waits for its slot, as after one sent just before
   run.release(0);
   run.frame(0);
   assert.equal(run.wires.length, 0, 'release can occur before the next network send');

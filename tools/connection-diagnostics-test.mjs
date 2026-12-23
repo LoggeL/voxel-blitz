@@ -222,6 +222,8 @@ const check = new ConnectionDiagnostics();
 try {
   const port = await server.port;
   await net.connect(`ws://127.0.0.1:${port}`, 'Diagnostics QA', { mode: 'quick', bots: 0 });
+  let lastProbe = 0;
+  net.on('diagnosticProbe', ({ nonce }) => { lastProbe = nonce; });
   assert.equal(check.start(net, { host: '127.0.0.1', room: net.welcome.lobby.code }), true);
   await delay(4750);
   const report = check.finish('stopped');
@@ -238,7 +240,8 @@ try {
   assert.ok(Math.abs(report.metrics.snapshotServerStep.median - TICK_MS) <= 0.5);
   const normal = await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('no regular pong after diagnostics stopped')), 2500);
-    const off = net.on('latency', (s) => { clearTimeout(timer); off(); resolve(s); });
+    // The answer to the check's last ping may still be on its way.
+    const off = net.on('latency', (s) => { if (s.nonce <= lastProbe) return; clearTimeout(timer); off(); resolve(s); });
   });
   assert.equal(normal.server, null, 'extra telemetry stops with the check');
   assert.equal(check.start(net), true);
