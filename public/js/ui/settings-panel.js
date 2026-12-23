@@ -277,6 +277,11 @@ export class SettingsController {
 
     const current = el('div', 'vb-pause-nav-current', nav);
     current.textContent = 'SETTINGS';
+    const checkBtn = el('button', 'vb-btn vb-leave-match-btn vb-check-open-btn', nav, 'settings-system-check');
+    checkBtn.type = 'button';
+    checkBtn.setAttribute('aria-haspopup', 'dialog');
+    checkBtn.textContent = 'SYSTEM CHECK';
+    checkBtn.addEventListener('click', () => void this._openSystemCheck(checkBtn));
 
     const leaveBtn = el('button', 'vb-btn vb-leave-match-btn', nav, 'settings-leave-btn');
     leaveBtn.type = 'button';
@@ -414,6 +419,7 @@ export class SettingsController {
     debugHint.textContent = 'HITBOXES: cyan body, orange headshot zone. Uses server dimensions at interpolated player positions, not the server rewind. Walls still occlude these views.';
 
     groups.debug.push(debugHint);
+    this.connection.onSystemCheck = opener => void this._openSystemCheck(opener);
     groups.connection = [this.connection.mount(controls)];
     const tabButtons = [];
     const activate = (key) => {
@@ -468,6 +474,7 @@ export class SettingsController {
       resumeBtn,
       respawnBtn,
       leaveBtn,
+      checkBtn,
       adsModeRow: adsMode.row,
       adsModeSelect: adsMode.select,
       adsModeHint: adsMode.hint,
@@ -622,6 +629,7 @@ export class SettingsController {
     }
     this._syncDeviceRows();
     this._syncRespawn();
+    if (dom.checkBtn) dom.checkBtn.textContent = this._systemCheck?.systemCheckLabel() ?? 'SYSTEM CHECK';
 
     const summary = this.host.getMatchSummary?.() || {};
     const mode = modeLabelFor(summary.mode, summary.map) || 'LIVE MATCH';
@@ -632,6 +640,21 @@ export class SettingsController {
       const players = Math.max(0, Number(summary.players) || 0);
       dom.matchPlayers.textContent = `${players} PLAYER${players === 1 ? '' : 'S'}`;
     }
+  }
+
+  async _openSystemCheck(opener) {
+    const module = this._systemCheck ??= await import('./system-check.js');
+    module.openSystemCheck({
+      navigation: this.navigation,
+      opener,
+      match: {
+        check: this.connection.check,
+        getNet: () => this.connection.getNet(),
+        getContext: () => this.connection.getContext(),
+        resume: () => this.resume(),
+      },
+      onApply: () => { this.graphics.update(); this.frameRate.update(null); },
+    });
   }
 
   _respawnAvailable() {

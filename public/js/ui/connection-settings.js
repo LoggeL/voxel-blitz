@@ -13,6 +13,7 @@ export class ConnectionSettings {
   constructor() {
     this.getNet = () => null;
     this.getContext = () => ({});
+    this.onSystemCheck = () => {};
     this.check = new ConnectionDiagnostics({ onChange: () => this.update() });
     this.onVisibility = () => this.check.visibility(this.document.hidden);
     this.lastUpdate = '';
@@ -43,7 +44,10 @@ export class ConnectionSettings {
     this.startBtn = el('button', actions, 'CHECK CONNECTION', 'vb-btn');
     this.stopBtn = el('button', actions, 'STOP CHECK', 'vb-btn');
     this.copyBtn = el('button', actions, 'COPY REPORT', 'vb-btn');
-    for (const button of [this.startBtn, this.stopBtn, this.copyBtn]) button.type = 'button';
+    // Also the way in on screens whose pause rail has no room for the entry.
+    this.systemBtn = el('button', actions, 'SYSTEM CHECK', 'vb-btn');
+    this.systemBtn.addEventListener('click', () => this.onSystemCheck(this.systemBtn));
+    for (const button of [this.startBtn, this.stopBtn, this.copyBtn, this.systemBtn]) button.type = 'button';
     this.startBtn.id = 'settings-connection-start';
     this.stopBtn.hidden = true;
     this.copyBtn.disabled = true;

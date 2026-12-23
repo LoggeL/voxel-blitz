@@ -55,6 +55,9 @@ export class TickTiming {
   }
 }
 
+/** Replies per second GET /api/ping gives to everybody together; one system check asks six times a second. */
+const PINGS_PER_SECOND = 240;
+
 /**
  * Process measurements are shared across clients, never reset by a probe.
  * Per one-second window: event-loop delay (5 ms resolution, so an idle loop
@@ -82,6 +85,8 @@ export class ServerDiagnostics {
     } catch { this.gcObserver = null; }
     this.at = performance.now();
     this.latest = null;
+    this.pingReply = '{}';
+    this.pingsLeft = PINGS_PER_SECOND;
     this.timer = setInterval(() => {
       const at = performance.now();
       const cpu = process.cpuUsage();
@@ -99,6 +104,8 @@ export class ServerDiagnostics {
       this.gc = { count: 0, totalMs: 0, maxMs: 0 };
       this.at = at;
       this.delay.reset();
+      this.pingsLeft = PINGS_PER_SECOND;
+      this.pingReply = JSON.stringify({ busy: Math.round(this.latest.eventLoopUtilization * 100), late: this.latest.eventLoopP95Ms });
     }, 1000);
     this.timer.unref();
   }
@@ -117,6 +124,16 @@ export class ServerDiagnostics {
       // Snapshots sent carrying such held deltas.
       mergedSends: meta.mergedSends ?? 0,
     };
+  }
+  /**
+   * GET /api/ping, the latency probe of the SYSTEM CHECK: a constant reply of about 25 bytes, built once a second,
+   * that reads nothing from the request. The shared limit keeps a flood as cheap as any unknown address.
+   */
+  answerPing(res) {
+    const ok = this.pingsLeft-- > 0;
+    const body = ok ? this.pingReply : '{}';
+    res.writeHead(ok ? 200 : 429, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Content-Length': body.length });
+    res.end(body);
   }
   dispose() {
     clearInterval(this.timer);

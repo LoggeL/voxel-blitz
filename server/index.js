@@ -196,6 +196,10 @@ async function main() {
         return;
       }
       const route = (req.url || '').split('?')[0];
+      if (route === '/api/ping' && req.method === 'GET') {
+        diagnostics.answerPing(res);
+        return;
+      }
       if (route === '/api/bootstrap') {
         if (req.method !== 'GET') {
           res.writeHead(405, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });

@@ -31,7 +31,7 @@ import {
   MOUSE_SENSITIVITY,
   SENSITIVITY_PREF_KEY,
 } from '../input-settings.js';
-import { buildTrainingCard, buildMenuShell, setMenuBackdrop, disposeMenuBackdrop } from './menu-chrome.js';
+import { buildSystemCheckEntry, buildTrainingCard, buildMenuShell, setMenuBackdrop, disposeMenuBackdrop } from './menu-chrome.js';
 
 const LEAVE_CONFIRM_MS = 4000;
 const LEAVE_PROMPT = 'PRESS ESC AGAIN TO LEAVE';
@@ -94,6 +94,7 @@ export class MenuLobbyController {
     codexLink.setAttribute('aria-label', 'Enemy codex');
     el('span', 'vb-nav-wide', codexLink).textContent = 'ENEMY';
     el('span', '', codexLink).textContent = 'CODEX';
+    buildSystemCheckEntry(navigation, this.navigation);
     rail.insertBefore(navigation, rail.querySelector('.vb-music-control'));
     el('div', 'vb-main-account-nav', rail);
     const panel = el('div', 'vb-panel vb-main-menu-panel', stage);

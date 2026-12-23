@@ -28,6 +28,7 @@ import { Input } from './engine/input.js';
 import { HUD } from './ui/hud.js';
 import { bastionEventBanner } from './ui/bastion-hud.js';
 import { displaySettings } from './ui/display-settings.js';
+import { matchRecorder } from './diagnostics/match-recorder.js';
 import { DEPLOYABLE_ART, MAP_LABELS, weaponImagePath } from './ui/hud-support.js';
 import { mapAtmosphere } from './engine/map-atmosphere.js';
 import { GrenadePouchSessionController, WeaponWheelController } from './session/weapon-wheel-controller.js';
@@ -878,6 +879,7 @@ class Game {
       },
       consumeLatestAuthoritativeState: () => this.consumeLatestAuthoritativeState(),
       startLoop: () => {
+        matchRecorder.begin();
         // Apply visual-debug overrides after authoritative boot reconciliation
         // and input reset so every weapon/ADS URL produces the requested view.
         if (debugMode) {
@@ -2042,6 +2044,7 @@ class Game {
     const frameStats = this.frameRate.end(cpuEnd - cpuStart, renderFrame ? cpuEnd - renderStart : 0);
     if (renderFrame) this._lastCpuSeconds = (cpuEnd - cpuStart) / 1000;
     if (frameStats.ready) frameStats.renderScale = this._renderScale;
+    if (renderFrame) matchRecorder.frame(frameAt, cpuEnd - cpuStart, this.net?.networkStats, this.frameRate.targetFps, this.loadGovernor?.snapshot);
     this.hud.setTelemetry(frameDt, this.net?.networkStats, now, frameStats);
   }
 
