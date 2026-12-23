@@ -170,12 +170,14 @@ function fixture(wave) {
   fxModule.update(0.016, { serverTime: 2900 });
   view.ingest({ t: 2900, rows: [unitRow] });
   view.update(0.016, { serverTime: 2900 });
-  const fxAttr = type.parts[0].fx.array;
-  ok(fxAttr[1] < 0.2, `a unit about to drop is dark (glow ${fxAttr[1].toFixed(2)})`);
-  ok(fxAttr[3] > 0.3, 'and its orange is scorched out');
+  // Flash, glow, dissolve and scorch of every part drawn this frame (units/field.js).
+  const looks = () => Array.from({ length: view.field.moving }, (_, i) => view.field.data.slice(i * 16, i * 16 + 16)).filter(p => p.some(Boolean)).map(p => p.slice(12));
+  const [first] = looks();
+  ok(first[1] < 0.2, `a unit about to drop is dark (glow ${first[1].toFixed(2)})`);
+  ok(first[3] > 0.3, 'and its orange is scorched out');
   fxModule.onEvent(['powerdown', 7, code, 10, 2, 10, 0]);
   view.update(0.016, { serverTime: 2950 });
-  ok(type.parts.every(part => !part.count || part.fx.array[1] < 0.15), 'it dies with dark cores');
+  ok(looks().length && looks().every(look => look[1] < 0.15), 'it dies with dark cores');
   let made = null;
   for (let i = 0, now = 2950; i < 120 && !made; i++) {
     view.update(0.1, { serverTime: now += 100 });
@@ -183,8 +185,8 @@ function fixture(wave) {
   }
   ok(made, 'and ends as a wreck');
   ok(made.parts.every(p => Math.abs(p.vx) < 1), 'the wreck drops instead of bursting');
-  const lit = type.parts.filter(part => part.count);
-  ok(lit.length && lit.every(part => part.fx.array[0] === 0 && part.fx.array[1] < 0.05), 'no flash and no glow on the wreck');
+  const lit = looks();
+  ok(lit.length && lit.every(look => look[0] === 0 && look[1] < 0.05), 'no flash and no glow on the wreck');
   ok(!calls.includes('explosion') && calls.includes('dust'), 'dust, no blast');
   fxModule.update(0.016, { serverTime: 1000 + 600 + 3200 + 10000 });
   ok(type.evaluate === evaluate && !Object.hasOwn(view, '_wreck') && !fxModule.active, 'the view gets its own methods back');

@@ -215,8 +215,9 @@ for (const def of UNIT_DEFS) {
     view.update(0.016, { serverTime: 1000 });
     view.update(1, { serverTime: 1000 });
     for (let i = 0; i < 8; i++) view.update(0.1, { serverTime: 1000 });
-    const rec = view.get(u.n), part = rec.type.parts[0], m = part.mesh.instanceMatrix.array;
-    const out = { draws: view.stats.draws, scale: Math.hypot(m[0], m[1], m[2]), w: part.fx.array[3], height: rec.def.height, name: unitDisplayName(u.id), ids: UNIT_IDS.length };
+    // The first part in the palette (units/field.js): three matrix rows and the look.
+    const rec = view.get(u.n), m = view.field.data;
+    const out = { draws: view.stats.draws, scale: Math.hypot(m[0], m[4], m[8]), w: m[15], height: rec.def.height, name: unitDisplayName(u.id), ids: UNIT_IDS.length };
     view.dispose();
     clear();
     return out;

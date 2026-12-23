@@ -212,19 +212,22 @@ export function createHulk(ctx) {
       const { unit } = hulk, { type } = unit;
       hulk.t += dt;
       const k = hulk.t / seconds;
-      type.begin();
       if (k < 1.25) {
-        const y = hulk.y - 5.4 * smooth(k * 0.9), u = ctx.units._input(unit, ctx.units.now, 0);
+        const y = hulk.y - 5.4 * smooth(k * 0.9), u = ctx.units._input(unit, ctx.units.now, 0), { field } = ctx.units, eye = ctx.camera?.position;
         type.evaluate(poser, u, (ctx.units.now / 1000) % 3600, unit.x, y, unit.z, unit.yaw, 1);
-        type.parts.forEach((part, i) => {
-          if (type.hidden[i] || unit.broken?.has(i)) return;
-          // The skins burn away from one end to the other, the frame goes last.
-          const cell = /^cell(\d)/.exec(part.name), from = cell ? 0.08 + 0.1 * cell[1] : 0.55;
-          const gone = smooth((k - from) / 0.6);
-          if (gone < 0.99) type.push(i, type.world[i], 0, 0.6 * poser.g[i] * (1 - gone), gone, 0.35 + 0.6 * smooth(k));
-        });
+        const at = field.open(type.parts.length);
+        if (at >= 0) {
+          type.parts.forEach((part, i) => {
+            // The skins burn away from one end to the other, the frame goes last.
+            const cell = /^cell(\d)/.exec(part.name), from = cell ? 0.08 + 0.1 * cell[1] : 0.55;
+            const gone = smooth((k - from) / 0.6);
+            if (type.hidden[i] || unit.broken?.has(i) || gone >= 0.99) field.none(at + i);
+            else field.part(at + i, type.world[i].elements, 0, 0.6 * poser.g[i] * (1 - gone), gone, 0.35 + 0.6 * smooth(k));
+          });
+          field.show(type, at, unit.x, y, unit.z, type.cullRadius, eye ? Math.hypot(unit.x - eye.x, y - eye.y, unit.z - eye.z) : 0);
+        }
+        field.end();
       }
-      type.end();
       if (k >= 1.25) hulk = null;
     },
   };

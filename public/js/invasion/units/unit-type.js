@@ -1,18 +1,18 @@
 /**
- * One Iron Choir unit type on the GPU: its model's parts as instanced meshes, the evaluation of its pose
- * and the part lists the view, the deaths and the battle damage ask for.
+ * One Iron Choir unit type: its model's parts, the evaluation of its pose and the part lists the view, the deaths
+ * and the battle damage ask for. The units of a match are drawn by field.js, all parts at once; a type built
+ * without a field (props, the codex, captures) draws itself, one instanced mesh per part: begin(), push(), end().
  */
 import * as THREE from '../../vendor/three.module.js';
 import { kit, merge } from './kit.js';
 import { applyMotion } from './motion.js';
 
-/** A distant unit drops small parts that do not glow: one part is one draw call per unit type. */
-const LOD_KEEP = 4;
+/** Parts of a wreck that stay as scrap: between these radii, and how many (a wreck leaves two fewer, deaths.js). */
+const SCRAP_MIN_RADIUS = 0.17, SCRAP_MAX_RADIUS = 4.5;
+const SCRAP_KEEP = { light: 2, medium: 3, heavy: 4, siege: 5 }, SCRAP_BOSS = 8;
 
-const _local = new THREE.Matrix4();
 const _root = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
-const _e = new THREE.Euler();
 const _v = new THREE.Vector3();
 const _s = new THREE.Vector3();
 const _tilt = new THREE.Quaternion(), _lift = new THREE.Vector3();
@@ -65,13 +65,18 @@ export class Poser {
   glowAll(k) { this.all = k; }
 }
 
-/** Geometry, instanced meshes and pose evaluation for one unit type. */
+/** Geometry and pose evaluation for one unit type. */
 export class UnitType {
-  constructor(def, model, material, group) {
+  constructor(def, model, material, group, field = null) {
     this.def = def;
     this.model = model;
     this.material = material;
     this.group = group;
+    /** The least soot on what is drawn from the pose in `world` (a unit whose light goes out, fx/finale.js). */
+    this.scorch = 0;
+    /** The unit whose pose `world` holds, and the frame of the view it was drawn in. */
+    this.posed = null;
+    this.posedAt = -1;
     this.index = new Map();
     this.parts = [];
     this.world = [];
@@ -98,20 +103,13 @@ export class UnitType {
       this.world.push(new THREE.Matrix4());
     });
     const bySize = this.parts.map((part, i) => i).sort((a, b) => this.parts[b].radius - this.parts[a].radius);
-    bySize.forEach((i, rank) => {
-      const part = this.parts[i], surf = part.geometry.getAttribute('surf');
-      let glows = false, flames = 0;
-      for (let v = 3; surf && v < surf.array.length; v += 4) {
-        if (surf.array[v] > 0.5) glows = true;
-        if (surf.array[v] > 2.5) flames++;
-      }
+    this.parts.forEach(part => {
+      const surf = part.geometry.getAttribute('surf');
+      let flames = 0;
+      for (let v = 3; surf && v < surf.array.length; v += 4) if (surf.array[v] > 2.5) flames++;
       // Nothing but fire or muzzle flash: it is no piece of a wreck.
       part.ghost = !!surf && flames * 4 > surf.array.length * 0.8;
-      // Farther than lodRadius / LOD_RATIO the part is a pixel or two and is not drawn.
-      part.lodRadius = rank < LOD_KEEP || glows ? Infinity : part.radius;
     });
-    const capacity = def.height > 3 ? 4 : 16;
-    for (const part of this.parts) this._allocate(part, capacity);
     // The part the others hang on when the unit is a ragdoll: the biggest one without a parent.
     this.trunk = 0;
     this.parts.forEach((part, i) => { if (part.parent < 0 && part.radius > this.parts[this.trunk].radius) this.trunk = i; });
@@ -120,6 +118,12 @@ export class UnitType {
     this.poseFailed = false;
     this.breakCache = new Map();
     this.cullRadius = Math.max(def.height * 0.75, def.radius * 1.8, def.span ?? 0) + 1.2;
+    /** How many parts a wreck leaves, and which ones it may: always the same few, so the field stays cheap to draw. */
+    this.scrapKeep = def.boss ? SCRAP_BOSS : SCRAP_KEEP[def.armor] ?? 2;
+    this.scrap = new Set(bySize.filter(i => !this.parts[i].ghost && this.parts[i].radius >= SCRAP_MIN_RADIUS && this.parts[i].radius <= SCRAP_MAX_RADIUS)
+      .slice(0, this.scrapKeep + 2));
+    this.pack = field ? field.pack(this) : null;
+    if (!field) for (const part of this.parts) this._allocate(part, def.height > 3 ? 4 : 16);
   }
 
   /** Part indices that come off when `zoneId` is destroyed: the named parts and everything parented to them. */
@@ -213,8 +217,36 @@ export class UnitType {
     this.group.add(mesh);
   }
 
-  /** Evaluate model.pose into `poser`, then fill this.world[] with part world matrices. */
+  /** Copy the pose in `world` with everything that is drawn with it, for carry(). */
+  keep(poser, out, x, y, z, yaw) {
+    const n = this.parts.length;
+    out ??= { m: new Float32Array(n * 16), g: new Float32Array(n), h: new Uint8Array(n), all: 1, scorch: 0, x: 0, y: 0, z: 0, yaw: 0 };
+    for (let i = 0; i < n; i++) { out.m.set(this.world[i].elements, i * 16); out.g[i] = poser.g[i]; out.h[i] = this.hidden[i]; }
+    out.all = poser.all; out.scorch = this.scorch;
+    out.x = x; out.y = y; out.z = z; out.yaw = yaw;
+    return out;
+  }
+
+  /** The kept pose, moved along with the unit: into `world` as if it had been evaluated. */
+  carry(poser, kept, x, y, z, yaw) {
+    const c = Math.cos(yaw - kept.yaw), s = Math.sin(yaw - kept.yaw), { m } = kept;
+    for (let i = 0; i < this.parts.length; i++) {
+      const W = this.world[i].elements, o = i * 16;
+      for (let j = 0; j < 12; j += 4) {
+        const a = m[o + j], b = m[o + j + 2];
+        W[j] = a * c + b * s; W[j + 1] = m[o + j + 1]; W[j + 2] = b * c - a * s;
+      }
+      const a = m[o + 12] - kept.x, b = m[o + 14] - kept.z;
+      W[12] = a * c + b * s + x; W[13] = m[o + 13] - kept.y + y; W[14] = b * c - a * s + z;
+      this.hidden[i] = kept.h[i]; poser.g[i] = kept.g[i];
+    }
+    poser.all = kept.all;
+    this.scorch = kept.scorch;
+  }
+
+  /** Evaluate model.pose into `poser`, then fill this.world[] with part world matrices. fx/finale.js wraps this. */
   evaluate(poser, u, t, x, y, z, yaw, scale = 1) {
+    this.posed = null;
     poser.begin(this.index, this.parts.length);
     if (!this.poseFailed) {
       try {
@@ -225,6 +257,7 @@ export class UnitType {
         console.error(`[invasion] pose of ${this.def.id} failed`, error);
       }
     }
+    this.scorch = 0;
     _q.setFromAxisAngle(Y, yaw);
     // A dying heavy sags the way the last shot pushed it.
     if (u.tilt) {
@@ -234,16 +267,30 @@ export class UnitType {
       if (h || lift) { _lift.set(0, h, 0).applyQuaternion(_tilt); x -= _lift.x; y += h - _lift.y + lift; z -= _lift.z; }
     }
     _root.compose(_v.set(x, y, z), _q, _s.setScalar(scale));
+    const { r: turn, t: move } = poser;
     for (let i = 0; i < this.parts.length; i++) {
       const part = this.parts[i], p = part.pivot, r = i * 3, k = poser.s[i];
       this.hidden[i] = poser.h[i] || (part.parent >= 0 && this.hidden[part.parent]) ? 1 : 0;
-      _q.setFromEuler(_e.set(poser.r[r], poser.r[r + 1], poser.r[r + 2], 'YXZ'));
-      _local.compose(_v.set(p[0] + poser.t[r], p[1] + poser.t[r + 1], p[2] + poser.t[r + 2]), _q, _s.setScalar(k));
-      const e = _local.elements;
-      e[12] -= e[0] * p[0] + e[4] * p[1] + e[8] * p[2];
-      e[13] -= e[1] * p[0] + e[5] * p[1] + e[9] * p[2];
-      e[14] -= e[2] * p[0] + e[6] * p[1] + e[10] * p[2];
-      this.world[i].multiplyMatrices(part.parent >= 0 ? this.world[part.parent] : _root, _local);
+      // Parent times (turn YXZ and scale about the pivot, then the offset), affine.
+      const P = (part.parent >= 0 ? this.world[part.parent] : _root).elements, W = this.world[i].elements;
+      const rx = turn[r], ry = turn[r + 1], rz = turn[r + 2];
+      let dx = move[r], dy = move[r + 1], dz = move[r + 2];
+      if (rx === 0 && ry === 0 && rz === 0 && k === 1) {
+        for (let j = 0; j < 11; j++) W[j] = P[j];
+      } else {
+        const a = Math.cos(rx), b = Math.sin(rx), c = Math.cos(ry), d = Math.sin(ry), e = Math.cos(rz), f = Math.sin(rz);
+        const m0 = (c * e + d * f * b) * k, m1 = a * f * k, m2 = (c * f * b - d * e) * k;
+        const m4 = (d * e * b - c * f) * k, m5 = a * e * k, m6 = (d * f + c * e * b) * k;
+        const m8 = a * d * k, m9 = -b * k, m10 = a * c * k;
+        dx += p[0] - m0 * p[0] - m4 * p[1] - m8 * p[2];
+        dy += p[1] - m1 * p[0] - m5 * p[1] - m9 * p[2];
+        dz += p[2] - m2 * p[0] - m6 * p[1] - m10 * p[2];
+        for (let j = 0; j < 3; j++) {
+          const x = P[j], y = P[4 + j], z = P[8 + j];
+          W[j] = x * m0 + y * m1 + z * m2; W[4 + j] = x * m4 + y * m5 + z * m6; W[8 + j] = x * m8 + y * m9 + z * m10;
+        }
+      }
+      for (let j = 0; j < 3; j++) W[12 + j] = P[j] * dx + P[4 + j] * dy + P[8 + j] * dz + P[12 + j];
     }
   }
 
@@ -280,8 +327,7 @@ export class UnitType {
 
   dispose() {
     for (const part of this.parts) {
-      this.group.remove(part.mesh);
-      part.mesh.dispose();
+      if (part.mesh) { this.group.remove(part.mesh); part.mesh.dispose(); }
       part.geometry.dispose();
     }
   }

@@ -191,7 +191,8 @@ export function createInvasionClient(app) {
   root.name = 'invasion';
   (app.liveEffectsGroup ?? app.worldview?.scene)?.add(root);
   const units = new UnitView({ parent: root, groundAt, surfaceAt });
-  app.worldview?.dynamicShadows?.addCasterRoot(units.group);
+  units.field.shadows = app.worldview?.dynamicShadows ?? null;
+  units.field.shadows?.addCasterRoot(units.group);
   const listeners = new Set();
   const ctx = createContext(app, root, units, listeners);
   const modules = [];
@@ -246,6 +247,7 @@ export function createInvasionClient(app) {
         await pause?.();
         since = performance.now();
       }
+      if (!disposed) units.field.warm(app.renderer);   // the depth program of the field, which the shadow warm-up does not know
     },
     ingest(snapshot) {
       if (disposed || !snapshot) return;
@@ -276,6 +278,7 @@ export function createInvasionClient(app) {
         if (units.typeFor(prebuild.shift()) && !warmed && app.renderer?.compileAsync) {
           if (!samples) addSamples();
           warmed = ctx.warm(root);
+          if (warmed) units.field.warm(app.renderer);
         }
       }
       frame.dt = dt;
