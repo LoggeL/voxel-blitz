@@ -437,6 +437,11 @@ export class Killcam {
         if (event.type === 'quarry') {
           if (!event.expired) this.audio?.quarryImpact?.(event.block, at);
         } else this.audio?.explosion?.(at, event.type);
+      } else if (event.kind === 'vehicle_destroyed') {
+        // The hull's own row turns to a wreck; the replay adds the blast.
+        const [x, y, z] = event.pos;
+        this.projectiles.explode({ type: 'rocket', x, y: y + 1, z, radius: event.blastRadius || 6 });
+        this.audio?.vehicleDestruction?.(event.pos, event.vehicleType);
       } else if (event.kind === 'hit') {
         // The replay looks through the killer's eye: wounds they took would sit on the lens.
         if (event.victim !== this.clip.killer) this.impacts.impact(event);
