@@ -23,6 +23,7 @@ import { BigMap } from './conquest/big-map.js';
 import { Banners, LockWarning, MissileWarning, RestrictedOverlay } from './conquest/banners.js';
 import { CaptureRing } from './conquest/capture-ring.js';
 import { DeployScreen } from './conquest/deploy-screen.js';
+import { newPieces } from './conquest/loadout-belt.js';
 import { InteractPrompt } from './conquest/interact.js';
 import { WorldMarkers } from './conquest/markers.js';
 import { INVASION_RANGE_M, MINIMAP_RANGE_M, Minimap } from './conquest/minimap.js';
@@ -272,6 +273,7 @@ export class ConquestHud {
     if (event.key === 'Escape' && this.bigMap.open) { this.toggleBigMap(false); return; }
     // Enter deploys from the deploy screen (gameplay input is closed while dead).
     if (this.dead && this.deploy.open && event.key === 'Enter') { this.deploy.deploy(); return; }
+    if (this.dead && this.deploy.open && event.key === 'Escape' && this.deploy.belt.close()) { event.preventDefault?.(); return; }
     if (this.dead && this.deploy.open && this._deployKey(event)) { event.preventDefault?.(); return; }
     // Down on the deploy screen: the comm rose key calls a medic (gameplay input is closed while dead).
     if (this.dead && matchesBinding(event, 'commRose')) { this.callMedic(); return; }
@@ -288,7 +290,8 @@ export class ConquestHud {
    * Deploy screen keys (gameplay input is closed while dead): the arrows up and
    * down pick the spawn, left and right the class (CLASSES) or the focused
    * hull's upgrade (VEHICLES); C / V open the CLASSES / VEHICLES tab and Q / E
-   * move the hull focus. Physical codes, like the gameplay bindings.
+   * move the hull focus. In Invasion Q / E walk the belt, left and right step its
+   * pieces, 1 to 3 change the loadout. Physical codes, like the gameplay bindings.
    */
   _deployKey(event) {
     const vehicles = this.deploy.tab === 'vehicles';
@@ -301,8 +304,9 @@ export class ConquestHud {
     switch (event.code) {
       case 'KeyC': if (!vehicles) return false; this.deploy.setTab('class'); return true;
       case 'KeyV': if (vehicles) return false; this.deploy.setTab('vehicles'); return true;
-      case 'KeyQ': return vehicles && this.deploy.step('hull', -1);
-      case 'KeyE': return vehicles && this.deploy.step('hull', 1);
+      case 'KeyQ': return (vehicles || this.deploy.beltMode) && this.deploy.step('hull', -1);
+      case 'KeyE': return (vehicles || this.deploy.beltMode) && this.deploy.step('hull', 1);
+      case 'Digit1': case 'Digit2': case 'Digit3': return this.deploy.beltMode && this.deploy.belt.use(Number(event.code.slice(5)) - 1);
     }
     return false;
   }
@@ -313,7 +317,7 @@ export class ConquestHud {
    * D-pad up takes the next free seat, LB fires countermeasures, Y cycles
    * the seat weapon and D-pad down the camera view. Deploy screen: D-pad up/down pick the spawn, LB/RB the
    * kit, Y flips CLASSES / VEHICLES, A deploys; in VEHICLES LT/RT move the hull focus and LB/RB step its
-   * upgrade. Interact (D-pad left) goes through VehicleController.padInteract.
+   * upgrade; on the Invasion belt LT/RT walk the places, LB/RB the pieces and X the saved loadouts. Interact (D-pad left) goes through VehicleController.padInteract.
    */
   padInput({ pressed = null, held = null, scoped = false, blocked = false } = {}) {
     if (!this.active || !pressed || blocked) { this._padRoseAt = null; return false; }
@@ -324,8 +328,10 @@ export class ConquestHud {
       const vehicles = this.deploy.tab === 'vehicles';
       if (pressed.lastWeapon) this.deploy.step(vehicles ? 'upgrade' : 'kit', -1);
       if (pressed.grenade) this.deploy.step(vehicles ? 'upgrade' : 'kit', 1);
-      if (vehicles && pressed.ads) this.deploy.step('hull', -1);
-      if (vehicles && pressed.fire) this.deploy.step('hull', 1);
+      const places = vehicles || this.deploy.beltMode;
+      if (places && pressed.ads) this.deploy.step('hull', -1);
+      if (places && pressed.fire) this.deploy.step('hull', 1);
+      if (this.deploy.beltMode && pressed.reload) this.deploy.belt.use((this.deploy.belt.active + 1) % this.deploy.belt.slots.length);
       if (pressed.weapon) this.deploy.step('tab', 1);
       if (pressed.jump) this.deployNow();
       // D-pad right (the rose's hold key) calls a medic while down.
@@ -454,7 +460,7 @@ export class ConquestHud {
    */
   deployableFor(self) {
     const kit = decodeConquestPlayer(self)?.kit ?? null;
-    return kit ? kitDeployable(kit, this.deploy?.selection?.gadget ?? 0) : null;
+    return kit ? kitDeployable(kit, this.deploy?.gadget ?? 0) : null;
   }
 
   toggleBigMap(open) {
@@ -970,7 +976,7 @@ export class ConquestHud {
         this.deploy.setUnlocks(this.kitUnlocks);
         if (own.newly.length) this.deploy.markNew(own.newly);
         // An open deploy screen names the new class in its own UNLOCKS header (no banner over its cards).
-        const banner = kitUnlockBanner(own, now);
+        const banner = kitUnlockBanner(own, now, this.deploy.beltMode ? newPieces(own.newly).map(piece => piece.name) : null);
         if (banner && !this.deploy.open) this.banners.push(banner, now);
         break;
       }

@@ -49,25 +49,25 @@ html:not(.vb-touch-mode) body[data-invasion].has-conquest.has-conquest #healthba
 
 /* --------------------------------------------- hotbar: icons, keys, supply */
 body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-bar { background: none; border: 0; box-shadow: none; padding: 0; }
-body[data-inv-phase="assault"] .invb:not([data-mode="build"])[data-touch="0"] .invb-bar { --w: 440px; bottom: 16px; left: calc(50vw - var(--w) / 2); display: flex; align-items: flex-end; gap: 16px; }
+body[data-inv-phase="assault"] .invb:not([data-mode="build"])[data-touch="0"] .invb-bar { --w: 320px; bottom: 16px; left: calc(50vw - var(--w) / 2); display: flex; align-items: flex-end; gap: 16px; }
 body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-head { gap: 0; padding: 0; }
 body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-head :is(svg, span), body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-head::before, body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-head::after { display: none; }
 body[data-inv-phase="assault"] .invb:not([data-mode="build"])[data-touch="0"] .invb-head { min-width: 74px; justify-content: flex-end; padding-bottom: 18px; }
 body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-head b { font-size: 25px; text-shadow: 0 1px 2px #000, 0 0 10px #000b; }
 body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-rebuild { display: none; }
 body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-calls { flex: 1; gap: 2px; }
-body[data-inv-phase="assault"] .invb:not([data-mode="build"])[data-touch="0"] .invb-calls { grid-template-columns: repeat(7, minmax(0, 1fr)) 24px; }
-body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-divider, body[data-inv-phase="assault"] .invb:not([data-mode="build"]) :is(.invb-name, .invb-cost, .invb-page-name, .invb-page b, .invb-blank) { display: none; }
-body[data-inv-phase="assault"] .invb:not([data-mode="build"]) :is(.invb-slot, .invb-page), body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-calls[data-page="1"] :is(.invb-slot, .invb-page):not([data-id="build"]) { border-color: transparent; background: none; box-shadow: none; }
-body[data-inv-phase="assault"] .invb:not([data-mode="build"])[data-touch="0"] :is(.invb-slot, .invb-page) { min-height: 48px; padding: 0 2px 16px; }
+/* While a call is aimed the keys stand beside the bar, not in it. */
+body[data-inv-phase="assault"] .invb:not([data-mode="build"])[data-touch="0"] .invb-hints { position: absolute; bottom: 2px; left: calc(100% + 14px); flex-wrap: nowrap; padding: 0; }
+body[data-inv-phase="assault"] .invb:not([data-mode="build"])[data-touch="0"] .invb-calls { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-divider, body[data-inv-phase="assault"] .invb:not([data-mode="build"]) :is(.invb-name, .invb-cost) { display: none; }
+body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-slot { border-color: transparent; background: none; box-shadow: none; }
+body[data-inv-phase="assault"] .invb:not([data-mode="build"])[data-touch="0"] .invb-slot { min-height: 48px; padding: 0 2px 16px; }
 body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-icon { max-width: 34px; color: #f1f4f5; filter: drop-shadow(0 1px 2px #000); }
 body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-slot:is([data-poor="1"], [data-cooling="1"]) .invb-icon { opacity: 0.32; }
 body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-slot[data-selected="1"] .invb-icon { color: var(--invb-cyan); }
 body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-key { top: auto; bottom: 0; left: 50%; transform: translateX(-50%); min-width: 0; padding: 0; border: 0; background: none; font-size: 13px; line-height: 14px; color: #f1f4f5; text-shadow: 0 1px 2px #000, 0 0 6px #000; }
 body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-slot:is([data-poor="1"], [data-cooling="1"]) .invb-key { opacity: 0.45; }
 body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-cool { background: none; padding-bottom: 14px; font-size: 17px; }
-body[data-inv-phase="assault"] .invb:not([data-mode="build"]) .invb-pips { margin: auto 0 4px; }
-body[data-inv-phase="assault"] .invb:not([data-mode="build"])[data-touch="1"] .invb-pips { margin: auto 0; }
 
 /* ------------------------------------------- GRAND BERTHA: a line that fills */
 body[data-inv-phase="assault"] .xb-gauge { height: 14px; padding: 0; justify-content: center; border: 0; background: none; box-shadow: none; animation: none; font-size: 15px; text-shadow: 0 1px 2px #000, 0 0 8px #000b; }

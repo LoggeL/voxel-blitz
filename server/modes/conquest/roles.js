@@ -10,6 +10,7 @@ import { CONQUEST_RULES, KITS } from '../../../shared/conquest-contract.js';
 import {
   KIT_ROLE_RULES,
   applyResupply,
+  beltOf,
   kitId,
   kitMaxGrenades,
   kitLoadout,
@@ -375,14 +376,24 @@ export class ConquestRoles {
     if (victim.vehicleId || context?.seated === true) return false;
     const team = this.teamOf(killer);
     if (!team || team === this.teamOf(victim)) return false;
+    return this._payAdrenaline(killer, KIT_ROLE_RULES.adrenalineCooldownMs);
+  }
+
+  /** Invasion: a machine destroyed by a soldier on foot pays ADRENALINE as well (shared/invasion/loadout.js). */
+  onMachineDown(killer, cooldownMs) {
+    if (KITS[this.kitOf(killer)]?.ability !== 'adrenaline' || killer.state !== 'alive' || killer.vehicleId) return false;
+    return this._payAdrenaline(killer, cooldownMs);
+  }
+
+  _payAdrenaline(killer, cooldownMs) {
     const state = this._state(killer);
     const now = this.now;
     if (!state || now < state.nextAdrenalineAt) return false;
-    state.nextAdrenalineAt = now + KIT_ROLE_RULES.adrenalineCooldownMs;
+    state.nextAdrenalineAt = now + cooldownMs;
     this.supply(killer, { mags: 0, grenades: 0, bandages: 1 });
-    const slot = GRENADE_TYPE_IDS.indexOf(KIT_ROLE_RULES.adrenalineGrenade);
+    const slot = GRENADE_TYPE_IDS.indexOf(beltOf(state.variant)?.grenade ?? KIT_ROLE_RULES.adrenalineGrenade);
     if (slot >= 0 && Array.isArray(killer.grenades)) {
-      const cap = kitMaxGrenades(state.kit)[slot] ?? 0;
+      const cap = kitMaxGrenades(state.kit, state.gadget, state.variant)[slot] ?? 0;
       const have = Math.max(0, Math.trunc(Number(killer.grenades[slot]) || 0));
       killer.grenades[slot] = Math.max(have, Math.min(cap, have + KIT_ROLE_RULES.adrenalineGrenades));
     }

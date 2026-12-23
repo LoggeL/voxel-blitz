@@ -53,6 +53,7 @@ let last = null;
 const game = new GameEngine({ mode: 'conquest', conquestVariant: 'invasion', mapMeta, world,
   broadcast: snap => { events.push(...snap.events); last = snap; } });
 const policy = game.mode.policy, units = policy.units;
+policy.callsOf = () => Object.keys(SUPPORT_CALLS); // every call on one belt
 policy.waves.step = () => null;
 policy.lines.step = () => {};
 const run = ms => { for (let t = 0; t < ms - 1e-6; t += TICK_MS) game.step(TICK_MS); };
@@ -80,7 +81,7 @@ policy.economy.set(20000);
 
 // --- catalog and wire ------------------------------------------------------------------------
 {
-  eq(Object.keys(SUPPORT_CALLS).slice(0, 6), ['airstrike', 'lance', 'resupply', 'sentry', 'napalm', 'emp'], 'first page of the hotbar, in order');
+  eq(Object.keys(SUPPORT_CALLS).slice(0, 6), ['airstrike', 'lance', 'resupply', 'sentry', 'napalm', 'emp'], 'the standard calls, in order');
   for (const id of ['napalm', 'emp']) {
     const action = { type: 'call', id, x: 300, y: 2, z: 60, yaw: 192 };
     eq(parseInvasionAction(formatInvasionAction(action)), action, `${id} travels over the wire`);

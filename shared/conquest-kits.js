@@ -186,6 +186,42 @@ export function botSquadKit(slot, { team = '', squadId = 0, seed = 0 } = {}) {
   return BOT_FLEX_POOL[kitHash(`${team}:${squadId}:${seed}`) % BOT_FLEX_POOL.length];
 }
 
+/**
+ * Free belts (Invasion, shared/invasion/loadout.js): every primary with a
+ * grenade pack of its own, whatever the kit. A belt travels as the kit's
+ * `variant`: 0 and 1 are the kit's own primaries, 2 and up name a belt, so
+ * issue, resupply, revive and the caps read it without knowing the mode. Only
+ * the Invasion policy hands one out; a client never sends the number.
+ */
+export const BELT_PRIMARIES = Object.freeze([...new Set(KIT_MENU_ORDER.flatMap(id => KITS[id].primaries))]);
+export const BELT_GRENADES = Object.freeze({ frag: 3, pulse: 3, molotov: 3, limpet: 3, atmine: 3, smoke: 3 });
+const BELT_GRENADE_IDS = Object.freeze(Object.keys(BELT_GRENADES));
+const FIRST_BELT = 2;
+
+/** The `variant` of a belt, or null for a primary or grenade that no belt has. */
+export function beltVariant(primary, grenade) {
+  const p = BELT_PRIMARIES.indexOf(primary), g = BELT_GRENADE_IDS.indexOf(grenade);
+  return p < 0 || g < 0 ? null : FIRST_BELT + p * BELT_GRENADE_IDS.length + g;
+}
+
+/** `{primary, grenade, grenades}` of a belt's `variant`, or null for the kit's own variants. */
+export function beltOf(variant) {
+  if (!Number.isInteger(variant) || variant < FIRST_BELT || variant >= FIRST_BELT + BELT_PRIMARIES.length * BELT_GRENADE_IDS.length) return null;
+  const index = variant - FIRST_BELT, grenade = BELT_GRENADE_IDS[index % BELT_GRENADE_IDS.length];
+  return { primary: BELT_PRIMARIES[Math.floor(index / BELT_GRENADE_IDS.length)], grenade, grenades: { [grenade]: BELT_GRENADES[grenade] } };
+}
+
+/** Career level that opens a primary: that of the earliest kit that carries it. */
+export function primaryUnlockLevel(id) {
+  return Math.min(...KIT_MENU_ORDER.filter(kit => KITS[kit].primaries.includes(id)).map(kitUnlockLevel));
+}
+
+/** Career level a kit and variant need together. */
+export function loadoutUnlockLevel(kit, variant = 0) {
+  const belt = beltOf(variant);
+  return Math.max(kitUnlockLevel(kit), belt ? primaryUnlockLevel(belt.primary) : 1);
+}
+
 const WEAPON_SLOT = new Map(WEAPON_IDS.map((id, index) => [id, index]));
 const GRENADE_SLOT = new Map(GRENADE_TYPE_IDS.map((id, index) => [id, index]));
 
@@ -210,8 +246,9 @@ export function normalizeKit(value) {
   return kitId(value) ?? KIT_IDS[0];
 }
 
-/** Variant index 0 or 1; anything else is 0. */
+/** Variant index 0 or 1, or a belt's; anything else is 0. */
 export function normalizeVariant(value) {
+  if (beltOf(value)) return value;
   return value === 1 || value === '1' ? 1 : 0;
 }
 
@@ -262,7 +299,7 @@ export function kitIndex(value) {
 /** Weapon ids of a kit, variant and gadget choice. */
 export function kitWeapons(kit, variant = 0, gadgetIndex = 0) {
   const def = KITS[normalizeKit(kit)];
-  const primary = def.primaries[normalizeVariant(variant)] ?? def.primaries[0];
+  const primary = beltOf(variant)?.primary ?? def.primaries[normalizeVariant(variant)] ?? def.primaries[0];
   // Pouch gadgets (the Recon's beacon and sensors) ride the grenades, never the owned weapons.
   const gadget = kitGadgetWeapon(kit, gadgetIndex);
   const owned = [...new Set([primary, gadget, KIT_SIDEARM, KIT_MELEE].filter(Boolean))];
@@ -317,10 +354,13 @@ function issuedAmmo(id) {
   };
 }
 
+/** Grenades by type of a kit, or of its belt. */
+const grenadesOf = (kit, variant) => beltOf(variant)?.grenades ?? KITS[normalizeKit(kit)].grenades;
+
 /** Grenade counts in GRENADE_TYPE_IDS order, plus the pouch gadget of the gadget choice. */
-export function kitGrenades(kit, gadget = 0) {
+export function kitGrenades(kit, gadget = 0, variant = 0) {
   const counts = GRENADE_TYPE_IDS.map(() => 0);
-  for (const [type, count] of Object.entries(KITS[normalizeKit(kit)].grenades)) {
+  for (const [type, count] of Object.entries(grenadesOf(kit, variant))) {
     const slot = GRENADE_SLOT.get(type);
     if (slot !== undefined) counts[slot] = Math.max(0, Math.trunc(count));
   }
@@ -356,7 +396,7 @@ export function kitLoadout(kit, variant = 0, gadget = 0) {
     weapon: WEAPON_SLOT.get(weapons.primary),
     mag,
     reserve,
-    grenades: kitGrenades(id, g),
+    grenades: kitGrenades(id, g, v),
   };
 }
 
@@ -366,8 +406,8 @@ export function kitMaxReserve(kit, variant = 0, gadget = 0) {
 }
 
 /** Grenade caps for resupply, indexed by GRENADE_TYPE_IDS. */
-export function kitMaxGrenades(kit, gadget = 0) {
-  return kitGrenades(kit, gadget);
+export function kitMaxGrenades(kit, gadget = 0, variant = 0) {
+  return kitGrenades(kit, gadget, variant);
 }
 
 /**
@@ -414,7 +454,7 @@ export function applyResupply(inventory, kit, variant = 0, gadget = 0, { gadgetR
     let best = -1;
     let bestDeficit = 0;
     const pouch = kitPouchGadget(loadout.kit, loadout.gadgetIndex);
-    const types = [...Object.keys(KITS[loadout.kit].grenades), ...(pouch?.resupply ? [pouch.grenade] : [])];
+    const types = [...Object.keys(grenadesOf(loadout.kit, loadout.variant)), ...(pouch?.resupply ? [pouch.grenade] : [])];
     for (const type of types) {
       const index = GRENADE_SLOT.get(type);
       if (index === undefined) continue;

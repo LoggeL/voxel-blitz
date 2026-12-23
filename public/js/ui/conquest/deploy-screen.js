@@ -13,7 +13,8 @@
  * career-unlocked upgrades (design docs/design/conquest/upgrades/, variant A).
  * The server holds the chosen
  * spawn and spawns the player once respawnAt passes, so a choice may be sent
- * during the countdown; any later change is re-sent.
+ * during the countdown; any later change is re-sent. In Invasion the class strip
+ * is the loadout belt (loadout-belt.js).
  */
 import { DEPLOYABLE_ART, GRENADE_HUD_ICONS, el, loadPref, savePref, weaponImagePath } from '../hud-support.js';
 import { WEAPONS } from '../../../../shared/combatmath.js';
@@ -24,6 +25,7 @@ import { bridgeMapModel } from './bridge-hud.js';
 import { svgIcon } from './icons.js';
 import { downedMedicModel } from './comms-state.js';
 import { upgradeInfoText } from './upgrade-cards.js';
+import { LoadoutBelt, newPieces } from './loadout-belt.js';
 
 const KIT_PREF = 'vb-conquest-kit';
 /** Slot art of a gadget toggle: the launcher's weapon art, the deployable's or the pouch gadget's icon (none for NO GADGET). */
@@ -122,6 +124,9 @@ export class DeployScreen {
       this.tabButtons[id] = tab;
     }
     this.tabLevel = el('span', 'cq-deploy-tab-level', this.tabs);
+    this.belt = new LoadoutBelt({ onChange: () => this.select({}), onFocus: infoOnly => { if (this.model) (infoOnly ? this._renderInfo(this.model) : this._render(this.model)); } });
+    // A click beside an open list closes it.
+    this.root.addEventListener('pointerdown', event => { if (this.belt.open && !event.target?.closest?.('.cq-belt-cell')) this.belt.close(); });
     this.kits = el('div', 'cq-deploy-kits', side);
     this.kits.setAttribute('role', 'radiogroup');
     this.kits.setAttribute('aria-label', 'Class');
@@ -148,7 +153,7 @@ export class DeployScreen {
 
   setOpen(open, killerInfo = null) {
     const next = !!open;
-    if (next && !this.open) { this._reopened = true; this.readied = false; this.refused = null; this._resend = false; this.lockNote = null; this.focusKit = null; this.focusUpgrade = null; this.padHull = null; this.announceKits.clear(); }
+    if (next && !this.open) { this._reopened = true; this.readied = false; this.refused = null; this._resend = false; this.lockNote = null; this.focusKit = null; this.focusUpgrade = null; this.padHull = null; this.announceKits.clear(); this.belt.reset(); }
     const opening = next && !this.open;
     this.open = next;
     this.root.hidden = !next;
@@ -189,11 +194,19 @@ export class DeployScreen {
 
   /** The deploy model of the latest snapshot args with the current picks, refusal and unlocks (null without one). */
   _buildModel() {
-    return deployModel({ ...this._modelArgs, selection: this.selection, refused: this.refused, unlocks: this.unlocks, career: this._careerView() });
+    this.belt.level = this.unlocks?.level ?? 1;
+    const belt = this.beltMode ? this.belt.choice() : null;
+    return deployModel({ ...this._modelArgs, selection: belt ? { ...this.selection, variant: 0, ...belt } : this.selection, refused: this.refused, unlocks: this.unlocks, career: this._careerView() });
   }
+
+  /** Invasion: the loadout belt stands where Conquest shows the classes. */
+  get beltMode() { return !!this._modelArgs?.cq?.invasion; }
+  /** Gadget index of the present pick (HUD: which deployable digit 3 asks for). */
+  get gadget() { return (this.beltMode ? this.belt.gear.gadget : this.selection.gadget) ?? 0; }
 
   /** Kits a level-up just opened: tagged NEW on the picker until picked. */
   markNew(kits = []) {
+    for (const piece of newPieces(kits)) this.belt.fresh.add(piece.id);
     for (const kit of kits || []) {
       this.newKits.add(kit);
       if (this.open) this.announceKits.add(kit);
@@ -277,6 +290,10 @@ export class DeployScreen {
     const model = this.model;
     if (!this.open || !model) return false;
     if (field === 'tab') { this.setTab(this.tab === 'vehicles' ? 'class' : 'vehicles'); return true; }
+    if (this.beltMode && this.tab === 'class') {
+      if (field === 'hull') return this.belt.stepPlace(delta);
+      if (field === 'kit') return this.belt.stepPiece(delta);
+    }
     if (field === 'hull' || field === 'upgrade') return this._stepUpgrade(field, delta);
     // Locked classes are skipped: LB / RB only step through classes the server accepts.
     const list = field === 'spawn' ? model.options.filter(option => option.ok) : field === 'kit' ? (model.kits || []).filter(card => card.unlocked !== false) : [];
@@ -334,7 +351,8 @@ export class DeployScreen {
     const gadget = choice.gadget === undefined ? {} : { gadget: choice.gadget };
     // `upgrades` lists only picks open at the announced level (the server re-checks the career level).
     const upgrades = choice.upgrades ? { upgrades: { ...choice.upgrades } } : {};
-    return this.onDeploy({ spawn: choice.spawn, kit: choice.kit, variant: choice.variant, ...gadget, ...upgrades }) !== false;
+    const loadout = choice.loadout ? { loadout: choice.loadout } : {};
+    return this.onDeploy({ spawn: choice.spawn, kit: choice.kit, variant: choice.variant, ...gadget, ...upgrades, ...loadout }) !== false;
   }
 
   update({ cq, self, players, vehicles, nowMs, mapItems = [], meta = null, contacts = null }) {
@@ -441,12 +459,14 @@ export class DeployScreen {
       if (this._shownPick !== model.selectedKey) { this._shownPick = model.selectedKey; this._revealPick(); }
     }
     const upgradeSig = (model.upgrades || []).map(card => [card.type, card.selected, card.spawn, card.options.map(o => o.unlocked)]);
-    const kitSig = JSON.stringify([this.tab, this.padHull, model.kit, model.variant, model.gadget, model.kits.map(card => [card.unlocked, card.progress?.xp ?? null]), [...this.newKits], upgradeSig]);
+    if (this.beltMode) this.belt.update({ level: model.level ?? 1, invasion: this._modelArgs.cq.invasion, players: this._modelArgs.players, selfId: this._modelArgs.self.id });
+    const kitSig = JSON.stringify([this.beltMode && this.belt.signature(), this.tab, this.padHull, model.kit, model.variant, model.gadget, model.kits.map(card => [card.unlocked, card.progress?.xp ?? null]), [...this.newKits], upgradeSig]);
     if (kitSig !== this._kitSig) {
       this._kitSig = kitSig;
       this.kits.textContent = '';
       this._renderTabs(model);
       if (this.tab === 'vehicles') this._renderUpgrades(model);
+      else if (this.beltMode) { this.belt.render(this.kits); this.kits.appendChild(this.kitInfo); }
       else this._renderClasses(model);
     }
     const selected = model.options.find(o => o.spawn === model.selectedKey);
@@ -465,7 +485,8 @@ export class DeployScreen {
     // A class unlocked while this screen is open leads the status (warnings keep the line to themselves).
     const fresh = model.refused || !model.valid ? []
       : model.kits.filter(card => card.unlocked && this.announceKits.has(card.id)).map(card => card.label);
-    const news = fresh.length ? `${fresh.length > 1 ? 'NEW CLASSES' : 'NEW CLASS'} · ${fresh.join(' · ')}` : '';
+    const pieces = this.beltMode && fresh.length ? newPieces([...this.announceKits]).map(piece => piece.name) : null;
+    const news = pieces?.length ? `UNLOCKED · ${pieces.join(' · ')}` : fresh.length ? `${fresh.length > 1 ? 'NEW CLASSES' : 'NEW CLASS'} · ${fresh.join(' · ')}` : '';
     const line = [news, status].filter(Boolean).join(' · ');
     if (this.status.textContent !== line) this.status.textContent = line;
     this.status.dataset.tone = model.refused || !model.valid ? 'warn' : news ? 'new' : 'info';
@@ -480,6 +501,13 @@ export class DeployScreen {
       tab.setAttribute('aria-selected', String(active));
     }
     this.tabLevel.textContent = `LV ${model.level ?? 1}`;
+    const belt = this.beltMode;
+    this.tabButtons.class.firstChild.textContent = belt ? 'LOADOUT' : 'CLASSES';
+    this.kits.setAttribute('aria-label', belt ? 'Loadout' : 'Class');
+    this.kits.setAttribute('role', belt ? 'group' : 'radiogroup');
+    this.root.dataset.belt = String(belt);
+    this.saves?.remove();
+    this.saves = belt && this.tab === 'class' ? this.belt.renderSaves(this.tabs) : null;
     this.kits.dataset.tab = this.tab;
     this.root.dataset.tab = this.tab;
   }
@@ -654,7 +682,8 @@ export class DeployScreen {
     if (this.tab === 'vehicles') return this._renderUpgradeInfo(model);
     const card = model.kits.find(c => c.id === this.focusKit) ?? model.kits.find(c => c.selected) ?? null;
     let text = '', tone = 'info';
-    if (this.lockNote) {
+    if (this.beltMode) text = this.belt.infoText();
+    else if (this.lockNote) {
       const locked = model.kits.find(c => this.lockNote.startsWith(`${c.label} `));
       const progress = locked?.progress ? ` · ${fmt(locked.progress.xp)} / ${fmt(locked.progress.need)} XP` : '';
       text = `${this.lockNote}${progress}`;

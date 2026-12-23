@@ -1795,10 +1795,11 @@ export function ownKitUnlocks(ev, selfId) {
   return { level: ev.level, unlocked: Array.isArray(ev.unlocked) ? ev.unlocked.slice() : [], newly: Array.isArray(ev.newly) ? ev.newly.slice() : [] };
 }
 
-/** Banner for newly unlocked kits ('NEW CLASS UNLOCKED · PYRO'). */
-export function kitUnlockBanner(unlocks, now = 0) {
+/** Banner for newly unlocked kits ('NEW CLASS UNLOCKED · PYRO'); in Invasion `pieces` names what they add to the loadout. */
+export function kitUnlockBanner(unlocks, now = 0, pieces = null) {
   const newly = (unlocks?.newly || []).filter(id => KITS[id]);
   if (!newly.length) return null;
+  if (pieces?.length) return { key: `kit:${newly.join(',')}:${now}`, tone: 'own', priority: 5, title: 'NEW FOR YOUR LOADOUT', detail: pieces.join(' · ') };
   const names = newly.map(id => KITS[id].label);
   return { key: `kit:${newly.join(',')}:${now}`, tone: 'own', priority: 5,
     title: newly.length === 1 ? `NEW CLASS UNLOCKED · ${names[0]}` : 'NEW CLASSES AVAILABLE',
@@ -1983,7 +1984,7 @@ export function deployModel({ cq, self, players = [], vehicles = [], nowMs = nul
     upgrades: upgradeCards(upgrades, unlockState.level, { labels: VEHICLE_LABELS, career, spawnType }),
     selectedKey: resolved.option?.spawn ?? 'hq',
     // `gadget` only rides kits that offer a choice, so older servers and the other kits see the old shape.
-    choice: { spawn, kit, variant, ...((KITS[kit]?.gadgets?.length ?? 0) > 1 ? { gadget } : {}), upgrades },
+    choice: { spawn, kit, variant, ...((KITS[kit]?.gadgets?.length ?? 0) > 1 ? { gadget } : {}), upgrades, ...(selection?.loadout ? { loadout: selection.loadout } : {}) },
   };
 }
 

@@ -24,8 +24,6 @@ export const KEYBINDING_ACTIONS = Object.freeze([
   ['zoom', 'Scope zoom', ['KeyZ']],
   ['weaponWheel', 'Weapon wheel (hold)', ['KeyK']], ['buy', 'Buy menu / armory', ['KeyB']],
   ['build', 'Build mode (Bastion)', ['KeyN']],
-  // Right of the 0 key, where the hotbar has its page cell.
-  ['callPage', 'Support calls: turn the page (Invasion)', ['Minus']],
   ['scoreboard', 'Scoreboard (hold)', ['Tab']],
   // Conquest. KeyY is the physical key printed Z on QWERTZ keyboards.
   ['spot', 'Spot enemy (Conquest)', ['KeyY']], ['bigMap', 'Full map (Conquest)', ['KeyM']],

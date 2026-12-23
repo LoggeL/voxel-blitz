@@ -836,6 +836,77 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
 .cq-deploy-kits[data-tab="vehicles"] .cq-kit-info { display: -webkit-box; box-sizing: border-box; min-height: 52px; margin-right: calc(var(--cq-deploy-w) + 10px);
   padding-top: 10px; white-space: normal; line-height: 15px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 
+/* Invasion: the loadout belt in the same strip (loadout-belt.js, design docs/design/nine/loadout-b). Seven places;
+   the list of the open one stands above it, over the map. */
+.cq-belt { display: grid; grid-template-columns: 1.35fr 1fr 1.35fr repeat(4, minmax(0, 1fr)); gap: 6px; }
+.cq-belt-cell { position: relative; min-width: 0; }
+.cq-belt-place { position: relative; display: grid; grid-template-rows: 12px 42px 15px; gap: 4px; justify-items: center; width: 100%; padding: 7px 6px 8px;
+  border: 1px solid var(--cq-line); border-radius: 3px; background: #0e1820e6; color: #fff; font: inherit; cursor: pointer; }
+.cq-belt-place:hover { border-color: #4cc3ff88; }
+.cq-belt-place.is-open { border-color: #ffd166; background: #2b2410f0; }
+.cq-belt-label { justify-self: start; font-size: 10px; font-weight: 800; line-height: 12px; letter-spacing: 2px; color: var(--cq-sub); }
+.cq-belt-place.is-open .cq-belt-label { color: #ffd166; }
+.cq-belt-art { display: grid; place-items: center; width: 100%; height: 100%; min-width: 0; max-width: 128px; object-fit: contain; color: #dbe6ee; }
+.cq-belt-art svg { display: block; width: auto; height: 100%; max-width: 100%; }
+.cq-belt-name { max-width: 100%; overflow: hidden; font-size: 12px; line-height: 15px; letter-spacing: 1px; text-overflow: ellipsis; white-space: nowrap; }
+.cq-belt-list { position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 4; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; box-sizing: border-box;
+  width: 460px; max-width: calc(100vw - 24px); max-height: min(calc(100vh - 260px), 440px); padding: 8px; overflow: auto; overscroll-behavior: contain;
+  border: 1px solid #ffd16699; border-radius: 4px; background: #0a1218f7; box-shadow: 0 14px 34px #000c; scrollbar-width: thin; }
+.cq-belt-list[data-kind="grenade"] { grid-template-columns: 1fr; width: 230px; }
+.cq-belt-cell:nth-child(n + 5) .cq-belt-list { right: 0; left: auto; }
+.cq-belt-item { position: relative; display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 9px; align-items: center; min-height: 40px; padding: 3px 8px;
+  border: 1px solid transparent; border-radius: 3px; background: #14212ccc; color: #fff; font: inherit; text-align: left; cursor: pointer; }
+.cq-belt-item .cq-belt-art { height: 30px; }
+.cq-belt-item:hover:not(.is-locked) { border-color: #4cc3ff88; }
+.cq-belt-item[aria-selected="true"] { border-color: #ffd166; background: #2b2410f0; }
+.cq-belt-item.is-locked { background: #0b1218d9; cursor: not-allowed; }
+.cq-belt-item.is-locked :is(.cq-belt-art, b) { opacity: 0.45; }
+.cq-belt-text { display: grid; gap: 2px; min-width: 0; }
+.cq-belt-text b { overflow: hidden; font-size: 12px; line-height: 14px; letter-spacing: 0.8px; text-overflow: ellipsis; white-space: nowrap; }
+.cq-belt-text small { overflow: hidden; font-size: 10px; font-weight: 700; line-height: 12px; letter-spacing: 0.8px; color: var(--cq-sub); text-overflow: ellipsis; white-space: nowrap; }
+.cq-belt-item.is-locked small { color: #ffd166; }
+/* Somebody else on the team has this call with them. */
+.cq-belt-text small.is-carried { color: #7ef29a; }
+.cq-belt-saves { display: flex; align-items: center; gap: 4px; margin: 0 0 4px auto; }
+.cq-belt-saves span { margin-right: 4px; font-size: 10px; font-weight: 800; letter-spacing: 2px; color: var(--cq-sub); }
+.cq-belt-save { min-width: 30px; min-height: 22px; padding: 0; border: 1px solid var(--cq-line); border-radius: 2px; background: #0b141b; color: var(--cq-sub); font: 800 12px var(--font-ui); cursor: pointer; }
+.cq-belt-save:hover { color: #fff; }
+.cq-belt-save[aria-checked="true"] { border-color: #ffd166; background: #ffd166; color: #1a1205; }
+.vb-touch-mode .cq-belt-item { min-height: 46px; }
+.vb-touch-mode .cq-belt-save { min-width: 44px; min-height: 36px; }
+@media (min-width: 1024px) {
+  .cq-deploy[data-belt="true"] .cq-kit-info { display: -webkit-box; box-sizing: border-box; min-height: 52px; margin-right: calc(var(--cq-deploy-w) + 10px);
+    padding-top: 10px; white-space: normal; line-height: 15px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .vb-touch-deploying .cq-deploy[data-belt="true"] .cq-kit-info { margin-right: 0; }
+}
+/* Narrow: three pieces above the four calls. A list takes the width of the belt. */
+@media (max-width: 1023px) {
+  .cq-belt { position: relative; grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .cq-belt-cell { position: static; grid-column: span 3; }
+  .cq-belt-cell:nth-child(-n + 3) { grid-column: span 4; }
+  .cq-belt-place { grid-template-rows: 12px 34px 15px; }
+  .cq-belt-list, .cq-belt-list[data-kind="grenade"], .cq-belt-cell:nth-child(n + 5) .cq-belt-list { right: 0; left: 0; grid-template-columns: 1fr 1fr; width: auto; max-width: none; max-height: 52vh; }
+  .cq-belt-name { font-size: 11px; letter-spacing: 0.4px; }
+  .cq-belt-cell:nth-child(n + 4) .cq-belt-place { padding-inline: 3px; }
+  .cq-belt-cell:nth-child(n + 4) .cq-belt-name { font-size: 10px; letter-spacing: 0; }
+  .cq-belt-item { grid-template-columns: 42px minmax(0, 1fr); gap: 7px; padding: 3px 6px; }
+  .cq-belt-text b { font-size: 11px; letter-spacing: 0.3px; }
+}
+/* Phone landscape: the strip is a scrolling column of its own, so a list lies over the whole screen. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .cq-belt { gap: 4px; }
+  .cq-belt-place { grid-template-rows: 12px 24px 14px; gap: 2px; padding: 4px; }
+  .cq-belt-label { font-size: 9px; letter-spacing: 1px; }
+  .cq-belt-list, .cq-belt-list[data-kind="grenade"], .cq-belt-cell:nth-child(n + 5) .cq-belt-list { position: fixed; inset: 64px max(12px, env(safe-area-inset-right)) auto max(12px, env(safe-area-inset-left));
+    grid-template-columns: repeat(4, minmax(0, 1fr)); max-height: calc(100vh - 150px); }
+}
+/* Both tabs, the level and three saved loadouts in one line of a phone. */
+@media (max-width: 700px), (orientation: landscape) and (max-height: 500px) {
+  .cq-deploy[data-belt="true"] .cq-deploy-tabs { gap: 12px; }
+  .cq-deploy[data-belt="true"] .cq-deploy-tab { letter-spacing: 1.5px; }
+  .cq-deploy[data-belt="true"] :is(.cq-deploy-tab-level, .cq-belt-saves span) { display: none; }
+}
+
 /* ------------------------------------------------- kill feed + hitmarks */
 .kf-vehicle-icon { width: 26px; height: 18px; color: currentColor; }
 .kf-weapon-vehicle, .kf-weapon .kf-vehicle-icon { color: #ffd59a; }

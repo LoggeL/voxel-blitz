@@ -1,5 +1,5 @@
 import { KIT_IDS } from '../../../shared/conquest-contract.js';
-import { botSquadKit, kitUnlockLevel, kitUnlocked, normalizeGadget as kitGadgetIndex } from '../../../shared/conquest-kits.js';
+import { botSquadKit, loadoutUnlockLevel, normalizeGadget as kitGadgetIndex, normalizeVariant as kitVariant } from '../../../shared/conquest-kits.js';
 import { vehicleDef } from '../../../shared/vehicles.js';
 import {
   deployOptions,
@@ -16,7 +16,8 @@ const DEFAULT_KIT = KIT_IDS[0];
 const round2 = n => Math.round(n * 100) / 100;
 
 export function normalizeKit(kit) { return KIT_IDS.includes(kit) ? kit : DEFAULT_KIT; }
-export function normalizeVariant(variant) { return variant === 1 ? 1 : 0; }
+/** The kit's own primary 0 or 1, or an Invasion belt (shared/conquest-kits.js beltOf). */
+export function normalizeVariant(variant) { return Number.isInteger(variant) ? kitVariant(variant) : 0; }
 /** Gadget choice of a kit (0 default: the Engineer's AT launcher; 1 the STINGER; 2 the FPV drone). */
 export function normalizeGadget(kit, gadget) { return kitGadgetIndex(normalizeKit(kit), gadget === 1 || gadget === 2 ? gadget : 0); }
 /**
@@ -27,9 +28,9 @@ export function careerLevelOf(entity) {
   const level = Number(entity?.careerLevel);
   return Number.isFinite(level) && level >= 1 ? Math.trunc(level) : 1;
 }
-/** True when `entity` may deploy with `kit` (bots always may). */
-export function mayUseKit(entity, kit) {
-  return !!entity?.bot || kitUnlocked(kit, careerLevelOf(entity));
+/** True when `entity` may deploy with `kit` and what `variant` adds to it (bots always may). */
+export function mayUseKit(entity, kit, variant = 0) {
+  return !!entity?.bot || careerLevelOf(entity) >= loadoutUnlockLevel(kit, variant);
 }
 
 /**
@@ -65,7 +66,7 @@ export class DeploySystem {
     const id = String(playerId);
     let state = this.states.get(id);
     if (!state) {
-      state = { choice: null, lastValid: null, kit: DEFAULT_KIT, variant: 0, gadget: 0, resolved: null, spawnedAt: null };
+      state = { choice: null, lastValid: null, kit: DEFAULT_KIT, variant: 0, gadget: 0, resolved: null, spawnedAt: null, calls: null };
       this.states.set(id, state);
     }
     return state;
@@ -80,10 +81,10 @@ export class DeploySystem {
    */
   enforceKitGate(entity) {
     const state = entity ? this.states.get(String(entity.id)) : null;
-    if (!state || mayUseKit(entity, normalizeKit(state.kit))) return false;
+    if (!state || mayUseKit(entity, normalizeKit(state.kit), state.variant)) return false;
     state.kit = DEFAULT_KIT; state.variant = 0; state.gadget = 0;
-    if (state.lastValid && !mayUseKit(entity, normalizeKit(state.lastValid.kit))) state.lastValid = { ...state.lastValid, kit: DEFAULT_KIT, variant: 0, gadget: 0 };
-    if (state.choice && !mayUseKit(entity, normalizeKit(state.choice.kit))) state.choice = { ...state.choice, kit: DEFAULT_KIT, variant: 0, gadget: 0 };
+    if (state.lastValid && !mayUseKit(entity, normalizeKit(state.lastValid.kit), state.lastValid.variant)) state.lastValid = { ...state.lastValid, kit: DEFAULT_KIT, variant: 0, gadget: 0 };
+    if (state.choice && !mayUseKit(entity, normalizeKit(state.choice.kit), state.choice.variant)) state.choice = { ...state.choice, kit: DEFAULT_KIT, variant: 0, gadget: 0 };
     return true;
   }
 
@@ -141,8 +142,8 @@ export class DeploySystem {
     const variant = normalizeVariant(intent?.variant);
     const gadget = normalizeGadget(kit, intent?.gadget);
     // Level-gated kits: the career level the server holds decides, never the client.
-    if (!mayUseKit(entity, kit)) {
-      policy._emit('deploy_refused', { id: String(entity.id), reason: 'locked', kit, level: kitUnlockLevel(kit) });
+    if (!mayUseKit(entity, kit, variant)) {
+      policy._emit('deploy_refused', { id: String(entity.id), reason: 'locked', kit, level: loadoutUnlockLevel(kit, variant) });
       return false;
     }
     const check = this.validate(entity, intent?.spawn);
@@ -153,7 +154,8 @@ export class DeploySystem {
     state.kit = kit;
     state.variant = variant;
     state.gadget = gadget;
-    state.choice = { spawn: intent.spawn, kit, variant, gadget };
+    // `calls`: the support calls of an Invasion loadout, for the next life (the present body keeps its own).
+    state.choice = { spawn: intent.spawn, kit, variant, gadget, ...(intent.calls ? { calls: intent.calls } : {}) };
     state.lastValid = state.choice;
     return true;
   }
@@ -213,7 +215,7 @@ export class DeploySystem {
     const resolved = state.resolved && state.resolved.at === this.policy.now ? state.resolved : null;
     state.resolved = null;
     state.choice = null;
-    if (resolved) { state.kit = resolved.kit; state.variant = resolved.variant; state.gadget = resolved.gadget ?? 0; }
+    if (resolved) { state.kit = resolved.kit; state.variant = resolved.variant; state.gadget = resolved.gadget ?? 0; state.calls = resolved.calls ?? state.calls; }
     return resolved;
   }
 
@@ -330,9 +332,9 @@ export class DeploySystem {
   _resolve(entity, choice) {
     const policy = this.policy;
     // A remembered kit the player may not use (a taken-over bot's unlock kit) falls back to the default.
-    const kit = mayUseKit(entity, normalizeKit(choice.kit)) ? normalizeKit(choice.kit) : DEFAULT_KIT;
+    const kit = mayUseKit(entity, normalizeKit(choice.kit), choice.variant) ? normalizeKit(choice.kit) : DEFAULT_KIT;
     const base = { kit, variant: kit === normalizeKit(choice.kit) ? normalizeVariant(choice.variant) : 0,
-      gadget: kit === normalizeKit(choice.kit) ? normalizeGadget(kit, choice.gadget) : 0, at: policy.now };
+      gadget: kit === normalizeKit(choice.kit) ? normalizeGadget(kit, choice.gadget) : 0, calls: choice.calls ?? null, at: policy.now };
     const check = this.validate(entity, choice.spawn);
     if (!check.ok) return { ...base, ok: false, reason: check.reason };
     if (check.kind === 'hq') return { ...base, ok: true, reason: null, kind: 'hq', id: null, seatId: null, point: this._hqPoint(entity, entity.lastSpawnIndex) };

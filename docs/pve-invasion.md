@@ -30,9 +30,7 @@ Tasten (Standardbelegung):
 | T | Im Baumodus: anvisiertes Bauwerk reparieren |
 | X halten | Im Baumodus: anvisiertes Bauwerk verkaufen |
 | Esc oder Rechtsklick | Baumodus oder Zielen abbrechen |
-| 5 / 6 / 7 | Außerhalb des Baumodus: AIRSTRIKE / ORBITAL LANCE / RESUPPLY |
-| 8 / 9 / 0 | Außerhalb des Baumodus: SENTRY POD / NAPALM RUN / EMP STRIKE |
-| - (Bindestrich) | Hotbar umblättern: BELL DROP / FREIGHT 404 / DECOY REGIMENT / HORNETS |
+| 5 / 6 / 7 / 8 | Außerhalb des Baumodus: die vier Abrufe der eigenen [Ausrüstung](#ausrüstung) |
 | I | GRAND BERTHA richten, sobald sie geladen ist |
 | P | Bereit (beendet den Aufbau früher) |
 | O | Tutorial ein-/ausblenden |
@@ -68,6 +66,30 @@ bis am Ende ein 24 Meter hoher Titan über die Karte läuft.
   (Gegner näher als 22 m) bleibt Spawn, solange mindestens zwei Punkte 8 m Abstand
   haben; erst dann geht es eine Linie nach Westen. Jedes Leben beginnt auf dem
   Standard "FRONT LINE", auch nach Ablauf des Deploy-Timers.
+
+## Ausrüstung
+
+Der Einsatzbildschirm zeigt in Invasion statt der Klassen einen Gürtel mit sieben Plätzen. Er gilt ab dem nächsten Leben,
+wer wiederbelebt wird, behält den alten. Tabellen und Regeln: `shared/invasion/loadout.js`.
+
+| Platz | Auswahl |
+| --- | --- |
+| PRIMARY | alle dreizehn Hauptwaffen, auch zusammen mit fremdem Gerät |
+| GRENADES | drei Stück einer Sorte: Frag, Pulse, Molotov, Claymore, AT Mine oder Smoke |
+| GEAR | RX-8 HAVOC, AX-9 STINGER, FPV DRONE (reparieren alle drei), MEDICAL CRATE (wiederbeleben, heilen), AMMO CRATE, M-81 MORTAR, SPAWN BEACON, ADRENALINE, FIRE SUIT, ORDNANCE BELT |
+| CALL 1 bis 4 | vier der zehn [Support-Abrufe](#support-abrufe) |
+
+- GEAR ist eine Conquest-Klasse mit einem ihrer Geräte (`kit`, `gadget`), alles Übrige am Verhalten kommt von dort.
+  MOTION SENSOR, GHOST und OVERWATCH fehlen: Sie wirken nur gegen Soldaten.
+- ADRENALINE zahlt hier auch für Maschinen, höchstens alle 20 s.
+- Stufen wie in Conquest: Eine Waffe öffnet mit der frühesten Klasse, die sie trägt. Der Server prüft das bei jedem Einsatz.
+- Drei Ausrüstungen bleiben im Browser gespeichert (`vb-invasion-loadouts`).
+- In der Liste der Rufe steht, wer im Team einen Ruf schon dabeihat. Vorrat und Abklingzeiten gehören weiter dem Team.
+- Tasten: Q / E wechseln den Platz, Pfeile links / rechts das Stück, 1 bis 3 die Ausrüstung. Controller: LT / RT, LB / RB und X.
+- Übertragung: `deploy.loadout = {primary, grenade, calls}`. Der Server macht daraus eine `variant` ab 2
+  (`beltVariant` in `shared/conquest-kits.js`), damit Nachschub, Beutel und Wiederbelebung nichts Neues lernen müssen.
+  Andere Modi ignorieren das Feld. `match.conquest.invasion.belts` nennt die Rufe jedes Menschen.
+- Verbündete Bots behalten ihre Klassen.
 
 ## Linien (West nach Ost)
 
@@ -437,7 +459,8 @@ Zahlen: `BARRAGE` in `server/modes/conquest/invasion/barrage.js`.
 
 ## Support-Abrufe
 
-Sechs Abrufe, bezahlt aus der Teamkasse.
+Zehn Abrufe, bezahlt aus der Teamkasse; jeder Soldat hat vier davon dabei ([Ausrüstung](#ausrüstung)).
+BELL DROP, FREIGHT 404, DECOY REGIMENT und HORNETS stehen in [invasion-extras/calls.md](invasion-extras/calls.md).
 
 | Abruf | Supply | Abklingzeit | Wirkung |
 | --- | ---: | ---: | --- |
