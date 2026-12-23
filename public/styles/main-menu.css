@@ -52,9 +52,9 @@
 #menu .vb-menu-primary .vb-quick-box .vb-action-hint { color: #34220c; font-weight: 700; }
 #menu .vb-menu-primary :is(.vb-quick-box,.vb-create-box)::after { display: none; }
 /* The row of modes hangs under the button (ui/quick-modes.js, design docs/design/nine/quick-a). */
-#menu .vb-quick-box.has-modes { --quick-modes: 50px; }
-#menu .vb-menu-primary .vb-quick-box.has-modes .vb-action-hint { bottom: calc(13px + var(--quick-modes)); }
-#menu .vb-quick-box.has-modes .vb-action-icon { top: 21px; height: 31px; }
+#menu .vb-quick-box.with-modes { --quick-modes: 50px; }
+#menu .vb-menu-primary .vb-quick-box.with-modes .vb-action-hint { bottom: calc(13px + var(--quick-modes)); }
+#menu .vb-quick-box.with-modes .vb-action-icon { top: 21px; height: 31px; }
 #menu .vb-quick-modes { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); height: var(--quick-modes); border: 1px solid #8d9aa4; border-top: 0; background: #0a0f13eb; }
 #menu .vb-quick-mode { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; margin: 0; padding: 0 3px; border: 0; border-left: 1px solid #8d9aa459; background: none; color: #c4cdd3; font: 700 9px/1.1 Arial,sans-serif; letter-spacing: .04em; text-align: center; cursor: pointer; }
 #menu .vb-quick-mode:first-child { border-left: 0; }

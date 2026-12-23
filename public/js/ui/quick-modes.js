@@ -17,7 +17,7 @@ export function buildQuickModes(box, hint) {
   const stored = loadPref(PREF, DEFAULT_QUICK_PLAY);
   const modes = { id: isQuickPlayId(stored) ? stored : DEFAULT_QUICK_PLAY };
   let players = {};
-  box.classList.add('has-modes');
+  box.classList.add('with-modes');
   const row = el('div', 'vb-quick-modes', box);
   row.setAttribute('role', 'radiogroup');
   row.setAttribute('aria-label', 'Quick Play mode');
