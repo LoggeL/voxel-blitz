@@ -47,6 +47,8 @@ export async function readMachine(gl) {
   const facts = quality.deviceFacts?.() ?? { touch: quality.isTouchDevice(), deviceMemory: Number(nav.deviceMemory) || undefined };
   const profile = quality.resolveGraphicsProfile(undefined, facts);
   const performanceMode = (await loadGovernorModule())?.performanceMode() ?? null;
+  // Rough speed of this card by its name, 1 = the reference machine; null when unknown or in a build without the table.
+  const gpuPower = (await import('../engine/gpu-class.js').catch(() => null))?.classifyGpu(raw).power ?? null;
   let battery = null;
   try {
     const state = await nav.getBattery?.();
@@ -57,7 +59,7 @@ export async function readMachine(gl) {
   const height = globalThis.innerHeight || 0;
   const scale = Math.min(pixelRatio, profile.renderScale);
   return {
-    gpu: cleanGpuName(raw), software: isSoftwareRenderer(raw), webgl2: !!gl, integratedGpu: isIntegratedGpu(raw),
+    gpu: cleanGpuName(raw), software: isSoftwareRenderer(raw), webgl2: !!gl, integratedGpu: isIntegratedGpu(raw), gpuPower,
     cores: nav.hardwareConcurrency || null, memoryGb: nav.deviceMemory || null,
     width, height, pixelRatio, pixels: width * height * scale * scale,
     ...browserAndSystem(nav), touch: facts.touch, battery,

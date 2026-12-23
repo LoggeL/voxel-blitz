@@ -39,7 +39,8 @@ class SystemCheckPanel {
     Object.assign(this, { navigation, opener, match, onApply });
     if (!this.dialog.open) this.dialog.showModal();
     navigation?.open(this, () => this.close());
-    if (this.report) this._showResult(); else this._showIdle();
+    // In a match a result from the menu is old news; what counts there is the recording.
+    if (this.report && (!match || this.report.match)) this._showResult(); else this._showIdle();
     if (!this.polling) { this.polling = true; this._pollPad(); }
     return this;
   }

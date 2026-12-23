@@ -81,22 +81,29 @@ export function createWorkload() {
   };
 }
 
-/** Median ms of one round. `pause` hands the page back between slices; at least `minRounds` rounds however slow. */
+/**
+ * Median ms of one round, and `swing`: how much longer the average slice of about 12 ms took per round than the quickest
+ * tenth. A weak processor is slow every time; one that other programs use is slow now and then. `pause` hands the page back between slices; at least
+ * `minRounds` rounds however slow.
+ */
 export async function measureProcessor({ now, pause, ms = 3600, minRounds = 12, signal = null }) {
   const run = createWorkload();
   const started = now();
-  const times = [];
+  const times = [], slices = [];
   let sink = 0;
   while (!signal?.aborted && (now() - started < ms || times.length < minRounds)) {
-    const sliceStart = now();
+    const sliceStart = now(), before = times.length;
     do {
       const from = now();
       sink += run();
       times.push(now() - from);
     } while (now() - sliceStart < 12);
+    slices.push((now() - sliceStart) / (times.length - before));
     await pause();
   }
   // The first rounds only warm the compiler.
   const settled = times.slice(Math.floor(times.length / 3)).sort((a, b) => a - b);
-  return { workMs: settled[Math.floor(settled.length / 2)], rounds: times.length, sink };
+  const steady = slices.slice(Math.floor(slices.length / 3)).sort((a, b) => a - b);
+  const mean = steady.reduce((sum, value) => sum + value, 0) / steady.length, quick = steady[Math.floor(steady.length / 10)];
+  return { workMs: settled[Math.floor(settled.length / 2)], swing: quick > 0 ? mean / quick : 1, rounds: times.length, sink };
 }

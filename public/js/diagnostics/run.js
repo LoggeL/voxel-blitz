@@ -114,8 +114,8 @@ export async function runSystemCheck({ signal, onProgress = () => {}, build = ''
   });
   releaseBenchContext(gl);
   if (!inMatch) await part('processor', async () => {
-    const { workMs } = await measureProcessor({ now, pause, signal });
-    report.processor = { workMs, waveMs: estimateProcessor(workMs) };
+    const { workMs, swing } = await measureProcessor({ now, pause, signal });
+    report.processor = { workMs, swing, waveMs: estimateProcessor(workMs) };
   });
   await part('connection', async () => { Object.assign(report, await measureLink(signal)); });
   onProgress(1, 'Done');

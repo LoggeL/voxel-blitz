@@ -262,11 +262,10 @@
 @media (min-width: 461px) and (max-width: 640px) and (max-height: 500px) {
   #settings-overlay .vb-settings-tab { font-size: 10px; }
 }
-/* On short desktops SYSTEM CHECK takes the place of the decorative SETTINGS marker, and Conquest's RESPAWN takes
-   that of SYSTEM CHECK, so the rail still fits without scrolling. The CONNECTION tab always has the entry too. */
+/* On short desktops the decorative SETTINGS marker makes room, so RESPAWN and SYSTEM CHECK fit without scrolling.
+   Phones that are too small for the entry still have it in the CONNECTION tab. */
 @media (min-width: 761px) and (max-height: 880px) {
-  #settings-overlay .vb-pause-rail > .vb-pause-nav-current,
-  #settings-overlay .vb-pause-rail:has(> .vb-respawn-btn:not([hidden])) > .vb-check-open-btn { display: none; }
+  #settings-overlay .vb-pause-rail > .vb-pause-nav-current { display: none; }
 }
 @media (max-width: 760px) and (max-height: 700px), (max-height: 420px) {
   #settings-overlay .vb-pause-rail > .vb-check-open-btn { display: none; }

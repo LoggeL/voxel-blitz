@@ -162,6 +162,7 @@ export async function measureGraphics(gl, { width, height, now, pause, signal })
     return synced(work, count);
   };
 
+  let swing = 1;
   /** ms per unit of `work`: double the amount until it is measurable, then the middle of several runs. */
   const cost = async (work, { max, ms, sync = false }) => {
     const until = now() + ms;
@@ -176,7 +177,10 @@ export async function measureGraphics(gl, { width, height, now, pause, signal })
     if (!samples.length) samples.push(value / count);
     // The later runs count: cards raise their clock only after some work.
     const late = samples.slice(Math.floor(samples.length / 2)).sort((a, b) => a - b);
-    return late[Math.floor(late.length / 2)];
+    const middle = late[Math.floor(late.length / 2)], quick = late[Math.floor(late.length / 10)];
+    // The same step again and again: a card nobody else uses needs the same time for it.
+    if (late.length >= 5 && quick > 0) swing = Math.max(swing, late.reduce((sum, value) => sum + value, 0) / late.length / quick);
+    return middle;
   };
 
   if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('benchmark target incomplete');
@@ -188,5 +192,5 @@ export async function measureGraphics(gl, { width, height, now, pause, signal })
   const drawMs = await cost(draws, { max: 128, ms: 1200, sync: true });
   if (signal?.aborted) return null;
   if (gl.isContextLost()) throw new Error('graphics context lost');
-  return { fillMs: layerMs / (w * h / 1e6), triMs: patchMs / (GRID * GRID * 2 / 1e6), drawMs: drawMs * 20, method, width: w, height: h };
+  return { fillMs: layerMs / (w * h / 1e6), triMs: patchMs / (GRID * GRID * 2 / 1e6), drawMs: drawMs * 20, swing, method, width: w, height: h };
 }

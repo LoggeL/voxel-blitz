@@ -81,9 +81,20 @@ assert.equal(check(sample({ graphics: gpu(3), match: match(14, { scriptMs: 9 }) 
 assert.equal(check(sample({ match: match(60) })).limit, 'none');
 assert.equal(check(sample({ match: match(30, { capFps: 30 }) })).limit, 'none', 'a chosen cap is not a stall');
 // With the load governor's own word (GPU timer) the script share no longer decides; its MAX mode is offered once.
-const governed = check(sample({ machine: { performanceMode: 'auto', hasMinimum: true, tier: 'low' }, match: match(20, { scriptMs: 9, worst: { fps: 12, scriptMs: 14, loadLevel: 1, limit: 'processor' } }) }));
+const governed = check(sample({ processor: cpu(3), machine: { performanceMode: 'auto', hasMinimum: true, tier: 'low' }, match: match(20, { scriptMs: 9, worst: { fps: 12, scriptMs: 14, loadLevel: 1, limit: 'processor' } }) }));
 assert.equal(governed.limit, 'processor');
 assert.deepEqual(governed.actions.slice(0, 2), ['tier=minimum', 'performance=max']);
+// Busy is not weak: repeats that swing, a card far below its name, or a match far below what the check just measured.
+const busyPc = check(sample({ processor: { ...cpu(2), swing: 2.6 }, graphics: { ...gpu(1.1), swing: 1.1 } }));
+assert.equal(busyPc.limit, 'busy');
+assert.deepEqual(busyPc.actions, [], 'no setting is at fault');
+assert.equal(check(sample({ processor: { ...cpu(2), swing: 1.2 } })).limit, 'processor', 'slow every time is weak');
+const busyCard = sample({ graphics: gpu(6), machine: { gpu: 'Apple M5 Pro', os: 'macOS', gpuPower: 1 } });
+assert.equal(check(busyCard).sign, 'card');
+assert.equal(check({ ...busyCard, machine: { ...busyCard.machine, gpuPower: 0.2 } }).limit, 'graphics', 'a small card is simply slow');
+const slowNight = check(sample({ processor: cpu(1), link: line(20), match: match(9, { pingMs: 21, scriptMs: 30, worst: { fps: 5, scriptMs: 60 } }) }));
+assert.deepEqual([slowNight.limit, slowNight.sign], ['busy', 'match']);
+assert.equal(check(sample({ processor: { ...cpu(0.6), swing: 3 }, match: match(60) })).limit, 'none', 'nobody asks why a smooth game is smooth');
 // A recording without a check before it: no estimates, the match alone decides.
 const recorded = check(sample({ graphics: null, processor: null, link: null, match: match(10, { scriptMs: 76, recorded: true }) }));
 assert.deepEqual([recorded.limit, recorded.actions[0]], ['processor', 'tier=low']);

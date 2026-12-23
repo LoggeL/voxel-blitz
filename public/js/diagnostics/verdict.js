@@ -26,6 +26,13 @@ export const LIMITS = Object.freeze({
   serverLate: Object.freeze({ good: 17, bad: 45 }),
   /** Frames per second an idle page gets. Browsers in power saving stop at 30. */
   idleHz: 35,
+  /**
+   * Signs of other programs on the same computer, as factors. `swing`: average over quickest repeat of one benchmark
+   * step (a first guess, not calibrated yet). `card`: measured over expected cost for a card of this name; names are only
+   * good for about a factor of two. `match`: FPS the benchmark promises over FPS of the worst ten seconds; the bench with
+   * the CPU slowed 4x missed the promise by up to 3.1 (MEDIUM: 4.1 instead of 12.8), and that is weak, not busy.
+   */
+  busy: Object.freeze({ swing: 1.8, card: 3, match: 4 }),
   /** ms of ping that only exist inside the page before the check says so. */
   pageDelay: 80,
 });
@@ -121,6 +128,28 @@ function matchCulprit(report, ratings) {
   // Little script and a graphics card that has room: the rest is browser work on the same thread.
   if (ratings.graphics === 0 && ratings.processor > 0) return 'processor';
   return 'graphics';
+}
+
+/** Why this computer looks busy rather than weak, as a sentence, or null. */
+function busySign(report) {
+  const { machine, graphics, processor, match } = report;
+  const { busy } = LIMITS;
+  const times = (n) => (n >= 9.5 ? int(n) : n.toFixed(1).replace(/\.0$/, ''));
+  const swings = [['processor', processor?.swing], ['graphics card', graphics?.swing]].filter(([, swing]) => swing >= busy.swing).sort((a, b) => b[1] - a[1]);
+  if (swings.length) return { sign: 'swing', text: `The same small test took the ${swings[0][0]} ${times(swings[0][1])} times as long on average as at its quickest. A weak computer is slow every time; this one is being used by something else.` };
+  if (graphics && machine.gpuPower > 0) {
+    const own = estimateGraphics({ fillMs: REFERENCE.fillMs / machine.gpuPower, triMs: REFERENCE.triMs / machine.gpuPower, drawMs: REFERENCE.drawMs }, machine);
+    const slower = graphics.waveMs.low / own.low;
+    if (slower >= busy.card) return { sign: 'card', text: `The graphics card is about ${times(slower)} times slower right now than a ${machine.gpu} should be. Most likely another program is using it.` };
+  }
+  if (match && graphics && processor) {
+    const promised = Math.min(waveFps(graphics.waveMs[machine.tier], LIMITS.graphics), waveFps(processor.waveMs[machine.tier], LIMITS.processor), match.capFps || 60);
+    const low = match.worst ?? match;
+    if (promised >= low.fps * busy.match && promised >= match.fps * 2) {
+      return { sign: 'match', text: `Right now this computer is good for about ${int(promised)} FPS in a big wave, but the worst ten seconds of your last match had ${int(low.fps)}. Most likely another program was using it then.` };
+    }
+  }
+  return null;
 }
 
 const action = (id, value, label) => ({ id, value, label });
@@ -224,8 +253,16 @@ export function judge(report) {
   const matchText = blamed === limit ? `In the worst ten seconds of your last match the game drew ${int(low.fps)} FPS` : '';
   const expect = (value, limits) => `Expect about ${fpsText(value, limits)} FPS in a big wave on ${tier}${size}.`;
   const pingText = pageWait ? ` The ping of ${int(pageWait.pingMs)} ms comes from that too: ${pageWait.lineMs === null ? '' : `the line answers in ${int(pageWait.lineMs)} ms, `}the rest is replies waiting for this computer.` : '';
+  const busy = limit === 'graphics' || limit === 'processor' ? busySign(report) : null;
   let result;
-  if (limit === 'graphics') {
+  if (busy) {
+    const tool = machine.os === 'Windows' ? 'Task Manager (Ctrl+Shift+Esc)' : machine.os === 'macOS' ? 'Activity Monitor' : '';
+    result = done('busy', 'OTHER PROGRAMS KEEP THIS COMPUTER BUSY', busy.text + pingText, [
+      { text: `Close other games, videos, streams, downloads and browser tabs.${tool ? ` ${tool} shows what uses the processor and the graphics card.` : ''}` },
+      { text: 'Then run this check again. Only if the result stays the same is the computer itself too slow.' },
+      { text: machine.battery && !machine.battery.charging ? 'Plug in the charger. Laptops slow down on battery.' : 'A hot computer slows itself down as well: keep the vents free.' }]);
+    result.sign = busy.sign;
+  } else if (limit === 'graphics') {
     const text = matchText ? `${matchText}, and the game's script was not the reason.` : expect(graphics.waveMs[machine.tier], LIMITS.graphics);
     result = done(limit, strained ? 'BIG WAVES PUSH YOUR GRAPHICS CARD' : 'YOUR GRAPHICS CARD IS THE LIMIT', text + pingText, computerSteps(report, limit, ratings));
   } else if (limit === 'processor') {
@@ -304,6 +341,7 @@ export function formatReport(report, verdict = judge(report)) {
   const num = (n, digits = 0) => (finite(n) ? Number(n.toFixed(digits)) : undefined);
   const compact = JSON.stringify({ v: 1, b: report.build || undefined, lim: verdict.limit, sec: verdict.second || undefined,
     t: machine.tier, pref: machine.preference, pm: machine.performanceMode || undefined, hz: num(machine.refreshHz), c: machine.cores,
+    by: verdict.sign, sw: graphics || processor ? [num(processor?.swing, 1), num(graphics?.swing, 1)] : undefined, gp: machine.gpuPower ?? undefined,
     g: graphics ? [...TIERS.map(tier => num(graphics.waveMs[tier], 1)), graphics.method] : undefined,
     p: num(processor?.waveMs?.[machine.tier], 1),
     n: link ? [num(link.medianMs), num(link.p95Ms), num(link.pageMs), link.late || 0, link.lost || 0, link.sent, num(link.downMbit, 1)] : undefined,
