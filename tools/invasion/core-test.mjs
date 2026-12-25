@@ -326,6 +326,8 @@ let shooter;
   w.run(100);
   w.policy.waves.jump(INVASION_RULES.waves, w.game.now);
   w.policy.waves.queue = [];
+  // The battleship has a test of its own (x-flagship-test.mjs).
+  w.policy.extras.module('flagship').skip();
   w.run(300);
   w.policy.invasionAction(w.game.entities.get('v1'), { type: 'x', id: 'encore', verb: 'vote', args: ['home'] });
   w.run(1700);

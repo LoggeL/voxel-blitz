@@ -10,12 +10,17 @@ export const STEPS = Object.freeze([
   { id: 'build', title: 'Open build mode', how: Object.freeze({
     keyboard: line('Press ', b('buy'), ' inside your line.'),
     touch: line('Tap ', k('BUILD'), ' inside your line.'),
-    pad: line('Press ', k('D-PAD \u2192'), ' inside your line.'),
+    pad: line('Press ', k('D-PAD \u2191'), ' inside your line.'),
   }) },
   { id: 'wall', title: 'Place a wall', how: Object.freeze({
     keyboard: line('Pick a wall, aim at the ground, ', k('LMB'), '. ', b('reload'), ' rotates.'),
     touch: line('Pick a wall, aim at the ground, tap ', k('PLACE'), '.'),
     pad: line('Pick a wall, aim at the ground, pull ', k('RT'), '.'),
+  }) },
+  { id: 'module', title: 'Upgrade a gun', how: Object.freeze({
+    keyboard: line('In build mode, aim at a finished gun: ', b('grenade'), ' or ', b('grenadeType'), ' fits a module.'),
+    touch: line('In build mode, aim at a finished gun and tap a module.'),
+    pad: line('In build mode, aim at a finished gun and press ', k('D-PAD \u2192'), '.'),
   }) },
   { id: 'ready', title: 'Press ready', how: same('Done building? ', k('READY'), ' starts the next wave sooner.') },
   { id: 'core', title: 'Kill through the orange core', how: same('Shoot the glowing orange spot. It ignores armor. Some sit on the back.') },

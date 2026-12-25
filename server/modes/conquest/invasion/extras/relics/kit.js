@@ -88,7 +88,7 @@ export function createKit(policy) {
     stagger(u, ms, everyMs) {
       if (u.def.boss || !u.alive || kit.now < (rested.get(u) ?? 0)) return false;
       rested.set(u, kit.now + everyMs);
-      u.api.stagger(u, ms);
+      u.api.jolt(u, ms);
       return true;
     },
   };

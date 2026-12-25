@@ -2,6 +2,8 @@
 // in front of the command post, with the middle of each lane left open for hulls. It costs nothing, sells for
 // nothing and has less health than what the soldiers build (`strength`). At the start of every build phase the
 // engineers put back what is missing, wherever the soldiers have not built something else or cleared it away.
+// The lines further back were dug in long ago: they come with a few guns as well (`redoubt`). Those are laid once
+// and blown up when the line falls.
 //
 // The Choir hates it: during an assault a few units of the column leave the march as wrecking parties and tear
 // down the belt, and any sandbags, wire and traps of the soldiers near it. The wrecker's order is
@@ -14,10 +16,12 @@ import { SQUAD_WRECKERS } from './wreckers.js';
 
 export const FIELDWORKS = Object.freeze({
   /** Share of the catalog health. */
-  strength: Object.freeze({ sandbags: 0.6, wire: 0.7, traps: 0.35 }),
+  strength: Object.freeze({ sandbags: 0.6, wire: 0.7, traps: 0.35, mgturret: 0.8, atturret: 0.8 }),
   stepMs: 110,
   /** [kind, metres from the post along the lane, metres beside the middle of the lane]; laid on both sides. */
   belt: Object.freeze([['sandbags', 21, 6], ['wire', 32, 5.5], ['wire', 32, 10], ['traps', 44, 7.5]]),
+  /** [from line, kind, metres along, metres beside, lanes]: one gun per lane named, for a team that had to run. */
+  redoubt: Object.freeze([[2, 'mgturret', 15, 7, ['north', 'center', 'south']], [3, 'atturret', 12, 9, ['center']], [4, 'atturret', 13, 10, ['north', 'south']]]),
   shifts: Object.freeze([0, 2, -2, 4, -4]), aside: Object.freeze([0, 1, 2, 3]),
   /** Metres that stay free around posts, deploy points and vehicle pads; half the width of the open lane. */
   clear: Object.freeze({ post: 9, deploy: 7, pad: 9, lane: 3.2 }),
@@ -111,6 +115,11 @@ export function createFieldworks(policy) {
       belts.set(line.n, belt = []);
       for (const l of line.def.lanes ?? []) {
         const lane = laneFrom(l.points, line.def.post);
+        // The guns first: whoever falls back to this line needs them before the wire.
+        for (const [from, kind, along, beside, lanes] of F.redoubt) if (line.n >= from && lanes.includes(l.id)) queue.unshift(() => {
+          const piece = survey(line, lane, [kind, along, beside], l.id === 'north' ? 1 : -1) ?? survey(line, lane, [kind, along, beside], l.id === 'north' ? -1 : 1);
+          if (piece) belt.push(Object.assign(piece, { once: true }));
+        });
         for (const spec of F.belt) for (const side of [-1, 1]) queue.push(() => { const piece = survey(line, lane, spec, side); if (piece) belt.push(piece); });
       }
       return;
@@ -120,8 +129,16 @@ export function createFieldworks(policy) {
       queue.push(() => {
         const s = piece.id ? structures().get(piece.id) : null;
         if (s) { if (s.hp < s.maxHp || s.gone.size) structures().repair(s.id, s.maxHp); }
-        else lay(piece);
+        else if (!piece.once) lay(piece);
       });
+    }
+  }
+
+  /** The guns of the lines before `n` are blown up by their crews: none goes on shooting behind the Choir's back. */
+  function spike(n) {
+    for (const [m, belt] of belts) for (const piece of belt) {
+      const s = m < n && piece.once && piece.id ? structures().get(piece.id) : null;
+      if (s) structures().damage(s.id, 1e9, null, { x: s.x + 1, z: s.z });
     }
   }
 
@@ -169,7 +186,7 @@ export function createFieldworks(policy) {
       if (!line || line.state === 'lost') return;
       const next = policy.waves.phase;
       // A new front gets its belt at once, whatever the phase; repairs wait for the next build phase.
-      if (line.n !== front) { front = line.n; queue = []; order(line); }
+      if (line.n !== front) { front = line.n; queue = []; spike(front); order(line); }
       else if (next !== phase && next === 'build') order(line);
       phase = next;
       if (queue.length && now >= nextAt) { nextAt = now + F.stepMs; queue.shift()(); }

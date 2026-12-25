@@ -1,6 +1,7 @@
 // LOW GRAVITY. Soldiers and machines fall at a third of the usual pull. Light walkers cross the ground in long, slow
 // bounds and clear walls with them; a blast that does not kill one lifts it, and it hangs there turning. A unit in the
-// air cannot dodge, shoots nothing, and takes more damage.
+// air cannot dodge, shoots nothing, and takes more damage. It hangs on the GRAVITY ENGINE (../engine.js): with that gone
+// whatever was up comes down hard, and whoever stood loses its footing.
 import { UNIT_STATE } from '../../../../../../../shared/invasion/wire.js';
 
 const G = 24;
@@ -54,6 +55,17 @@ export function create({ policy, units, api, between, act, common }, def) {
         d._boundAt = now + between(def.bound.everyMs);
         if (u.motion || !walker(u) || (u.state !== UNIT_STATE.MOVE && u.state !== UNIT_STATE.IDLE)) continue;
         bound(u);
+      }
+    },
+    broken() {
+      for (const u of [...units.units.values()]) {
+        if (!walker(u)) continue;
+        if (!FLYING.has(u.motion?.kind)) { api.stagger(u, def.fall.reelMs); continue; }
+        u.motion = null;
+        act(u, false);
+        u.body.markHit(null, [u.x, u.y, u.z], 'he');
+        if (u.body.takeDamage(u.maxHp * def.fall.share, false, null, 'fall')) units.kill(u, { weapon: 'fall' });
+        else api.stagger(u, def.fall.reelMs);
       }
     },
     damage(u, info, value) {

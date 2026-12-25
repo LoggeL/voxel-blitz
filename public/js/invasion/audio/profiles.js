@@ -43,6 +43,9 @@ export const PROFILES = Object.freeze({
   rosary: P(1.7, 'treads', 0, 'treads', 104, 85, { melee: 'ram' }),
   mimic: P(1.1, 'crawl', 0.75, 'servo', 350, 38, { melee: 'bite' }),
   evensong: P(9, 'fly', 0, 'rotor', 46, 260),
+  requiem: P(12, 'fly', 0, 'turbine', 34, 420),
+  gravitor: P(5, 'walk', 0, 'turbine', 40, 260),
+  carillon: P(2.4, 'treads', 0, 'treads', 88, 130, { bell: true }),
   templar: P(1.8, 'walk', 0.85, 'servo', 205, 80),
 });
 

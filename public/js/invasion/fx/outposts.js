@@ -15,10 +15,10 @@
  * An outpost whose keyframes stop without an outpost_down (match reset) fades out silently.
  */
 import * as THREE from '../../vendor/three.module.js';
-import { AMBER, BEAM_H, HALO_Y, HOT, PIPES, VENTS, createAssets, createBuilding, releaseBuilding } from './fabricator/building.js';
+import { AMBER, BEAM_H, HALO_Y, HOT, PIPES, VENTS, VIOLET, createAssets, createBuilding, releaseBuilding } from './fabricator/building.js';
 import { createCollapses } from './fabricator/collapse.js';
 import { createDefenceFx } from './fabricator/dome.js';
-import { createMarkers, shieldText } from './fabricator/markers.js';
+import { createMarkers, engineText, shieldText } from './fabricator/markers.js';
 import { createWrecks } from './fabricator/wreck.js';
 import { viewport } from '../../ui/viewport.js';
 
@@ -66,7 +66,7 @@ export function create(ctx) {
   function createView(key, x, y, z) {
     assets ??= createAssets();
     return Object.assign(createBuilding(assets, group, key, x, y, z), {
-      line: 0, side: '', hp: 1, shown: 1, last: clock, age: 0, fade: 0, flash: 0,
+      line: 0, side: '', hp: 1, shown: 1, lift: 0, last: clock, age: 0, fade: 0, flash: 0,
       seed: random() * Math.PI * 2, smokeT: random(), sparkT: random(), fireT: random(), columnT: random(), popT: 1.5 });
   }
 
@@ -150,11 +150,14 @@ export function create(ctx) {
     view.glowMat.opacity = (0.72 + 0.18 * pulse) * flicker * alive;
     view.glow.scale.setScalar(clamp(dist * 0.075, 10, 34));
     view.discMat.opacity = (0.18 + 0.06 * pulse) * alive;
-    view.beamMat.uniforms.color.value.copy(AMBER).lerp(HOT, d * 0.75);
-    view.beamMat.uniforms.opacity.value = 0.72 * flicker * alive * rise;
+    // The GRAVITY ENGINE hangs over this one: its beacon says so across the map.
+    const engine = ctx.state?.x?.litany?.e === view.key;
+    view.lift += ((engine ? 1 : 0) - view.lift) * Math.min(1, dt * 1.6);
+    view.beamMat.uniforms.color.value.copy(AMBER).lerp(HOT, d * 0.75).lerp(VIOLET, view.lift);
+    view.beamMat.uniforms.opacity.value = (0.72 + 0.28 * view.lift) * flicker * alive * rise;
     view.beamMat.uniforms.time.value = t;
     // Keeps a few pixels of width from across the map without becoming a wall up close.
-    const radius = clamp(dist * 0.0065, 1.1, 4.2);
+    const radius = clamp(dist * 0.0065, 1.1, 4.2) * (1 + 1.1 * view.lift);
     view.beam.scale.set(radius, BEAM_H, radius);
     if (!view.fade && dist < CAPS.range) smoulder(view, dt);
   }
@@ -218,7 +221,7 @@ export function create(ctx) {
       for (const v of views.values()) {
         if (v.fade) continue;
         entries.push({ key: v.key, x: v.x, y: v.y + MARK_Y, z: v.z, hp: v.shown, side: v.side,
-          dim: Number.isFinite(state?.front) && v.line !== state.front, down: false, fade: 1, shield: shieldText(defence.get(v.key), now),
+          dim: Number.isFinite(state?.front) && v.line !== state.front, down: false, fade: 1, shield: shieldText(defence.get(v.key), now), engine: engineText(state, v.key),
           d: eyeDistance(v.x, v.y, v.z) });
       }
       entries.sort((a, b) => (a.dim - b.dim) || (a.d - b.d));

@@ -42,6 +42,8 @@ export function threatScore(u, d, observer, { explosive = false, structures = nu
   if (def.boss && u.state === UNIT_STATE.SPECIAL) weight = 30;
   // A bellringer matters most before it reaches what it wants to blow up.
   if (u.type === 'bellringer' && structures && (structures.anyNear ? structures.anyNear(u.x, u.z, 32) : structures.near(u.x, u.z, 32).length)) weight += 4;
+  // With the dome under it standing nothing gets through (units/behaviors/gravitor.js).
+  if (u.type === 'gravitor') { if (u.state === UNIT_STATE.SPECIAL) return 0; weight = 5; }
   // It has the team's supply on board and is on its way out.
   if (u.type === 'tithe' && u.data?.loot > 0) weight = 6;
   const near = Math.max(0, d - def.radius);
@@ -235,6 +237,7 @@ export function createTargeting(squad) {
         if (policy.outposts?.covers?.(u, observer)) continue;
         const d = Math.hypot(u.x - observer.x, u.z - observer.z);
         const score = threatScore(u, d, observer, opts) * firePlan(u, st, kit, now) * (held === u ? 1.5 : 1);
+        if (!(score > 0)) continue;
         let i = best.length;
         while (i > 0 && best[i - 1].score < score) i--;
         if (i >= keep) continue;

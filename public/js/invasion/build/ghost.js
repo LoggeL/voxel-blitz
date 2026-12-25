@@ -142,6 +142,12 @@ export function createGhost(THREE, root, groundAt) {
   const discGeo = own(new THREE.CircleGeometry(1, 72));
   discGeo.rotateX(-Math.PI / 2);
   const callMats = { ring: fillMat(0xffffff, 0.9, false), disc: fillMat(0xffffff, 0.16, false) };
+  // The ground one order to level it covers (EARTHWORKS.radius).
+  const earth = new THREE.Mesh(ringGeo, fillMat(WORK, 0.85, false));
+  earth.scale.set(4.3, 1, 4.3);
+  earth.renderOrder = 8;
+  earth.visible = false;
+  group.add(earth);
   const target = new THREE.Group();
   target.visible = false;
   group.add(target);
@@ -223,6 +229,11 @@ export function createGhost(THREE, root, groundAt) {
       if (key !== fenceKey) { dropFence(); buildFence(zone, baseY); fenceKey = key; }
       fence.visible = true;
     },
+    /** spot {x, y, z}: the cell the ground is being levelled around, or null. */
+    showEarth(spot) {
+      earth.visible = !!spot;
+      if (spot) earth.position.set(spot.x + 0.5, spot.y + 0.15, spot.z + 0.5);
+    },
     /** cells of the looked-at structure, or null. */
     showFocus(cells, selling) {
       focus.visible = !!cells?.length;
@@ -263,7 +274,7 @@ export function createGhost(THREE, root, groundAt) {
     },
     hide() {
       for (const slot of segments) slot.holder.visible = false;
-      arrow.visible = reach.visible = focus.visible = target.visible = false;
+      arrow.visible = reach.visible = focus.visible = target.visible = earth.visible = false;
       if (fence) fence.visible = false;
     },
     dispose() {

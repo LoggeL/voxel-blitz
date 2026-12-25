@@ -40,8 +40,8 @@ export default {
       const b = d.bombs[d.dropped++], y = ctx.api.groundY(b.x, b.z) + 1.2;
       // A fabricator's BULWARK shoots a few out of the air, its dome takes the ones that fall on it.
       if (ctx.policy.outposts?.stopsBomb(b.x, y, b.z)) continue;
-      // The organ airship is in the way of whatever falls on what it is over.
-      if (ctx.policy.extras?.get('airship')?.stopsBomb(ctx, callerOf(call, ctx), b.x, b.z, { radius: AIRSTRIKE.radius, damage: AIRSTRIKE.damage, key: 'airstrike', style: 'airstrike' })) continue;
+      // A ship of the Choir is in the way of whatever falls on what it is over.
+      if (['airship', 'flagship'].some(id => ctx.policy.extras?.get(id)?.stopsBomb(ctx, callerOf(call, ctx), b.x, b.z, { radius: AIRSTRIKE.radius, damage: AIRSTRIKE.damage, key: 'airstrike', style: 'airstrike' }))) continue;
       blast(ctx, callerOf(call, ctx), b.x, y, b.z, { radius: AIRSTRIKE.radius,
         damage: AIRSTRIKE.damage, key: 'airstrike', style: 'airstrike', terrain: AIRSTRIKE.crater, blocks: AIRSTRIKE.blocks });
     }

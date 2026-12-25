@@ -30,6 +30,8 @@ export const POD_RULES = Object.freeze({
   /** No pod is called this close to a soldier. */
   clearance: 14,
 });
+/** The last wave leaves less air between its pushes (pacing.js ENCORE_PACE, 0..1). */
+const FINALE_PACE = 0.55;
 /** Units of a shut side come in from the back centre: at most this far east of the front post. */
 const BACK_REACH = 215;
 
@@ -191,6 +193,9 @@ export class Director {
       allies: this.policy.allyCount?.() ?? 0, budget: this.policy.difficultyRules?.budget ?? 1, spec: this._spec(wave),
     });
     this.policy.extras?.call('onPlan', plan);
+    // Last: what the Choir has learned, then how hard it leans on this line (lessons.js, tide.js).
+    this.policy.lessons?.shape(plan);
+    this.policy.tide?.shape(plan);
     return plan;
   }
 
@@ -229,6 +234,8 @@ export class Director {
     this.ready.clear();
     this.policy.lines?.onBuildStart?.();
     this.policy.fx.push(['wave', this.wave + 1, 'build']);
+    this.policy.tide?.onBuild(this.plan);
+    this.policy.lessons?.onBuild(this.plan);
     this.policy.extras?.call('onWave', this.wave + 1, 'build');
   }
 
@@ -243,7 +250,8 @@ export class Director {
     this.total = this.queue.length;
     this.pods = [];
     this.pacing.startWave(this.wave, waveBudget(this.wave, this.policy.humanCount(), this.policy.allyCount?.() ?? 0,
-      INVASION_RULES, this.policy.difficultyRules?.budget ?? 1), encorePace(this.wave));
+      INVASION_RULES, this.policy.difficultyRules?.budget ?? 1),
+      Math.max(encorePace(this.wave), this.policy.tide?.pace ?? 0, this.wave === INVASION_RULES.waves ? FINALE_PACE : 0));
     // Ahead of time, so the way from the back is mapped when the big one steps out.
     const back = this.policy.layout?.bossEntry;
     if (this.policy.units?.nav) this.policy.units.nav.entry = null;
@@ -274,6 +282,8 @@ export class Director {
     if (index > 0) this._planPods(push);
     this.nextGroupAt = this.pushAt;
     this.blockedSince = null;
+    this.policy.tide?.called(push, this.pushAt);
+    this.policy.roadcrew?.called(push, this.pushAt);
     this.policy.fx.push(['push', index + 1, this.plan.pushes.length, push.sides, Math.round(this.pushAt - now)]);
   }
 
@@ -430,14 +440,19 @@ export class Director {
       this.nextGroupAt = Math.max(this.nextGroupAt, this.holdUntil);
     } else if (this.phase === 'build' && this.phaseEndsAt !== null) {
       this.phaseEndsAt = Math.max(this.phaseEndsAt, now + INVASION_RULES.build.fallbackWindowMs);
+      this._replan();
     }
   }
+
+  /** The front moved during a build phase: the forecast has to be the one of the new front. */
+  _replan() { if (this.plan) this.plan = this._plan(this.wave + 1); }
 
   /** A lost line was retaken: leave time to build on it, and ask for READY again. */
   onReclaim(now) {
     if (this.phase !== 'build') return;
     this.phaseEndsAt = Math.max(this.phaseEndsAt, now + INVASION_RULES.build.reclaimWindowMs);
     this.ready.clear();
+    this._replan();
   }
 
   markReady(id) {
@@ -509,7 +524,11 @@ export class Director {
     }
     if (this.pods.length || this.podUnits > 0) { this.activeAt = this.hitAt = now; return null; }
     if (units.mobileCount > 0) { this._unstall(now); return null; }
+    // Something that is no unit of the wave may still have to come down (extras/flagship).
+    if (this.policy.extras?.any('onHold')) return null;
     this.lastWaveHeld = !this.lineLost;
+    this.policy.lessons?.waveOver(this.wave);
+    this.policy.tide?.waveOver(this.lastWaveHeld);
     if (this.wave >= this.last) return 'cleared';
     this._build(now, this._buildMs + (this.lineLost ? INVASION_RULES.build.lossMs : 0));
     return 'cleared';
@@ -596,6 +615,7 @@ export class Director {
       const u = this.spawnOne(type, line, rect, { side, safe });
       if (!u) { kept.push(type); failed.add(type); continue; }
       released++;
+      if (this.plan?.pushes[this.pushIndex]?.heavy) u.data.heavy = true;
       if (this.plan?.fresh.includes(type) && !this.introduced.has(type)) {
         this.introduced.add(type);
         this.policy.fx.push(['intro', type, u.n]);

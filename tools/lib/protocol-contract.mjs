@@ -66,7 +66,7 @@ export function conquestMatchBytes(matchConquest) {
 // v10: aircraft flares against sight-guided missiles: the vehicle row's `msl` missile warning and the `beam_jammed` event.
 // v11: shaped cells on the battlefields (docs/voxel-shapes.md).
 // v12: the Invasion variant (docs/pve-invasion-contract.md): `snapshot.units`, `inv_fx` events, `match.conquest.invasion`.
-export const CONQUEST_CONTRACT = Object.freeze({ version: 18 });
+export const CONQUEST_CONTRACT = Object.freeze({ version: 19 });
 export const CONQUEST_KIT_IDS = 'assault,engineer,support,recon,medic,pyro,grenadier,raider,marksman';
 /** Event kinds added by the classes update: the Medic aura `heal {id, by, hp}` and `kit_unlocks {id, level, unlocked, newly}`. */
 export const CONQUEST_CLASS_EVENT_KINDS = 'heal,kit_unlocks';

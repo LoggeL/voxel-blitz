@@ -46,6 +46,8 @@ policy.waves.wave = 4;
 policy.waves.phase = 'assault';
 ok(policy.lines.setFront(3), 'the front is Brückenau');
 policy.emplacements.tick = () => {};
+// The guns of the line (fieldworks.js) would shoot it off the river bank.
+policy.fieldworks.tick = () => {};
 clear();
 
 ok(unitDef('mason').unlockWave === 4, 'masons walk in from wave 4');

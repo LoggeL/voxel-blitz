@@ -24,6 +24,8 @@ const SOLDIER_REFRESH_TICKS = 15;
 const BLOCKED_BELOW = 0.3;
 /** What a weak point takes more while a toll has it ringing. */
 const BARED_BONUS = 1.3;
+/** The boss panel turns to another boss once the one it shows has not been hit for this long. */
+const BOSS_TURN_MS = 5000;
 const round2 = n => Math.round(n * 100) / 100;
 const yaw256 = yaw => Math.round((((yaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2) * 256) & 255;
 /** The def's zone of that name; where one part has several boxes, the one of that pose. */
@@ -310,6 +312,7 @@ export class UnitSystem {
       if (this._call(u, 'onLethal', u, info, u.api) === true && u.alive) {
         u.hp = 1;
         u.lastHit = info;
+        u.hitAt = this.now;
         body.lastDamagedAt = this.now;
         body.lastDamage = { healthBefore: before, healthDamage: before - 1, lethal: false, overkill: 0, unitDamage: value, unitFx };
         return false;
@@ -318,6 +321,7 @@ export class UnitSystem {
     info.over = Math.max(0, value - before) / Math.max(1, u.maxHp);
     u.hp = Math.max(0, u.hp - value);
     u.lastHit = info;
+    u.hitAt = this.now;
     body.lastDamagedAt = this.now;
     const lethal = u.hp <= 0;
     body.lastDamage = { healthBefore: before, healthDamage: Math.min(before, value), lethal, overkill: Math.max(0, value - before), unitDamage: value, unitFx };
@@ -371,14 +375,22 @@ export class UnitSystem {
     return rows;
   }
 
-  /** `match.conquest.invasion.boss`: the strongest living boss or miniboss, or null. */
+  /**
+   * `match.conquest.invasion.boss`: the strongest living boss or miniboss, or null. With two of them on the field the
+   * panel stays with one until the soldiers have turned to the other (`BOSS_TURN_MS`).
+   */
   bossSnapshot() {
-    let boss = null;
+    let boss = null, fought = null;
+    const hitAt = u => u.hitAt ?? -Infinity;
     for (const u of this.units.values()) {
       if (!u.def.boss && !u.def.bar && u.type !== INVASION_RULES.director.miniboss) continue;
       if (!boss || u.maxHp > boss.maxHp) boss = u;
+      if (this.now - hitAt(u) < BOSS_TURN_MS && (!fought || hitAt(u) > hitAt(fought))) fought = u;
     }
-    if (!boss) return null;
+    if (!boss) { this._bossShown = null; return null; }
+    const shown = this._bossShown;
+    if (!shown?.alive || (fought && this.now - hitAt(shown) > BOSS_TURN_MS)) this._bossShown = fought ?? boss;
+    boss = this._bossShown;
     const snap = { name: boss.def.name, hp: Math.ceil(boss.hp), maxHp: boss.maxHp,
       parts: boss.def.bar ? this._barParts(boss) : boss.hpZones.map((zone, i) => ({ id: zone.id, alive: !((boss.parts >> i) & 1), hp: round2(this.api.partHealth(boss, zone.id)) })) };
     const cores = this._cores(boss);

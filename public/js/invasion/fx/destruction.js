@@ -7,6 +7,8 @@
  *                                     screen shake and a smoke column. The blasts on the way down are death-fx.js's.
  *   ['boom', x, y, z, radius, style]  heavy blasts keep smoking for a while
  *   ['crater', x, y, z, radius]       dirt thrown out of the hole, then a smoulder
+ *   ['earth', x, y, z, radius, cells] soldiers fill a crater and clear the wreckage off it: dirt, and our wreck
+ *                                     meshes there go with the heap
  *   ['crush', x, y, z, kind]          leaves, splinters or grit under a big unit's feet
  *   ['collapse', x, y, z, size]       the dust of a building coming down
  *   ['powerdown', n, code, ...]       the finale's units: a smoking wreck without blasts
@@ -323,6 +325,20 @@ export function create(ctx) {
     if (radius >= 3) source('ember', [x, y - 0.4, z], 3, 6, { jitter: radius * 0.6 });
   }
 
+  function earth(x, y, z, radius, cells) {
+    for (let i = wrecks.length - 1; i >= 0; i--) if (Math.hypot(wrecks[i].position.x - x, wrecks[i].position.z - z) < radius) wrecks[i].life = Math.min(wrecks[i].life, wrecks[i].age + WRECK_SINK * 0.4);
+    ctx.units?.deaths?.sweep(x, z, radius + 0.8);
+    if (distanceTo(x, z) > 160) return;
+    const puffs = clamp(Math.round(cells / 14), 2, 7);
+    for (let i = 0; i < puffs; i++) {
+      after(i * 0.13, () => {
+        const px = x + spread(radius * 0.7), pz = z + spread(radius * 0.7), py = ctx.groundAt(px, y + 6, pz);
+        ctx.effects?.impacts?.spawnParticles(px, py + 0.3, pz, 9, 0x6b5236, { speed: 3.5, gravity: 18, size: 0.12, life: 0.9, debris: true, spread: 0.8, radial: 2.5 });
+        dust(px, py + 0.3, pz, 3, 1);
+      });
+    }
+  }
+
   function crush(x, y, z, kind) {
     const look = CRUSH[kind];
     if (!look || distanceTo(x, z) > 160) return;
@@ -411,6 +427,7 @@ export function create(ctx) {
     },
     crater([, x, y, z, radius]) { crater(x, y, z, radius); },
     crush([, x, y, z, kind]) { crush(x, y, z, kind); },
+    earth([, x, y, z, radius, cells]) { if ([x, y, z, radius, cells].every(Number.isFinite)) earth(x, y, z, radius, cells); },
     collapse([, x, y, z, size]) { collapse(x, y, z, size); },
   };
 

@@ -11,15 +11,16 @@ import * as S from './synth.js';
 
 /** Level and carrying distance of each weapon style. */
 const SHOT_MIX = Object.freeze({
-  bolt: { gain: 0.6, max: 150 }, shell: { gain: 1, max: 300 }, rocket: { gain: 0.85, max: 240 },
+  bolt: { gain: 0.6, max: 150 }, shell: { gain: 1, max: 300 }, rocket: { gain: 0.85, max: 240 }, seeker: { gain: 1, max: 320 },
   arc: { gain: 0.65, max: 150 }, flame: { gain: 0.7, max: 110 }, mortar: { gain: 0.85, max: 270 },
+  flak: { gain: 0.75, max: 330 },
   beam: { gain: 0.7, max: 230 }, bell: { gain: 0.7, max: 190 }, core: { gain: 0.7, max: 170 },
 });
 const SHOT_GAP_S = Object.freeze({ beam: 0.095, flame: 0.4, arc: 0.11 });
-const TRACERS = new Set(['bolt', 'arc', 'beam']);
+const TRACERS = new Set(['bolt', 'arc', 'beam', 'flak']);
 /** Launch voices of the `lob` and `missile` rows for their own styles; other styles keep their shot sound. */
 const LOB_LAUNCH = Object.freeze({ mortar: S.lobLaunch });
-const MISSILE_LAUNCH = Object.freeze({ rocket: S.missileLaunch });
+const MISSILE_LAUNCH = Object.freeze({ rocket: S.missileLaunch, seeker: S.missileLaunch });
 const CHARGED = new Set(['beam', 'arc', 'lance', 'pulse']);
 const SLAMS = new Set(['stomp', 'slam', 'core', 'ram', 'quake']);
 const FLIGHT_SLOTS = 4;
@@ -268,6 +269,10 @@ export class Cues {
     const pos = [x, y, z], r = Number(radius) || 3;
     if (!finitePos(pos)) return;
     if (style === 'stomp') return this._stomp(pos, r);
+    if (style === 'flak') {
+      if (this._gate('boom:flak', 0.12)) this.mixer.play(S.flakBurst(), { cat: 'boom', pos, gain: 0.55, ref: 18, max: 260, rolloff: 0.9, priority: 1.6, travel: true });
+      return;
+    }
     if (r < 4.5 && style !== 'arc' && style !== 'bell' && style !== 'lance') return;
     if (!this._gate(`boom:${style}`, 0.09)) return;
     this.mixer.play(S.boomLayer(r, style), { cat: 'boom', pos, gain: 0.85, ref: 25 + r * 3, max: 420, rolloff: 0.8,

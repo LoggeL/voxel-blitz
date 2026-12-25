@@ -35,6 +35,7 @@ import { unitIdFor } from '../../../../shared/invasion/wire.js';
 import { unitDef } from '../../../../shared/invasion/units/index.js';
 import { UNIT_MODELS } from '../units/models/index.js';
 import { rememberUnitName } from '../unit-names.js';
+import { SeekerModels } from './seekers.js';
 import { Shards } from './shards.js';
 import { createDeathFx } from './death-fx.js';
 
@@ -51,6 +52,9 @@ const DEFAULT_STYLES = {
   core: { color: '#ff6a1e', width: 2.2, len: 12, blast: 'frag' },
   stomp: { color: '#ff9a3a', width: 2.2, len: 10, blast: 'shell' },
   smoke: { color: '#b9c0c4', width: 2, len: 8, blast: 'pulse' },
+  // At aircraft: the seekers fly as models (seekers.js), the flak is long bright tracers and fused shells.
+  seeker: { color: '#ff8a3a', width: 2.6, len: 14, blast: 'rocket' },
+  flak: { color: '#ffc845', width: 2.4, len: 26, blast: 'seed' },
 };
 
 const SPARK = 0xffc061;
@@ -161,6 +165,7 @@ class Projectiles {
     this.group.name = 'invasion-projectiles';
     parent?.add(this.group);
     this.geometry = new THREE.IcosahedronGeometry(1, 1);
+    this.seekers = new SeekerModels(this.group);
     this.items = [];
     this.dir = new THREE.Vector3();
   }
@@ -181,6 +186,7 @@ class Projectiles {
 
   _spawn(spec, color, size) {
     const item = this._take();
+    this._bare(item);
     Object.assign(item, { age: 0, trail: 0, id: null }, spec);
     item.mesh.material.color.set(color);
     item.mesh.scale.set(size, size, size * 2.6);
@@ -195,12 +201,24 @@ class Projectiles {
       arc: Math.min(34, 5 + dist * 0.32) }, color, 0.28);
   }
 
-  missile(id, from, to, speed, color) {
+  /** Give back the model of a record that ends or is used again. */
+  _bare(item) {
+    if (item.model) this.seekers.give(item.model);
+    item.model = null;
+  }
+
+  missile(id, from, to, speed, color, model = false) {
     if (![...from, ...to].every(Number.isFinite)) return;
     const d = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]) || 1;
     this._spawn({ kind: 'missile', x: from[0], y: from[1], z: from[2], speed: Number(speed) || 30, life: 8.5,
       dx: (to[0] - from[0]) / d, dy: (to[1] - from[1]) / d, dz: (to[2] - from[2]) / d }, color, 0.2);
-    this.items.find(i => i.mesh.visible && i.kind === 'missile' && i.age === 0 && i.id === null).id = id;
+    const item = this.items.find(i => i.mesh.visible && i.kind === 'missile' && i.age === 0 && i.id === null);
+    item.id = id;
+    if (!model) return;
+    // The glowing ball stays as the light in its tail.
+    item.model = this.seekers.take();
+    item.gone = 0;
+    item.mesh.scale.setScalar(0.16);
   }
 
   _find(id) { return this.items.find(i => i.mesh.visible && i.kind === 'missile' && i.id === id); }
@@ -212,14 +230,16 @@ class Projectiles {
 
   end(id) {
     const item = this._find(id);
-    if (item) item.mesh.visible = false;
+    if (!item) return;
+    item.mesh.visible = false;
+    this._bare(item);
   }
 
   update(dt, fx) {
     for (const item of this.items) {
       if (!item.mesh.visible) continue;
       item.age += dt;
-      if (item.age >= item.life) { item.mesh.visible = false; continue; }
+      if (item.age >= item.life) { item.mesh.visible = false; this._bare(item); continue; }
       const p = item.mesh.position;
       if (item.kind === 'lob') {
         const k = item.age / item.life, a = item.from, b = item.to;
@@ -233,6 +253,13 @@ class Projectiles {
       }
       p.set(item.x, item.y, item.z);
       if (this.dir.lengthSq() > 1e-8) item.mesh.quaternion.setFromUnitVectors(FORWARD, this.dir.normalize());
+      if (item.model) {
+        item.model.position.copy(p);
+        item.model.quaternion.copy(item.mesh.quaternion);
+        this.seekers.fly(item, dt, fx);
+        p.addScaledVector(this.dir, -1);
+        continue;
+      }
       item.trail -= dt;
       if (item.trail <= 0) {
         item.trail = TRAIL_S;
@@ -244,6 +271,7 @@ class Projectiles {
   dispose() {
     for (const item of this.items) item.mesh.material.dispose();
     this.items.length = 0;
+    this.seekers.dispose();
     this.geometry.dispose();
     this.group.parent?.remove(this.group);
   }
@@ -287,6 +315,8 @@ export function createFx(ctx, telegraphs) {
     telegraph(x, y, z, radius, ms, name = 'default', key = null) {
       telegraphs?.spawn(x, y, z, radius, ms, style(name).color, key);
     },
+    /** The ring with that key goes out early. */
+    tend(key) { telegraphs?.cancel(key); },
     shake(amount) {
       ctx.cameraShake?.add(amount);
     },
@@ -350,7 +380,7 @@ export function create(ctx) {
     missile([, n, id, fxX, fxY, fxZ, tx, ty, tz, speed, style]) {
       ctx.units.shot(n);
       fx.sparks(fxX, fxY, fxZ, 6, { speed: 4, size: 0.9, life: 0.3 });
-      projectiles.missile(id, [fxX, fxY, fxZ], [tx, ty, tz], speed, fx.style(style).color);
+      projectiles.missile(id, [fxX, fxY, fxZ], [tx, ty, tz], speed, fx.style(style).color, style === 'seeker');
     },
     mpos([, id, x, y, z, dx, dy, dz]) {
       projectiles.steer(id, x, y, z, dx, dy, dz);
@@ -360,6 +390,8 @@ export function create(ctx) {
     },
     boom([, x, y, z, radius, style]) {
       fx.explosion(x, y, z, radius, style);
+      // A fused shell in the sky leaves its dark puff hanging.
+      if (style === 'flak') { fx.emit('smoke', [x, y, z], { count: 5, scale: 1.5, speed: 0.5 }); return; }
       kick(x, y, z, radius);
     },
     crater([, x, y, z, radius]) { kick(x, y, z, radius * 1.4); },
@@ -403,7 +435,7 @@ export function create(ctx) {
       lastPhase = state.phase ?? null;
     },
     // The first ring and the first shell of both pools.
-    warm() { telegraphs._take(); projectiles._take(); },
+    warm() { telegraphs._take(); projectiles._take(); projectiles.seekers.give(projectiles.seekers.take()); },
     /** Live counts, for captures and tests. */
     stats() { return { shards: shards.count, flying: shards.moving.length }; },
     onEvent(entry) {

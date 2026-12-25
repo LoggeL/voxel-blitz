@@ -71,7 +71,7 @@ export function createImpact(policy, ground) {
     // Its shell takes the rest: never more than a share of its health, never the last of it.
     const amount = Math.min(u.maxHp * IMPACT.boss.share * near, u.hp - 1);
     if (amount > 0) hurtUnit(ctx, u, amount / 0.8, by, WEAPON, { cls: 'explosive', from: [x, y, z] });
-    if (u.alive) api.stagger(u, IMPACT.stunMs * (0.4 + near));
+    if (u.alive) api.jolt(u, IMPACT.stunMs * (0.4 + near));
   }
 
   function machine(u, by) {
@@ -89,7 +89,7 @@ export function createImpact(policy, ground) {
     const f = IMPACT.fling;
     if (u.def.radius <= f.radius && u.def.nav !== 'air' && d < shell.radius * f.reach) {
       if (fling(policy, u, u.x - x, u.z - z, f.out * (0.4 + 0.6 * near), f.up * (0.45 + 0.55 * near))) run.flung.push(u.n);
-    } else policy.units.api.stagger(u, IMPACT.stunMs * (0.4 + 0.6 * near));
+    } else policy.units.api.jolt(u, IMPACT.stunMs * (0.4 + 0.6 * near));
   }
 
   function soldier(p, x, y, z) {

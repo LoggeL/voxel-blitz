@@ -1003,7 +1003,7 @@ export class GameEngine {
     victim.spawnProtected = false;
   }
 
-  /** A dead Invasion unit: kill credit and a feed row (`vtype` names it), none of a player's death bookkeeping. */
+  /** A dead Invasion unit: kill credit and a feed row (`vtype` names it, `vbig` marks a heavy machine), none of a player's death bookkeeping. */
   killUnit(victim, killer, weaponKey, headshot, markers = null) {
     const damage = victim.lastDamage?.lethal ? victim.lastDamage : null;
     if (!this.mode.policy.onUnitKilled?.(victim, killer, weaponKey || '')) return;
@@ -1011,6 +1011,7 @@ export class GameEngine {
       longRange: !!markers?.longRange, noScope: !!markers?.noScope, dist: markers?.dist, damage,
     });
     event.vtype = victim.unitDef.id;
+    if (victim.unitDef.boss || victim.unitDef.armor === 'heavy' || victim.unitDef.armor === 'siege') event.vbig = true;
     this.tickEvents.push(event);
   }
 

@@ -18,7 +18,7 @@ import { flat, round2, wrap } from '../util.js';
 
 export const CATHEDRAL = Object.freeze({
   /** Kneeling it turns on the spot at `turn` rad/s: the heart stays `slack` radians or less off the nearest defender. */
-  kneel: Object.freeze({ ms: 16000, openMs: 900, capShare: 0.4, slamMs: 700, riseMs: 9000, standUpMs: 1800, turn: 0.65, slack: 0.3, watchMs: 400 }),
+  kneel: Object.freeze({ ms: 16000, openMs: 900, capShare: 0.3, slamMs: 700, riseMs: 12000, standUpMs: 1800, turn: 0.65, slack: 0.3, watchMs: 400 }),
   stomp: Object.freeze({
     firstMs: 5000, windupMs: 1600, attackMs: 2000, hitMs: 160, cooldownMs: 7500, riseCooldownMs: 5200, reach: 30,
     foot: Object.freeze([6.4, -8.1]), radius: 10, damage: 110, knockback: 16, structureDamage: 2600, crater: 2.4,
@@ -31,7 +31,8 @@ export const CATHEDRAL = Object.freeze({
   mites: Object.freeze({ firstMs: 9000, everyMs: 15000, riseEveryMs: 11000, ms: 2700, coughs: Object.freeze([900, 1750, 2600]), perCough: 3, maxOwn: 24 }),
   crush: Object.freeze({ structureDps: 5000, reach: 2.5 }),
   smash: Object.freeze({ reach: 7.5, side: 3.5, probe: [5, 8, 11, 15], low: [7, 4.5], high: [14, 4], over: [13, 16], boom: 6 }),
-  march: Object.freeze({ speed: 2.5, near: 140, far: 185 }),
+  /** `risen`: how much faster it walks between two times on its knees. */
+  march: Object.freeze({ speed: 2.5, near: 140, far: 185, risen: 1.5 }),
   /**
    * Factors on a blast or fire hit that reaches a part instead (fire arrives with the siege armour already off it:
    * 3.5 is 35 % of the flame), and the most one shooter's weapon moves per window, in knees.
@@ -365,7 +366,7 @@ export default {
 
     api.crush(u, dt, C.crush);
     smashThrough(u, api, C.smash);
-    const move = api.advance(u, dt, { speed: api.pace(u, dt, C.march) });
+    const move = api.advance(u, dt, { speed: api.pace(u, dt, C.march) * (d.risen ? C.march.risen : 1) });
     show(u, api, move.status === 'arrived' ? UNIT_STATE.IDLE : UNIT_STATE.MOVE);
   },
 

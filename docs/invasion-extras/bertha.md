@@ -7,6 +7,9 @@ einziger Schuss, höchstens einer pro Welle.
 
 - **Laden.** Die Leiste über der Hotbar füllt sich mit dem, was die Mannschaft leistet: gehaltene Wellen, Schaden an
   schweren Maschinen, Belagerungsmaschinen und Bossen, eingesammelte Kerne. Infanterie zählt nicht, Bertha selbst auch nicht.
+- **Erklärung.** Bis jemand das erste Mal durch die Optik geschaut hat (`vb-invasion-bertha` im Browser), steht an der Leiste „RAILWAY GUN,
+  LOADING“, und die Textzeile sagt höchstens zweimal an, dass sie geladen ist und mit welcher Taste man zielt. Wer zu früh drückt,
+  liest, womit sie sich füllt.
 - **Feuerleitstand.** `I`, am Controller `Back` halten und Steuerkreuz hoch, am Telefon ein Tipp auf die Leiste (quer liegt sie unten neben dem Stick). Der Blick geht
   von hoch oben auf das Schlachtfeld, der eigene Soldat bleibt schutzlos im Graben stehen. Maus, Stick, WASD oder Finger
   schieben die Marke, 1–3, Mausrad oder `X` wechseln die Granate, LMB / RT / FIRE schießt, RMB / `B` / LEAVE geht zurück. Alle

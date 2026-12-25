@@ -33,8 +33,11 @@ import rosary from './rosary.js';
 import mimic from './mimic.js';
 import refectory from './refectory.js';
 import evensong from './evensong.js';
+import carillon from './carillon.js';
+import requiem from './requiem.js';
+import gravitor from './gravitor.js';
 
-const BEHAVIORS = { mite, acolyte, scythe, moth, bellringer, warden, hound, cantor, deacon, sexton, stilt, ark, censer, seraph, plowshare, abbot, organist, cathedral, basilica, vigil, mason, candle, zealot, templar, aegis, bulwark, pod, tithe, rosary, mimic, refectory, evensong };
+const BEHAVIORS = { mite, acolyte, scythe, moth, bellringer, warden, hound, cantor, deacon, sexton, stilt, ark, censer, seraph, plowshare, abbot, organist, cathedral, basilica, vigil, mason, candle, zealot, templar, aegis, bulwark, pod, tithe, rosary, mimic, refectory, evensong, carillon, requiem, gravitor };
 
 export function behaviorFor(id) {
   return BEHAVIORS[id] ?? fallback;

@@ -58,9 +58,10 @@ export class Economy {
 
   set(amount) { this.supply = Math.max(0, Math.min(INVASION_RULES.maxSupply, Math.round(amount) || 0)); }
 
-  onKill(unit, wave = 0, scale = 1) {
+  /** `share`: what the tide leaves of it (tide.js). */
+  onKill(unit, wave = 0, scale = 1, share = 1) {
     if (unit.data?.noPay) return 0;
-    return this.income((unit.def.supply ?? 0) * (unit.elite ? INVASION_ELITES.supply : 1) * (unit.worth ?? 1) * killFactor(wave, scale) * this.pay.kill);
+    return this.income((unit.def.supply ?? 0) * (unit.elite ? INVASION_ELITES.supply : 1) * (unit.worth ?? 1) * killFactor(wave, scale) * this.pay.kill * share);
   }
   /** opts: { scale: teamScale of the match, held: no line fell during the wave }. The bonus stops growing with the last wave. */
   onWaveCleared(wave, opts) { return this.income(waveBonus(Math.min(wave, INVASION_RULES.waves), opts) * this.pay.wave); }

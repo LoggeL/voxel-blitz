@@ -278,7 +278,7 @@ export class Input {
 
   /** RMB / F / LT / touch ADS held or latched; reads false while the weapon wheel or pouch is open. */
   get wantAdsHeld() { return !this._handsTaken && this._adsHeld; }
-  get _adsHeld() { return !this._selection.active && !this._pouchOpen && !this._uiCapture && (this._mouseAds || this._keyboardAds || this._adsLatched || this._touchAds || this._padAds); }
+  get _adsHeld() { return !this._selection.active && !this._pouchOpen && !this._uiCapture && (this._mouseAds || this._keyboardAds || this._adsLatched || this._touchAds || (this._padAds && !(this._buildMode && this.padBuildClaim))); }
   set wantAdsHeld(value) {
     this._mouseAds = !!value;
     if (!value) this._adsLatched = this._touchAds = false;

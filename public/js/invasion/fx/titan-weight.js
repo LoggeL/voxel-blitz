@@ -30,6 +30,7 @@ export const GAITS = {
   cathedral: { stride: 6, own: true, feet: [[0.25, 0, 0], [0.75, 0, 0], [0, 0, 0], [0.5, 0, 0]] },
   abbot: { tracked: true },
   plowshare: { tracked: true },
+  carillon: { tracked: true },
   basilica: { tracked: true },
   refectory: { stride: 3.6, own: true, feet: [[0, 0, 0], [0.5, 0, 0]] },
 };

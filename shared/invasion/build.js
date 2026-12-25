@@ -1,7 +1,9 @@
 // Invasion build catalog, voxel shapes and placement predicate. The server
 // decides with it and the client draws its ghost with it, so both see the same answer.
 import { priceFactor } from './extras/encore.js';
-import { AIR, BARRICADE, BUS_YELLOW, CONCRETE, METAL, PALE, RUST, SOOT_BRICK } from '../world/blocks.js';
+import {
+  AIR, ASPHALT, BAILEY_EARTH, BAILEY_GRAVEL, BAILEY_STRAW, BAILEY_TURF, BARRICADE, BUS_YELLOW, CONCRETE, MC_COBBLE, METAL, PALE, RUST, SOOT_BRICK, STRUCTURE_GROUND,
+} from '../world/blocks.js';
 
 const entry = (name, cost, hp, size, block, blocksNav, buildMs, extra = {}) =>
   Object.freeze({ name, cost, hp, size: Object.freeze(size), block, blocksNav, buildMs, ...extra });
@@ -140,7 +142,7 @@ export function buildFootprint(kind, cell, facing) {
 /**
  * Anchor for `kind` aimed at `cell` so that it continues a neighbouring segment without a gap.
  * `rows`: structure snapshot rows [id, kind, line, x, y, z, facing, ...]. Returns a new {x, y, z}
- * (the input cell when nothing is within `range`).
+ * (the input cell when nothing is within `range`); `level` is the neighbour's height where it stands above `cell`.
  */
 export function snapBuildCell(kind, cell, facing, rows, range = 2.6) {
   const def = BUILD_CATALOG[kind], dir = BUILD_FACINGS[facing];
@@ -150,13 +152,13 @@ export function snapBuildCell(kind, cell, facing, rows, range = 2.6) {
   const w = def.size[0], start = -Math.floor(w / 2);
   for (const row of rows) {
     const other = BUILD_CATALOG[row[1]];
-    if (!other || other.run !== def.run || row[6] !== facing || Math.abs(row[4] - cell.y) > 4) continue;
+    if (!other || other.run !== def.run || row[6] !== facing || row[4] - cell.y > HOLLOW.fill || cell.y - row[4] > 4) continue;
     const ow = other.size[0], ostart = -Math.floor(ow / 2);
     const s = row[3] * ax + row[5] * az, t = row[3] * lx + row[5] * lz;
     for (const sn of [s + ostart + ow - start, s + ostart - w - start]) {
       const x = sn * ax + t * lx, z = sn * az + t * lz;
       const d = Math.hypot(x - cell.x, z - cell.z);
-      if (d < bestD) { bestD = d; best = { x, y: cell.y, z }; }
+      if (d < bestD) { bestD = d; best = { x, y: cell.y, z, ...(row[4] > cell.y ? { level: row[4] } : {}) }; }
     }
   }
   return best;
@@ -165,6 +167,32 @@ export function snapBuildCell(kind, cell, facing, rows, range = 2.6) {
 /** Deepest foundation under a column on falling ground, and how far rising ground may bury a column. */
 const MAX_FILL = 3;
 const MAX_EMBED = 2;
+
+/**
+ * Inside a crater a structure may stand as high as the rim: with natural ground at the height of its footing in at least
+ * `sides` of the eight directions within `reach` metres, the foundation goes down `fill` blocks instead of MAX_FILL.
+ */
+export const HOLLOW = Object.freeze({ reach: 10, sides: 6, fill: 8 });
+const EARTH = new Set([...STRUCTURE_GROUND, ASPHALT, MC_COBBLE, BAILEY_TURF, BAILEY_STRAW, BAILEY_EARTH, BAILEY_GRAVEL]);
+/** Natural ground or paving: what a crater is dug into. */
+export const isEarth = id => EARTH.has(id);
+const COMPASS = Object.freeze([[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]]);
+
+/** Is a footing at (x, y, z) no higher than the ground around it? ctx: { block } as for checkPlacement. */
+export function inHollow(x, y, z, ctx) {
+  if (!ctx.block) return false;
+  let sides = 0;
+  for (let i = 0; i < 8; i++) {
+    const [dx, dz] = COMPASS[i], step = dx && dz ? Math.SQRT1_2 : 1;
+    for (let r = 1; r <= HOLLOW.reach; r++) {
+      if (!EARTH.has(ctx.block(x + Math.round(dx * r * step), y - 1, z + Math.round(dz * r * step)))) continue;
+      sides++;
+      break;
+    }
+    if (sides + 7 - i < HOLLOW.sides) return false;
+  }
+  return sides >= HOLLOW.sides;
+}
 
 /** Metres around the places the Choir enters at that stay free: nothing at all stands there, nor may a gun cover them point blank. */
 export const ENTRY_CLEAR = Object.freeze({ any: 26, gun: 44 });
@@ -181,7 +209,7 @@ const inZone = (zone, x, z) => !!zone && x >= zone.x0 && x <= zone.x1 && z >= zo
 
 /**
  * May `kind` stand at `cell` with `facing`? The shape is fitted to the ground: columns over a dip
- * get foundation down to it, rows inside rising ground are left out. ctx:
+ * get foundation down to it (deeper in a crater, see HOLLOW), rows inside rising ground are left out. ctx:
  *   block(x, y, z) -> block id, solid(x, y, z) -> boolean,
  *   zones: [{x0, z0, x1, z1}] build zones of the held lines,
  *   occupied(x, y, z) -> truthy when a structure owns the cell,
@@ -192,7 +220,7 @@ const inZone = (zone, x, z) => !!zone && x >= zone.x0 && x <= zone.x1 && z >= zo
  *   entries: [{x, z, w, d}] places the Choir enters at (optional),
  *   reserved: [{x, y, z}] deploy points that must stay free to respawn on (optional).
  * Returns { ok, reason, cells, parts }: cells [[x, y, z]] the structure will own, parts the matching
- * [{ block, a, level, b, door }] (level < 0 is foundation).
+ * [{ block, a, level, b, door }] (level < 0 is foundation; `floor` marks the part of it that is walked over).
  * Reasons: kind, facing, cell, zone, entry, support, blocked, structure, body, deploy, cap, supply.
  */
 export function checkPlacement(kind, cell, facing, ctx) {
@@ -231,14 +259,36 @@ export function checkPlacement(kind, cell, facing, ctx) {
     keep.push(c);
   }
   if (keep.length * 2 < shape.length) return fail('blocked');
+  let hollow = null;
+  /** Blocks of foundation column (x, z) needs under `y`, 0 when the ground is too far down. */
+  const drop = (x, y, z) => {
+    for (let k = 1; k <= MAX_FILL; k++) if (ctx.solid(x, y - 1 - k, z)) return k;
+    if (!(hollow ??= inHollow(cell.x, cell.y, cell.z, ctx))) return 0;
+    for (let k = MAX_FILL + 1; k <= HOLLOW.fill; k++) if (ctx.solid(x, y - 1 - k, z)) return k;
+    return 0;
+  };
+  const fill = [];
+  /** Lay `depth` blocks of foundation under a column; the reason why not, or null. */
+  const found = (c, depth, extra) => {
+    if (ctx.occupied?.(c.x, c.y - 1 - depth, c.z)) return 'support';
+    for (let k = depth; k >= 1; k--) {
+      const y = c.y - k;
+      if (ctx.occupied?.(c.x, y, c.z)) return 'structure';
+      if (ctx.block && ctx.block(c.x, y, c.z) !== AIR) return 'blocked';
+      fill.push({ x: c.x, y, z: c.z, block: SOOT_BRICK, a: c.a, level: -k, b: c.b, door: false, ...extra });
+    }
+    return null;
+  };
   for (const [x, z] of gapColumns(kind, cell, facing) ?? []) {
     for (let y = cell.y; y < cell.y + def.size[1]; y++) {
       if (ctx.occupied?.(x, y, z)) return fail('structure');
       if (ctx.solid(x, y, z)) return fail('blocked');
     }
-    if (!ctx.solid(x, cell.y - 1, z) && !ctx.solid(x, cell.y - 2, z)) return fail('support');
+    // The way through a frame gets a floor where the ground is gone; one step down is left as it is.
+    if (ctx.solid(x, cell.y - 1, z) || ctx.solid(x, cell.y - 2, z)) continue;
+    const depth = drop(x, cell.y, z), why = depth ? found({ x, y: cell.y, z, a: -1, b: 0 }, depth, { floor: true }) : 'support';
+    if (why) return fail(why);
   }
-  const fill = [];
   for (const c of keep) {
     if (c.level !== 0) continue;
     // Another structure is no ground: it can be sold from under this one.
@@ -247,20 +297,14 @@ export function checkPlacement(kind, cell, facing, ctx) {
     if (kind === 'wire' && (ctx.solid(c.x, c.y, c.z) || ctx.solid(c.x, c.y - 2, c.z))) continue;
     // The frame of a spring plate stands on legs: it bridges a dip of one block.
     if (kind === 'springplate' && ctx.solid(c.x, c.y - 2, c.z)) continue;
-    let depth = 0;
-    if (def.block !== null) for (let k = 1; k <= MAX_FILL && !depth; k++) if (ctx.solid(c.x, c.y - 1 - k, c.z)) depth = k;
+    const depth = def.block === null ? 0 : drop(c.x, c.y, c.z);
     if (!depth) {
       // A buttress over a drop is left out; the wall itself needs ground.
       if (c.b < 0) { dropped.add(`${c.x},${c.z}`); continue; }
       return fail('support');
     }
-    if (ctx.occupied?.(c.x, c.y - 1 - depth, c.z)) return fail('support');
-    for (let k = depth; k >= 1; k--) {
-      const y = c.y - k;
-      if (ctx.occupied?.(c.x, y, c.z)) return fail('structure');
-      if (ctx.block && ctx.block(c.x, y, c.z) !== AIR) return fail('blocked');
-      fill.push({ x: c.x, y, z: c.z, block: SOOT_BRICK, a: c.a, level: -k, b: c.b, door: false });
-    }
+    const why = found(c, depth);
+    if (why) return fail(why);
   }
   const owned = keep.filter(c => !dropped.has(`${c.x},${c.z}`));
   parts = [...fill.sort((p, q) => p.level - q.level), ...owned];

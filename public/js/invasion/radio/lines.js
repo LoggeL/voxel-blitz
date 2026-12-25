@@ -128,7 +128,7 @@ export const LINES = Object.freeze({
   ]),
   // Litanies (extras/litany): what the next wave is sung to, and what to do about it.
   'litany.gravity': line('warn', 71, 14000, [
-    'They have done something to gravity. Do not ask me. Jump high, shoot them on the way down.',
+    'A gravity engine, over the violet light. While it runs everything floats. Shield first, then the engine.',
     'Command says things will fall more slowly for a while. Command has no further comment.',
   ]),
   'litany.helium': line('warn', 71, 14000, [
@@ -396,6 +396,35 @@ export const LINES = Object.freeze({
     'EVENSONG, coming out of the cloud. Bullets make it leak, rockets make it burn. Three cells and it falls.',
     'You hear that? It is seventy metres long and it takes requests. Request that it leaves.',
   ]),
+  'sight.gravitor': medium([
+    'That thing over the fabricator is what makes us float. Break it and they all come down.',
+    'GRAVITY ENGINE, over the violet light. Pylons first, then the orange core.',
+  ]),
+  'sight.requiem': heavy([
+    'One of the big ones just turned around. REQUIEM. Three main guns, take them off it.',
+    'Battleship, coming down out of the fleet. Rockets on the three turrets under its keel.',
+    'I hoped they would leave that one up there. REQUIEM, broadside. Find its guns.',
+  ]),
+  'flagship.eye': line('danger', 72, 2500, [
+    'The eye is open. Shoot into it, or get off that line.',
+    'It is opening the eye. Everything you have, right into it.',
+  ]),
+  'flagship.blind': line('good', 74, 4000, [
+    'It is blind. Eight seconds. Use every one of them.',
+    'You put its eye out. Guns are quiet. Go, go.',
+  ]),
+  'flagship.lost': line('good', 70, 5000, [
+    'One of its guns is gone. Keep going.',
+    'Main gun down. That was a lot of ship falling off a ship.',
+  ]),
+  'flagship.near': line('warn', 60, 5000, [
+    'It is coming lower. Good. Now the turrets can reach it.',
+    'REQUIEM is closing in. So are we. Keep firing.',
+  ]),
+  'flagship.down': line('good', 95, 6000, [
+    'She is going down. All ninety metres of her. Do not stand there and watch.',
+    'REQUIEM is falling. I have waited years to say that.',
+  ]),
   'airship.again': line('danger', 66, 12000, [
     'EVENSONG is back. They fixed it. They should not have.',
     'The airship again, same tune. Same treatment, please.',
@@ -488,6 +517,10 @@ export const LINES = Object.freeze({
   'sight.pod': medium([
     'Drop pods! Get out of the rings and shoot them before the doors open.',
     'They are dropping right on us. Hit the pods while they are still falling.',
+  ]),
+  'sight.carillon': medium([
+    'CARILLON on the field. That is flak, and it is looking for our aircraft. Shoot the magazine at its back.',
+    'Flak carriage behind their line. Pilots, stay low until somebody kills it.',
   ]),
   'sight.mason': medium([
     "Mason unit. It rebuilds what you break. Put it down first.",

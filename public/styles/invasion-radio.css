@@ -31,6 +31,11 @@ body.has-fpv.has-fpv .inv-radio { visibility: hidden; }
 /* Phones: the support panel and READY would cover wedges of the open comm rose. */
 .vb-touch-mode body.has-conquest.has-conquest.has-rose.has-rose :is(.invb, .inv-ready, .inv-pings) { visibility: hidden; }
 
+/* A phone held sideways with the card of a structure open: no free spot is left for a line. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .vb-touch-mode body.has-structure-card .inv-radio { visibility: hidden; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .inv-radio { transition: none; }
 }

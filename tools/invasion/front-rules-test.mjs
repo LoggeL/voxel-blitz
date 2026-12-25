@@ -50,7 +50,7 @@ const centre = r => ({ x: r.x + r.w / 2, z: r.z + r.d / 2 });
 
 // --- entries, and fabricators behind them, far from the post -----------------------------
 // One wave per line where the guards are concerned: none before wave 3, then 1, 2 and 3 per fabricator.
-const guardWave = [2, 3, 5, 8, 8], guardsPer = [0, 1, 2, 3, 3];
+const guardWave = [1, 2, 4, 7, 7], guardsPer = [0, 1, 2, 3, 3];
 const report = [];
 let lastStanding = [];
 for (const line of lines) {

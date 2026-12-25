@@ -9,15 +9,17 @@
  *   LMB          place (hold and look along    R         rotate
  *                the row to extend it)
  *   Q / E        segments per click            T         repair the structure in view
+ *   PgUp / PgDn  set the pieces higher or      F         level the ground in view: fill the crater, clear the
+ *                lower                                   wreckage (hold and look around for more)
  *   hold X       sell the structure in view    RMB       leave
  *   G / H        fit field module 1 / 2 on the gun in view
  *   V            repair and rebuild the whole line (between waves)
- *   Pad: RT place, X rotate, D-pad left repair, D-pad right next field module, hold R3 sell, RB rebuild the line.
+ *   Pad: RT place, LT level the ground, X rotate, D-pad left repair, D-pad right next field module, hold R3 sell, RB rebuild the line.
  *   5..8         support call of the loadout: aim, LMB to call it in (airstrike, napalm and freight take a second
  *                click for their heading; pad: D-pad down, then Y / LB for the next and the one before)
  *
  * Keys follow the player's bindings (slot1..slot10, reload, leanLeft / leanRight, interact, prone,
- * buy, build). Slots 5..10 are unused on foot in Conquest; while the mode is open this module takes
+ * ads, buildUp / buildDown, buy, build). Slots 5..10 are unused on foot in Conquest; while the mode is open this module takes
  * its keys in the capture phase, so weapons, lean and prone do not see them.
  */
 import { BUILD_CATALOG, BUILD_KINDS, buildFootprint, buildPrice, isGun } from '../../../../shared/invasion/build.js';
@@ -28,14 +30,15 @@ import { DEFAULT_CALLS, unpackCalls } from '../../../../shared/invasion/loadout.
 import { TOWER_MODS } from '../../../../shared/invasion/tower-mods.js';
 import { formatInvasionAction } from '../../../../shared/invasion/actions.js';
 import { isSolidBlock } from '../../../../shared/world/blocks.js';
-import { bindingLabel, isTypingTarget, matchesBinding, readKeybindings, subscribeKeybindings } from '../../keybindings.js';
+import { bindingLabel, isTypingTarget, keyCodeLabel, matchesBinding, readKeybindings, subscribeKeybindings } from '../../keybindings.js';
 import { fwdFromAngles } from '../../util/look.js';
 import {
-  MAX_ROW, MEND_REACH, WORK_REACH, anchorFromAim, cellKey, cellMap, extendDrag, facingFromYaw, planDrag, planRow, reasonText,
+  BUILD_REACH, HEIGHT, MAX_ROW, MEND_REACH, WORK_REACH, anchorFromAim, cellKey, cellMap, extendDrag, facingFromYaw, planDrag, planRow, reasonText,
   modulesOf, refundOf, repairCostOf, snapAnchor, startDrag, structureAlong, yaw256,
 } from './placement.js';
 import { createGhost } from './ghost.js';
 import { createUi } from './ui.js';
+import { loadPref, savePref } from '../../ui/hud-support.js';
 import { byLoad } from '../../engine/load-level.js';
 
 const CALL_SLOTS = ['slot5', 'slot6', 'slot7', 'slot8'];
@@ -45,7 +48,11 @@ const SELL_HOLD_MS = 650;
 const PAINT_MS = 240;
 /** Cells of a sent placement count as taken until the server's rows arrive (or it refuses). */
 const PENDING_MS = 1500;
-const WIRE_REFUSALS = new Set(['build', 'repair', 'sell', 'mod', 'call', 'rebuild']);
+/** The server takes orders to level the ground no faster (EARTHWORKS.gapMs). */
+const DIG_MS = 340;
+/** The hint on a bare gun goes once this player has fitted so many modules. */
+const FITS_KNOWN = 3, FITS_PREF = 'vb-invasion-fits';
+const WIRE_REFUSALS = new Set(['build', 'level', 'repair', 'sell', 'mod', 'call', 'rebuild']);
 
 export function create(ctx) {
   if (typeof document === 'undefined' || typeof window === 'undefined') return {};
@@ -65,6 +72,8 @@ export function create(ctx) {
 
   let mode = 'idle';                 // idle | build | target
   let kind = 'wall', rotation = 0, row = 1;
+  let height = null;                 // the level set by hand; null: on the ground, level with the neighbour across a crater
+  let dugAt = -Infinity, digging = false;
   let target = null;                 // { id, center: {x, y, z} | null, turn }
   let drawnAt = 0, drawnLook = '';
   let plan = null, aim = null;
@@ -79,6 +88,7 @@ export function create(ctx) {
   let serverNow = 0, serverAt = 0;
   let usable = false;
   let lastPhase = null;
+  let fits = Number(loadPref(FITS_PREF, '0')) || 0, view = null;
 
   const send = action => ctx.act(formatInvasionAction(action));
   const supply = () => ctx.state?.supply ?? 0;
@@ -122,6 +132,8 @@ export function create(ctx) {
     sellHold = null;
     lmbHeld = false;
     drag = null;
+    height = null;
+    digging = false;
     ghost.hide();
     // Input routes LMB / RT / touch FIRE to a place request and holds fire and grenades while this is on.
     input.setBuildMode(next !== 'idle');
@@ -173,6 +185,28 @@ export function create(ctx) {
     row = Math.max(1, Math.min(MAX_ROW, row + step));
   }
 
+  /** The piece under the crosshair: what the height is measured on. */
+  const middle = () => plan?.segs[Math.floor((plan.segs.length - 1) / 2)] ?? null;
+
+  /** One block up or down from where the ghost stands now; the pieces that follow keep that level. */
+  function changeHeight(step) {
+    const seg = middle();
+    if (mode !== 'build' || drag || !seg) return;
+    const next = Math.max(seg.ground + HEIGHT.low, Math.min(seg.ground + HEIGHT.high, seg.cell.y + step));
+    height = next === plan.anchor.y ? null : next;
+  }
+
+  /** Fill the crater under the crosshair and clear the wreckage off it. */
+  function level() {
+    const t = now(), spot = drag ? null : plan?.anchor;
+    if (mode !== 'build' || !spot || t - dugAt < DIG_MS) return;
+    const me = ctx.player.pos, zone = frontZone();
+    dugAt = t;
+    if (Math.hypot(me.x - spot.x, me.z - spot.z) > BUILD_REACH) { ui.toast(reasonText('reach'), t); return; }
+    if (!zone || spot.x < zone.x0 || spot.x > zone.x1 || spot.z < zone.z0 || spot.z > zone.z1) { ui.toast(reasonText('zone'), t); return; }
+    send({ type: 'level', x: spot.x, y: spot.y, z: spot.z });
+  }
+
   function repair() {
     if (!focus || mode !== 'build') return;
     if (focus[10] > 0) { ui.toast(reasonText('building'), now()); return; }
@@ -192,8 +226,9 @@ export function create(ctx) {
     if (!focus || mode !== 'build') return;
     const mod = modulesOf(focus, supply(), workReach(focus))?.[slot - 1];
     if (!mod || mod.state === 'fitted') return;
-    if (mod.state === 'ready') send({ type: 'mod', id: focus[0], slot });
-    else ui.toast(reasonText(mod.state === 'poor' ? 'supply' : focus[10] > 0 ? 'building' : 'reach'), now());
+    if (mod.state === 'ready') {
+      if (send({ type: 'mod', id: focus[0], slot }) && fits < FITS_KNOWN) savePref(FITS_PREF, String(++fits));
+    } else ui.toast(reasonText(mod.state === 'poor' ? 'supply' : focus[10] > 0 ? 'building' : 'reach'), now());
   }
 
   /** What one order would mend and put back, or null when there is nothing to do or the wave is on. */
@@ -204,7 +239,7 @@ export function create(ctx) {
   }
 
   const ui = createUi({
-    rebuild, kind: selectKind, call: startCall, toggle: toggleBuild, rotate, row: changeRow, repair, sell, fit,
+    rebuild, kind: selectKind, call: startCall, toggle: toggleBuild, rotate, row: changeRow, height: changeHeight, level, repair, sell, fit,
     close: () => setMode('idle'),
   }, touch);
 
@@ -238,6 +273,12 @@ export function create(ctx) {
       if (is(event, 'leanLeft') || is(event, 'leanRight')) {
         take(event);
         if (!event.repeat) changeRow(is(event, 'leanRight') ? 1 : -1);
+      } else if (is(event, 'buildUp') || is(event, 'buildDown')) {
+        take(event);
+        changeHeight(is(event, 'buildUp') ? 1 : -1);
+      } else if (is(event, 'ads')) {
+        take(event);
+        digging = true;
       } else if (is(event, 'reload')) {
         take(event);
         if (!event.repeat) rotate();
@@ -273,6 +314,7 @@ export function create(ctx) {
 
   function onKeyUp(event) {
     if (is(event, 'prone')) sell(false);
+    if (is(event, 'ads')) digging = false;
   }
 
   const onCanvas = event => event.target === input.canvas || event.target === document || event.target === document.body;
@@ -307,7 +349,7 @@ export function create(ctx) {
   }
 
   function onBlur() {
-    lmbHeld = false;
+    lmbHeld = digging = false;
     drag = null;
     sellHold = null;
   }
@@ -315,6 +357,7 @@ export function create(ctx) {
   function padMode() {
     const pad = input.padButtons?.pressed, held = input.padButtons?.held;
     padHeld = mode === 'build' && !!held?.fire;
+    if (mode === 'build' && held?.ads) level();
     if (padSell && !held?.zoom) { padSell = false; sell(false); }
     if (!pad || mode === 'idle') return;
     if (mode === 'build') {
@@ -403,12 +446,12 @@ export function create(ctx) {
       if (terms().towers) env.towers = { left: terms().towers - rows.reduce((n, r) => n + (r[2] === ctx.state?.front && r[9] < 3 && !r[14] && isGun(r[1]) ? 1 : 0), 0) };
     }
     if (drag) {
-      plan = planDrag(drag, anchor, { supply: supply(), env, player: ctx.player.pos });
+      plan = planDrag(drag, anchor, { supply: supply(), env, player: ctx.player.pos, height });
       return;
     }
     const facing = (facingFromYaw(ctx.player.shotYaw) + rotation) % 4;
-    if (row === 1) anchor = snapAnchor(kind, anchor, facing, rows);
-    plan = planRow({ kind, anchor, facing, count: row, supply: supply(), player: ctx.player.pos, env });
+    if (row === 1) anchor = snapAnchor(kind, anchor, facing, rows, env);
+    plan = planRow({ kind, anchor, facing, count: row, supply: supply(), player: ctx.player.pos, env, height });
     plan.anchor = anchor;
   }
 
@@ -468,6 +511,17 @@ export function create(ctx) {
     return best <= (ctx.state?.phase === 'assault' ? MEND_REACH : WORK_REACH);
   }
 
+  /** Between waves, out of build mode: the finished gun in view that takes a module this team can pay, or null. */
+  function offered() {
+    if (fits >= FITS_KNOWN || mode !== 'idle' || ctx.state?.phase !== 'build' || !view) return null;
+    const found = structureAlong(view, fwdFromAngles(ctx.player.shotYaw, ctx.player.shotPitch), LOOK_REACH, cells.hit, solid);
+    if (!found || found[13] || !modulesOf(found, supply(), workReach(found))?.some(m => m.state === 'ready')) return null;
+    return { name: BUILD_CATALOG[found[1]].name, key: touch ? '' : bindingLabel('buy', bindings) };
+  }
+
+  /** The two height keys in short: the first binding of each. */
+  const heightKeys = () => ['buildUp', 'buildDown'].map(id => (bindings[id]?.[0] ? keyCodeLabel(bindings[id][0]).replace('PAGE UP', 'PG↑').replace('PAGE DOWN', 'PG↓') : '–')).join(' ');
+
   function viewModel() {
     const keys = {
       build: touch ? '' : bindingLabel('buy', bindings),
@@ -498,14 +552,16 @@ export function create(ctx) {
       if (plan) {
         const name = BUILD_CATALOG[plan.kind].name, count = plan.segs.length;
         if (drag && !count) verdict = { ok: true, text: `${name}   LOOK ALONG THE ROW TO EXTEND IT` };
-        else if (!plan.ok && !focus) verdict = { ok: false, text: reasonText(plan.reason) };
+        else if (!plan.ok && !focus) verdict = { ok: false, text: `${reasonText(plan.reason)}${!touch && (plan.reason === 'support' || plan.reason === 'blocked') ? `   ${bindingLabel('ads', bindings)} LEVELS THE GROUND` : ''}` };
         else if (plan.ok) {
           const partial = plan.ok < count ? `  ${plan.ok} OF ${count}` : count > 1 ? `  ×${count}` : '';
           verdict = { ok: true, text: `${name}${partial}   −${plan.cost}` };
         }
       }
+      const seg = middle(), rise = seg ? seg.cell.y - seg.ground : 0;
       hints = [['LMB', 'PLACE'], [bindingLabel('reload', bindings), 'ROTATE'],
         [`${bindingLabel('leanLeft', bindings)} ${bindingLabel('leanRight', bindings)}`, `ROW ×${row}`],
+        [heightKeys(), rise ? `HEIGHT ${rise > 0 ? '+' : '−'}${Math.abs(rise)}` : 'HEIGHT'], [bindingLabel('ads', bindings), 'LEVEL'],
         ...(focus?.[10] > 0 ? [] : [[keys.repair, 'REPAIR']]), [keys.sell, 'SELL'], [keys.build, 'CLOSE']];
     } else if (mode === 'target') {
       const name = SUPPORT_CALLS[target.id].name;
@@ -516,12 +572,13 @@ export function create(ctx) {
         ? [['LMB', target.center ? 'CONFIRM' : 'SET TARGET'], [`${bindingLabel('reload', bindings)} / WHEEL`, 'TURN'], ['RMB', target.center ? 'BACK' : 'CANCEL']]
         : [['LMB', 'CALL IN'], ['RMB', 'CANCEL']];
     }
-    return { mode, supply: supply(), kind, row, belt: carried, calls, caps, costs, target: target?.id ?? null, keys, verdict, card, hints, order };
+    return { mode, supply: supply(), kind, row, belt: carried, calls, caps, costs, target: target?.id ?? null, keys, verdict, card, hints, order, offer: offered() };
   }
 
   return {
     update(dt, frame) {
       usable = canUse();
+      view = frame.camera?.position ?? null;
       claimVehicles();
       // The assault takes LMB back for the weapon, once: build mode can be reopened during the wave.
       const phase = ctx.state?.phase;
@@ -558,6 +615,8 @@ export function create(ctx) {
             }
           }
           updatePlan(origin, dir);
+          if (digging) level();
+          ghost.showEarth(t - dugAt < 450 ? plan?.anchor ?? null : null);
           if (request && !drag) place(t);
           else if (drag && plan.ok && t - placedAt >= PAINT_MS) place(t);
           // While a structure is in view and the ghost has no valid spot, the outline says more than a red box.

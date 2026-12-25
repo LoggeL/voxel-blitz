@@ -11,6 +11,7 @@
  *   ['tesla_arc', id, [x, y, z, ...], [unitNumber, ...]]        discharge: coil, then each struck unit
  *   ['flame_jet', id, yaw, pitch, firing]                       aim of a flame turret, 1 while it sprays
  *   ['flame_burn', ms, unitNumber, ...]                         units that burn for `ms`
+ *   ['mortar_down', tx, ty, tz, x, y, z]                       that shell is shot down at (x, y, z)
  *   ['mortar_fire', id, fx, fy, fz, tx, ty, tz, ms, radius]     one shell, landing after `ms`
  *   ['rail_charge', id, ms]                                     a railgun charges for `ms` (0: cancelled)
  *   ['rail_beam', fx, fy, fz, tx, ty, tz, source]               one rail shot; source: structure id, 0 for a tank
@@ -587,6 +588,7 @@ export function create(ctx) {
   const wrecks = [];
   const shells = [];
   const lobs = [];
+  let lobSerial = 0;
   const burning = new Map();
   let rows = null, time = 0, primed = false;
   const bolts = createBolts(ctx, group);
@@ -984,7 +986,8 @@ export function create(ctx) {
       view.lastShot = time;
     }
     if (!fx || (!near(fx0, fy0, fz0) && !near(tx, ty, tz))) return;
-    fx.telegraph(tx, ty, tz, radius, ms, 'mortarpit');
+    const key = `lob:${++lobSerial}`;
+    fx.telegraph(tx, ty, tz, radius, ms, 'mortarpit', key);
     fx.emit('fire', [fx0, fy0, fz0], { count: 12, scale: 1.3 });
     fx.emit('smoke', [fx0, fy0, fz0], { count: 12, scale: 1.7 });
     fx.emit('dust', [fx0, fy0 - 1.6, fz0], { count: 10, scale: 1.5 });
@@ -996,7 +999,17 @@ export function create(ctx) {
     mesh.position.set(fx0, fy0, fz0);
     group.add(mesh);
     const d = Math.hypot(tx - fx0, tz - fz0);
-    lobs.push({ mesh, from: [fx0, fy0, fz0], to: [tx, ty, tz], age: 0, life: ms / 1000, puffAt: 0, apex: Math.max(14, Math.min(40, d * 0.38)) });
+    lobs.push({ mesh, key, from: [fx0, fy0, fz0], to: [tx, ty, tz], age: 0, life: ms / 1000, puffAt: 0, apex: Math.max(14, Math.min(40, d * 0.38)) });
+  }
+
+  /** Flak has caught a shell on its way: it bursts up there and the ring below goes out. */
+  function mortarDown([, tx, ty, tz, x, y, z]) {
+    const i = lobs.findIndex(l => Math.abs(l.to[0] - tx) + Math.abs(l.to[1] - ty) + Math.abs(l.to[2] - tz) < 0.1), fx = ctx.fx;
+    if (i >= 0) { group.remove(lobs[i].mesh); fx?.tend?.(lobs[i].key); lobs.splice(i, 1); }
+    if (!fx || ![x, y, z].every(Number.isFinite)) return;
+    fx.sparks(x, y, z, 26, { speed: 13, size: 1.2, life: 0.5 });
+    fx.emit('fire', [x, y, z], { count: 8, scale: 1.6 });
+    fx.emit('smoke', [x, y, z], { count: 9, scale: 2.2, color0: [0.05, 0.045, 0.04], color1: [0.2, 0.19, 0.18] });
   }
 
   function updateTesla(view, dt) {
@@ -1211,6 +1224,7 @@ export function create(ctx) {
         case 'flame_jet': flameJet(entry); break;
         case 'flame_burn': flameBurn(entry); break;
         case 'mortar_fire': mortarFire(entry); break;
+        case 'mortar_down': mortarDown(entry); break;
         case 'rail_charge': railCharge(entry); break;
         case 'rail_beam': railBeam(entry); break;
         case 'crate_use': { const view = views.get(entry[1]); if (view) view.used = time; break; }

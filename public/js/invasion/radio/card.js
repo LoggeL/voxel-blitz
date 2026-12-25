@@ -13,6 +13,8 @@ const FADE_MS = 240;
 const WIDE = 640;
 
 const BLOCKERS = '.vb-touch-controls.is-active button, [data-inv-hotbar], .invb-card, .invb-touch-btn, .inv-relic:not([hidden])';
+/** On a phone it moves above these as well; on a desktop they stand at the crosshair, far from the line. */
+const TOUCH_BLOCKERS = `${BLOCKERS}, .invb-verdict`;
 
 /**
  * Where the line goes, in CSS px: { left, bottom, width }. Rects are viewport rects { left, top, right, bottom }.
@@ -145,12 +147,12 @@ export class RadioCard {
   place() {
     const doc = this.doc, win = doc.defaultView;
     if (!win || !(win.innerWidth > 0)) return;
+    const touch = !!doc.documentElement?.classList?.contains('vb-touch-mode');
     const slot = computeSlot({
-      vw: win.innerWidth, vh: win.innerHeight,
-      touch: !!doc.documentElement?.classList?.contains('vb-touch-mode'),
+      vw: win.innerWidth, vh: win.innerHeight, touch,
       height: (this.root.offsetHeight || 60) * hudSize.scale,
       stick: visibleRects(doc, '.vb-touch-controls.is-active .vb-touch-stick-base')[0] ?? null,
-      blockers: visibleRects(doc, BLOCKERS),
+      blockers: visibleRects(doc, touch ? TOUCH_BLOCKERS : BLOCKERS),
     });
     const key = `${slot.left}:${slot.bottom}:${slot.width}:${hudSize.scale}`;
     if (key === this.slotKey) return;

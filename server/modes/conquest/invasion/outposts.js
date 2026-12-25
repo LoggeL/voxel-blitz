@@ -55,7 +55,7 @@ export const OUTPOST_RULES = Object.freeze({
   closeWaves: 2, maxCut: 0.25,
   /** VIGIL field guns put up with a fabricator: [from this wave on, guns]. They stay when it falls; `cap` is for all of them. */
   guards: Object.freeze({
-    waves: Object.freeze([[3, 1], [5, 2], [8, 3]].map(row => Object.freeze(row))),
+    waves: Object.freeze([[2, 1], [4, 2], [7, 3]].map(row => Object.freeze(row))),
     cap: 9,
     /** Metres from its centre, and bearings off due west in the order they are tried. */
     ring: Object.freeze([13, 15]),
@@ -74,6 +74,8 @@ export const OUTPOST_RULES = Object.freeze({
   blasts: Object.freeze({
     frag: 340, rocket: 750, claymore: 300, c4: 1000, atmine: 900, tankHE: 900, tankAP: 650,
     guidedMissile: 900, towMissile: 900, jetBomb: 2200,
+    // The gunship: its missiles are for this, its cannon is not.
+    gunshipMissile: 700, gunshipRocket: 150, gunshipCannon: 24,
   }),
   perMetre: 90,
   perMetreMax: 900,

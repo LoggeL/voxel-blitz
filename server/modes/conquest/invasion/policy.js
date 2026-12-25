@@ -15,6 +15,7 @@ import { createDropPods } from './droppods.js';
 import { createEmplacements } from './emplacements.js';
 import { createExtras } from './extras/index.js';
 import { createMasonry } from './masonry.js';
+import { createEarthworks } from './earthworks.js';
 import { createOutposts } from './outposts.js';
 import { createWarDamage } from './wardamage.js';
 import { createPickups } from './pickups.js';
@@ -27,9 +28,12 @@ import { Director } from './director.js';
 import { Economy } from './economy.js';
 import { resolveLayout } from './layout.js';
 import { Lines, RETAKE } from './lines.js';
+import { createLessons } from './lessons.js';
 import { createStrayFire } from './strayfire.js';
 import { StructureSystem } from './structures/index.js';
 import { createSupport } from './support/index.js';
+import { createTide } from './tide.js';
+import { createRoadcrew } from './roadcrew.js';
 import { UnitSystem } from './units/system.js';
 import { createVehicles } from './vehicles.js';
 
@@ -76,7 +80,7 @@ class InvasionBounds {
 export class InvasionPolicy extends ConquestPolicy {
   constructor(context, engine = null) {
     super({ ...context, rules: { ...context.rules, weather: false, mapEvents: false, friendlyFire: false,
-      respawnMs: INVASION_RULES.respawnMs } }, engine);
+      respawnMs: INVASION_RULES.respawnMs, deployTimeoutMs: INVASION_RULES.deployTimeoutMs } }, engine);
     // Conquest ribbons (toasts, score, medals) are not part of Invasion; the debrief and career skip them.
     this.ribbons.onAward = () => {};
     this.debugEnabled = context.rules?.invasionDebug === true
@@ -109,12 +113,16 @@ export class InvasionPolicy extends ConquestPolicy {
     this.fieldworks = createFieldworks(this);
     this.strayfire = createStrayFire(this);
     this.barrage = createBarrage(this);
+    this.tide = createTide(this);
+    this.roadcrew = createRoadcrew(this);
+    this.lessons = createLessons(this);
     this.pickups = createPickups(this);
     this.finale = createFinale(this);
     this.report = createReport(this);
     this.setpieces = createSetPieces(this);
     this.emplacements = createEmplacements(this);
     this.units.api.masonry = createMasonry(this);
+    this.earthworks = createEarthworks(this);
     /** The terms of the doctrine the team voted for (shared/invasion/extras/encore.js), or null. */
     this.terms = null;
     this.extras = createExtras(this);
@@ -162,10 +170,14 @@ export class InvasionPolicy extends ConquestPolicy {
     this.fieldworks.reset();
     this.strayfire.reset();
     this.barrage.reset();
+    this.tide.reset();
+    this.roadcrew.reset();
+    this.lessons.reset();
     this.pickups.reset();
     this.setpieces.reset();
     this.emplacements.reset();
     this.units.api.masonry.reset();
+    this.earthworks.reset();
     this.finale.reset();
     this.waves.reset();
     this.fx = [];
@@ -247,6 +259,7 @@ export class InvasionPolicy extends ConquestPolicy {
   /** A front post fell (Lines has announced the line itself already). */
   onLineLost(line, next) {
     this.setpieces.onLineLost(line, next);
+    this.tide.onLineLost();
     this.structures.upkeep.onLineLost();
     if (!next) return;
     this.emplacements.onLineLost(line);
@@ -448,9 +461,13 @@ export class InvasionPolicy extends ConquestPolicy {
     this.fieldworks.tick();
     this.strayfire.tick();
     this.barrage.tick();
+    this.tide.tick();
+    this.roadcrew.tick();
+    this.lessons.tick();
     this.pickups.tick(seconds);
     this.setpieces.tick(seconds);
     this.emplacements.tick();
+    this.earthworks.tick(seconds);
     this.extras.call('tick', seconds);
     // A vote may have ended the match (extras/encore).
     if (this.phase !== 'live') return;
@@ -543,7 +560,7 @@ export class InvasionPolicy extends ConquestPolicy {
       // The allied bots have their own way back to a grenade (allies/rules.js).
       if (!soldier.bot) this.roles.onMachineDown(soldier, ADRENALINE_COOLDOWN_MS);
     }
-    this.economy.onKill(body.unit, this.waves.wave, this.waves.scale);
+    this.economy.onKill(body.unit, this.waves.wave, this.waves.scale, this.tide.pay);
     this.pickups.onUnitKilled(body.unit, soldier);
     return true;
   }
@@ -607,6 +624,9 @@ export class InvasionPolicy extends ConquestPolicy {
         const placed = this.structures.place(action.kind, { x: action.x, y: action.y, z: action.z }, action.facing, player);
         return { ok: placed.ok, reason: placed.reason };
       }
+      case 'level':
+        if (Math.hypot(player.x - action.x, player.z - action.z) > BUILD_REACH) return { ok: false, reason: 'reach' };
+        return this.earthworks.order(player, action);
       case 'repair': {
         const s = this.structures.get(action.id);
         if (!s) return { ok: false, reason: 'structure' };
@@ -724,7 +744,9 @@ export class InvasionPolicy extends ConquestPolicy {
       // x:<extra>[_<arg>...]: that extra's own debug command (extras/index.js).
       case 'x': return this.extras.debug(action.arg, player);
       case 'wave': return { ok: this.waves.jump(Math.trunc(n), now), reason: 'arg' };
-      case 'skip': return { ok: this.waves.skip(now), reason: 'phase' };
+      case 'skip':
+        this.extras.module('flagship')?.skip();
+        return { ok: this.waves.skip(now), reason: 'phase' };
       case 'spawn': {
         const line = this.lines.frontLine();
         if (!line || !UNIT_IDS.includes(action.arg)) return { ok: false, reason: 'arg' };

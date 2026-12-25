@@ -29,6 +29,7 @@ import { DEPOT_EVENT } from '../../../shared/map-events/depot.js';
 import { WEAPON_NAMES } from './hud-support.js';
 import { unitDisplayName } from '../invasion/unit-names.js';
 import { heldOut, waveTag } from '../../../shared/invasion/extras/encore.js';
+import { INVASION_RULES } from '../../../shared/invasion/rules.js';
 import { aaReticleModel } from './conquest/aa-hud.js';
 import { relativeTeam, squadName, teamDisplayName } from './conquest/scoring.js';
 import {
@@ -1977,7 +1978,7 @@ export function deployModel({ cq, self, players = [], vehicles = [], nowMs = nul
     seatId: resolved.seatId, kit, variant, gadget, kits: kitCards(kit, variant, gadget, { unlocked: unlockState.unlocked, career }),
     level: unlockState.level, medic: down ? nearestMedic(players, self) : null,
     waitMs, ready: waitMs === 0 && resolved.ok, countdown: waitMs === null ? '' : waitMs > 0 ? `${(waitMs / 1000).toFixed(1)}` : '',
-    timeoutMs: respawnAt !== null && Number.isFinite(nowMs) ? Math.max(0, respawnAt + CONQUEST_RULES.deployTimeoutMs - nowMs) : null,
+    timeoutMs: respawnAt !== null && Number.isFinite(nowMs) ? Math.max(0, respawnAt + (cq.invasion ? INVASION_RULES : CONQUEST_RULES).deployTimeoutMs - nowMs) : null,
     refused: refused ? { reason: typeof refused === 'object' ? refused.reason : refused,
       text: (resolved.option?.kind === 'beacon' && BEACON_REFUSED_TEXT[typeof refused === 'object' ? refused.reason : refused])
         || (typeof refused === 'object' ? refused.upgrade ? upgradeRefusedText(refused, VEHICLE_LABELS) : deployRefusedText(refused.reason, refused.level)

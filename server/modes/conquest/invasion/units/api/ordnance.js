@@ -1,16 +1,20 @@
 // Things that arrive later: lobs, missiles, canisters, delayed blasts, and the explosions they end in.
 import { raycastVoxels } from '../../../../../../shared/raycast.js';
 import { round2 } from '../util.js';
+import { leadHeading, passBy, steerSeeker } from './seeker.js';
+
+/** A seeker that has flown past its aircraft burns out this soon (ms). */
+const SPENT_MS = 700;
 
 export function installOrdnance(kit) {
   const { system, engine, api, structures, alive, aimHeight, blastUnits, weaponKey } = kit;
 
   Object.assign(api, {
     /** Indirect fire that lands on `to` after `flightMs` and explodes there. */
-    lob(u, { from = null, to, flightMs = 1500, damage = 60, radius = 4, structureDamage = damage * 4, style = 'mortar', telegraph = true }) {
+    lob(u, { from = null, to, flightMs = 1500, damage = 60, radius = 4, structureDamage = damage * 4, terrain = 0, style = 'mortar', telegraph = true }) {
       const o = from ?? [u.x, u.y + u.def.height, u.z];
       system.ordnance.push({ kind: 'lob', owner: u, at: engine.now + flightMs, x: to[0], y: to[1], z: to[2],
-        damage, radius, structureDamage, style });
+        damage, radius, structureDamage, terrain, style });
       u.body.shotSeq++;
       api.fx('lob', u.n, round2(o[0]), round2(o[1]), round2(o[2]), round2(to[0]), round2(to[1]), round2(to[2]), Math.round(flightMs), style);
       if (telegraph) api.fx('telegraph', round2(to[0]), round2(to[1]), round2(to[2]), radius, Math.round(flightMs), style);
@@ -24,18 +28,24 @@ export function installOrdnance(kit) {
       api.fx('lob', u.n, round2(o[0]), round2(o[1]), round2(o[2]), round2(to[0]), round2(to[1]), round2(to[2]), Math.round(flightMs), 'smoke');
     },
 
-    /** A flying charge. `target` is [x,y,z] or a findEnemy result; `homing` is its turn rate in rad/s. */
-    missile(u, { from = null, target, speed = 30, damage = 70, radius = 3.5, structureDamage = damage * 3, homing = 0, style = 'rocket' }) {
+    /**
+     * A flying charge. `target` is [x,y,z] or a findEnemy result; `homing` is its turn rate in rad/s. With `seek`
+     * (seeker.js) it leads a moving target instead and goes off beside it. Returns the missile.
+     */
+    missile(u, { from = null, target, speed = 30, damage = 70, radius = 3.5, structureDamage = damage * 3, homing = 0, seek = null, style = 'rocket' }) {
       const o = from ?? [u.x, u.y + u.def.height * 0.8, u.z];
       const tracked = !Array.isArray(target) && target?.ref ? target : null;
       const to = Array.isArray(target) ? target : [target.x, target.y + aimHeight(target), target.z];
       const d = Math.hypot(to[0] - o[0], to[1] - o[1], to[2] - o[2]) || 1;
       const mid = ++system.blastSerial;
-      system.ordnance.push({ kind: 'missile', id: mid, sent: engine.now, owner: u, x: o[0], y: o[1], z: o[2], speed, homing, tracked,
-        dx: (to[0] - o[0]) / d, dy: (to[1] - o[1]) / d, dz: (to[2] - o[2]) / d, to,
-        expires: engine.now + 8000, damage, radius, structureDamage, style });
+      const [dx, dy, dz] = seek && tracked ? leadHeading(o, tracked.ref, aimHeight(tracked), speed)
+        : [(to[0] - o[0]) / d, (to[1] - o[1]) / d, (to[2] - o[2]) / d];
+      const missile = { kind: 'missile', id: mid, sent: engine.now, owner: u, x: o[0], y: o[1], z: o[2], speed, homing, seek, tracked, dx, dy, dz, to,
+        expires: engine.now + 8000, damage, radius, structureDamage, style };
+      system.ordnance.push(missile);
       u.body.shotSeq++;
       api.fx('missile', u.n, mid, round2(o[0]), round2(o[1]), round2(o[2]), round2(to[0]), round2(to[1]), round2(to[2]), speed, style);
+      return missile;
     },
 
     /** An explosion now. `owner` is the unit (or a soldier body) it is credited to. */
@@ -90,7 +100,11 @@ export function installOrdnance(kit) {
       }
       if (o.kind === 'lob') boom = now >= o.at;
       else {
-        if (o.homing > 0 && o.tracked && alive(o.tracked)) {
+        const chased = o.tracked && alive(o.tracked) ? o.tracked : null;
+        if (o.seek && chased) {
+          steerSeeker(o, chased.ref, aimHeight(chased), dt);
+          o.to = [chased.ref.x, chased.ref.y + aimHeight(chased), chased.ref.z];
+        } else if (o.homing > 0 && chased) {
           const r = o.tracked.ref;
           const tx = r.x - o.x, ty = r.y + aimHeight(o.tracked) - o.y, tz = r.z - o.z, td = Math.hypot(tx, ty, tz) || 1;
           const k = Math.min(1, o.homing * dt);
@@ -102,16 +116,19 @@ export function installOrdnance(kit) {
         const length = o.speed * dt;
         const hit = raycastVoxels(engine.solidAt, o.x, o.y, o.z, o.dx, o.dy, o.dz, length);
         const t = hit ? hit.t : length;
-        // Closest approach of this step to the aim point.
+        // Closest approach of this step to the aim point; a seeker goes off where it is nearest to the hull.
         const ax = o.to[0] - o.x, ay = o.to[1] - o.y, az = o.to[2] - o.z;
         const along = Math.max(0, Math.min(t, ax * o.dx + ay * o.dy + az * o.dz));
-        const near = Math.hypot(ax - o.dx * along, ay - o.dy * along, az - o.dz * along) < 1.1;
+        const pass = o.seek && chased ? passBy(o, chased.ref, aimHeight(chased), t) : null;
+        const near = pass ? pass.d <= o.seek.fuse && pass.t < t
+          : !o.seek && Math.hypot(ax - o.dx * along, ay - o.dy * along, az - o.dz * along) < 1.1;
+        if (pass && !near && pass.t === 0) { o.tracked = null; o.expires = Math.min(o.expires, now + SPENT_MS); }
         const k = near ? along : t;
         o.x += o.dx * k; o.y += o.dy * k; o.z += o.dz * k;
         boom = near || !!hit || now >= o.expires;
         if (hit && !near) { o.x -= o.dx * 0.1; o.y -= o.dy * 0.1; o.z -= o.dz * 0.1; }
         if (boom) api.fx('mend', o.id);
-        else if (o.homing > 0 && now - o.sent >= 120) {
+        else if ((o.seek || o.homing > 0) && now - o.sent >= 120) {
           o.sent = now;
           api.fx('mpos', o.id, round2(o.x), round2(o.y), round2(o.z), round2(o.dx), round2(o.dy), round2(o.dz));
         }

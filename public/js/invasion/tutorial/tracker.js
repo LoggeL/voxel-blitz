@@ -3,6 +3,7 @@
 import { parseInvasionAction } from '../../../../shared/invasion/actions.js';
 import { BUILD_KINDS } from '../../../../shared/invasion/build.js';
 import { UNIT_STATE, isUnitId } from '../../../../shared/invasion/wire.js';
+import { TOWER_MODS } from '../../../../shared/invasion/tower-mods.js';
 import { STEP_IDS } from './steps.js';
 
 const WALL_KINDS = new Set(['sandbags', 'wall', 'steelwall', 'gate']);
@@ -55,10 +56,11 @@ export class TutorialTracker {
     this.lostLine = null;          // line number whose loss the player has not answered yet
     this.playedWave = false;
     this.damaged = false;          // a repairable structure is damaged right now
+    this.bare = false;             // a finished gun without a module stands
     this.self = null;
     this.buildModeAt = -Infinity;
     this.sawAct = false;           // own actions are observed directly; otherwise state is the only clue
-    this.pending = { ready: -Infinity, build: [], repair: new Map(), call: new Map() };
+    this.pending = { ready: -Infinity, build: [], repair: new Map(), call: new Map(), mod: new Map() };
     this.rows = null;              // structure id -> { hp, stage }, once a snapshot carried rows
     this.hits = new Map();         // unit id -> { at, weak } of the own last hit on it
   }
@@ -91,6 +93,7 @@ export class TutorialTracker {
         break;
       case 'repair': p.repair.set(String(action.id), now); break;
       case 'call': p.call.set(action.id, now); break;
+      case 'mod': p.mod.set(String(action.id), now); break;
     }
   }
 
@@ -160,13 +163,18 @@ export class TutorialTracker {
 
   _onStructures(list, now) {
     const known = this.rows, rows = new Map();
-    let damaged = false;
+    let damaged = false, bare = false;
     for (const row of list) {
       if (!Array.isArray(row)) continue;
       const id = String(row[0]), kind = kindName(row[1]);
       const x = row[3], z = row[5], hp = row[7], maxHp = row[8], stage = row[9];
       rows.set(id, { hp, stage });
       if (WALL_KINDS.has(kind) && stage > 0 && stage < 3) damaged = true;
+      if (Object.hasOwn(TOWER_MODS, kind) && stage < 3) {
+        const sent = this.pending.mod.get(id);
+        if (row[13] && sent !== undefined && now - sent < CONFIRM_MS) this.complete('module');
+        else if (!row[13] && !(row[10] > 0)) bare = true;
+      }
       const prev = known?.get(id);
       if (!prev) {
         const i = pendingBuild(this.pending.build, kind, x, z, now);
@@ -188,6 +196,7 @@ export class TutorialTracker {
     }
     this.rows = rows;
     this.damaged = damaged;
+    this.bare = bare;
   }
 
   /** Once per frame. self: { x, z, alive } | null; posts: [{ x, z }] by line - 1, or null. */
@@ -213,9 +222,9 @@ export class TutorialTracker {
     if (this.lostLine != null && open('fallback')) return 'fallback';
     let order;
     if (this.phase === 'assault') order = this.damaged ? ['repair', 'core', 'support'] : ['core', 'support'];
-    else order = this.damaged ? ['build', 'wall', 'repair', 'ready'] : ['build', 'wall', 'ready'];
-    return order.find(open)
-      ?? STEP_IDS.find(id => open(id) && id !== 'fallback' && (id !== 'ready' || this.phase !== 'assault'))
+    else order = ['build', 'wall', this.damaged && 'repair', this.bare && 'module', 'ready'];
+    return order.find(id => id && open(id))
+      ?? STEP_IDS.find(id => open(id) && id !== 'fallback' && (id !== 'module' || this.bare) && (id !== 'ready' || this.phase !== 'assault'))
       ?? STEP_IDS.find(open) ?? null;
   }
 }

@@ -13,8 +13,9 @@
  * career-unlocked upgrades (design docs/design/conquest/upgrades/, variant A).
  * The server holds the chosen
  * spawn and spawns the player once respawnAt passes, so a choice may be sent
- * during the countdown; any later change is re-sent. In Invasion the class strip
- * is the loadout belt (loadout-belt.js).
+ * during the countdown; any later change is re-sent. In Invasion the loadout belt
+ * (loadout-belt.js) stands first, the map as a flat strip with the spawns under it
+ * (docs/design/invasion/explain/, deploy-a).
  */
 import { DEPLOYABLE_ART, GRENADE_HUD_ICONS, el, loadPref, savePref, weaponImagePath } from '../hud-support.js';
 import { WEAPONS } from '../../../../shared/combatmath.js';
@@ -27,6 +28,8 @@ import { downedMedicModel } from './comms-state.js';
 import { upgradeInfoText } from './upgrade-cards.js';
 import { LoadoutBelt, newPieces } from './loadout-belt.js';
 
+/** The status line counts down to the automatic deploy only once it is this close. */
+const DEPLOY_WARN_MS = 15000;
 const KIT_PREF = 'vb-conquest-kit';
 /** Slot art of a gadget toggle: the launcher's weapon art, the deployable's or the pouch gadget's icon (none for NO GADGET). */
 const gadgetArt = id => DEPLOYABLE_ART[id] ?? GRENADE_HUD_ICONS[id] ?? (WEAPONS[id] ? weaponImagePath(id) : null);
@@ -102,6 +105,10 @@ export class DeployScreen {
 
     const body = el('div', 'cq-deploy-body', panel);
     const mapCol = el('div', 'cq-deploy-mapcol', body);
+    // Invasion: the second of its two questions (the first is the loadout above).
+    const where = el('h3', 'cq-deploy-where', mapCol);
+    el('i', 'cq-deploy-step', where).textContent = '2';
+    where.append('WHERE');
     this.map = new NorthUpMap(mapCol, 'cq-northmap cq-deploy-map', { onPick: spawn => this.select({ spawn }) });
     this.spawnList = el('div', 'cq-deploy-spawns', mapCol);
     this.spawnList.setAttribute('role', 'listbox');
@@ -374,7 +381,7 @@ export class DeployScreen {
       else { this._resend = false; this.readied = false; }
     }
     this._render(model);
-    this.map.draw({ items: mapItems, size: cq.size, meta, spawns: model.options, selected: model.selectedKey, nowMs, labels: true, bridge: bridgeMapModel(cq), contacts });
+    this.map.draw({ strip: this.beltMode, items: mapItems, size: cq.size, meta, spawns: model.options, selected: model.selectedKey, nowMs, labels: true, bridge: bridgeMapModel(cq), contacts });
     return model;
   }
 
@@ -466,7 +473,7 @@ export class DeployScreen {
       this.kits.textContent = '';
       this._renderTabs(model);
       if (this.tab === 'vehicles') this._renderUpgrades(model);
-      else if (this.beltMode) { this.belt.render(this.kits); this.kits.appendChild(this.kitInfo); }
+      else if (this.beltMode) { this.belt.render(this.kits); this.tabs.insertBefore(this.kitInfo, this.saves); }
       else this._renderClasses(model);
     }
     const selected = model.options.find(o => o.spawn === model.selectedKey);
@@ -481,7 +488,7 @@ export class DeployScreen {
     const medic = model.medic ? `NEAREST MEDIC ${model.medic.name} · ${model.medic.distance} M` : 'NO MEDIC NEARBY';
     const status = model.refused ? `REFUSED · ${model.refused.text}` : !model.valid ? model.reasonText
       : model.down ? `AWAITING REVIVE · ${medic} · DEPLOYING FORFEITS IT`
-      : model.timeoutMs !== null && !this.readied && model.waitMs === 0 ? `AUTO-DEPLOY IN ${Math.ceil(model.timeoutMs / 1000)} S` : '';
+      : model.timeoutMs !== null && model.timeoutMs <= DEPLOY_WARN_MS && !this.readied && model.waitMs === 0 ? `AUTO-DEPLOY IN ${Math.ceil(model.timeoutMs / 1000)} S` : '';
     // A class unlocked while this screen is open leads the status (warnings keep the line to themselves).
     const fresh = model.refused || !model.valid ? []
       : model.kits.filter(card => card.unlocked && this.announceKits.has(card.id)).map(card => card.label);
@@ -502,7 +509,7 @@ export class DeployScreen {
     }
     this.tabLevel.textContent = `LV ${model.level ?? 1}`;
     const belt = this.beltMode;
-    this.tabButtons.class.firstChild.textContent = belt ? 'LOADOUT' : 'CLASSES';
+    this.tabButtons.class.firstChild.textContent = belt ? 'YOUR LOADOUT' : 'CLASSES';
     this.kits.setAttribute('aria-label', belt ? 'Loadout' : 'Class');
     this.kits.setAttribute('role', belt ? 'group' : 'radiogroup');
     this.root.dataset.belt = String(belt);

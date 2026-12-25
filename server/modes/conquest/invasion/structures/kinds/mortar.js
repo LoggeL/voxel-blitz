@@ -66,7 +66,9 @@ function fire(s, t, ctx) {
   const d = Math.hypot(x - t.x, z - t.z) || 1, flight = flightFor(d);
   const fx = t.x + (x - t.x) / d * 0.45, fz = t.z + (z - t.z) / d * 0.45;
   // Queued with the unit ordnance: a shell in the air still lands if the pit falls.
-  api.explode(x, y, z, { radius: S.radius, damage: S.damage, style: S.style, owner: blastOwner(s, ctx), weapon: S.weapon, delayMs: flight });
+  api.explode(x, y, z, { radius: S.radius, damage: S.damage, style: S.style, owner: blastOwner(s, ctx), weapon: S.weapon, delayMs: flight,
+    // For whoever can shoot it down on the way (lessons.js).
+    lob: { from: [fx, t.y, fz], ms: flight } });
   ctx.fx('mortar_fire', s.id, round2(fx), round2(t.y), round2(fz), round2(x), round2(y), round2(z), flight, S.radius);
 }
 

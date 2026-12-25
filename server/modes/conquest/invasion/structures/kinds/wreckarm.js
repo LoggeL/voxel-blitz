@@ -71,7 +71,7 @@ function strike(s, t, ctx, at) {
     const dead = hurtUnit(s, ctx, u, A.damage * speed * share, from, 'he', A.weapon);
     if (dead) t.felled++;
     else if (!big) throwUnit(s, ctx, u, { dx, dz, dist: speed * A.throwSpeed, apex: 1.5 + speed * 0.28, weapon: A.weapon });
-    else ctx.api.stagger(u, 700);
+    else ctx.api.jolt(u, 700);
     if (t.felled >= 3 || (dead && big)) { t.felled = 0; trick(s, ctx); }
     relaunch(s, t, ctx, t.ball.theta, t.ball.omega * (A.keep[kind] ?? A.keep.medium));
     if (big) return;

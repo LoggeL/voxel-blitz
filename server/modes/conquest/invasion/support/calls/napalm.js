@@ -64,7 +64,7 @@ export default {
     const d = call.data, now = ctx.engine.now;
     while (d.lit < d.patches.length && now >= call.at + d.patches[d.lit].t) {
       const i = d.lit++, p = d.patches[i];
-      ctx.policy.extras?.get('airship')?.stopsBomb(ctx, callerOf(call, ctx), p.x, p.z, { radius: 4.5, damage: NAPALM.dps * 2, key: 'napalm', style: 'napalm', cls: 'fire' });
+      for (const id of ['airship', 'flagship']) ctx.policy.extras?.get(id)?.stopsBomb(ctx, callerOf(call, ctx), p.x, p.z, { radius: 4.5, damage: NAPALM.dps * 2, key: 'napalm', style: 'napalm', cls: 'fire' });
       if (i % NAPALM.flashEvery === 1) ctx.fx('boom', p.x, p.y + 1, p.z, 4.5, 'napalm');
     }
     while (now >= d.hurtAt && d.hurtAt <= d.endAt) {

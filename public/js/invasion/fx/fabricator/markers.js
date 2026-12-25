@@ -40,7 +40,8 @@ export function createMarkers(doc) {
     const bar = make('span', 'display:block;position:relative;height:4px;margin:3px 50px 2px;background:#0b0f1599;overflow:hidden;', box);
     const fill = make('i', 'position:absolute;left:0;top:0;bottom:0;background:#ff9a1e;', bar);
     const shield = make('span', 'display:block;color:#8fd0ff;letter-spacing:1px;', box);
-    it = { node, icon, box, label, bar, fill, shield, seen: false };
+    const engine = make('span', 'display:block;color:#e2d0ff;letter-spacing:1px;white-space:nowrap;text-shadow:0 0 2px #1a0a3a,0 1px 3px #1a0a3a;', box);
+    it = { node, icon, box, label, bar, fill, shield, engine, seen: false };
     items.set(key, it);
     return it;
   }
@@ -48,7 +49,7 @@ export function createMarkers(doc) {
   return {
     items,
     root,
-    /** entries: [{ key, x, y, z, hp, side, dim, down, fade, shield, wreck }]; shield = the text of its shield line */
+    /** entries: [{ key, x, y, z, hp, side, dim, down, fade, shield, engine, wreck }]; shield, engine = the text of these lines */
     update(entries, camera, width, height) {
       for (const it of items.values()) it.seen = false;
       for (const e of entries) {
@@ -69,6 +70,7 @@ export function createMarkers(doc) {
         const px = Math.round((sx + 1) / 2 * width), py = Math.round((1 - sy) / 2 * height);
         it.node.style.transform = `translate3d(${px}px,${py}px,0)`;
         it.node.style.opacity = String(((e.dim ? 0.55 : 1) * (e.fade ?? 1)).toFixed(2));
+        text(it.engine, e.engine ?? '');
         if (e.down) {
           text(it.label, 'FABRICATOR DESTROYED');
           text(it.shield, '');
@@ -98,6 +100,12 @@ export function createMarkers(doc) {
       root.remove();
     },
   };
+}
+
+/** What the marker of fabricator `key` says while the GRAVITY ENGINE hangs over it (state.x.litany, shared/invasion/extras/litany.js). */
+export function engineText(state, key) {
+  const litany = state?.x?.litany;
+  return litany?.e === key ? (litany.o ? 'GRAVITY ENGINE · SHOOT ITS CORE' : 'GRAVITY ENGINE · SHIELD FIRST') : '';
 }
 
 /** What the marker says about the shield `d` (dome.js): its pylons while it holds, and when it is back. Nothing without one. */

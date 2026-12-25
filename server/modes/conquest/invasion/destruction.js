@@ -135,6 +135,8 @@ export function createDestruction(policy) {
     rubble: heaps,
     debris,
     wallFall: falling.wallFall,
+    /** A block of a wreck heap or of loose rubble: in the way, and nothing anybody built. */
+    isRubble: (x, y, z) => (heaps.has(x, y, z) && solid(block(x, y, z))) || debris.loose(x, y, z),
     reset() {
       random = mulberry32(0x0dec0de);
       for (const part of [heaps, debris, craters, buildings, falling, trample]) part.reset();

@@ -1,8 +1,9 @@
 // The Choir against a player's gunship (behaviors/_antiair.js): lock warning, the shared seeker budget,
-// flares, and how long the gunship lasts over a mid-wave, parked, flying and at the edge of the fight.
+// how the seekers fly, flares, the flak of CARILLON and VIGIL, and how long the gunship lasts over a mid-wave.
 //   node tools/invasion/units/antiair-test.mjs
 import assert from 'node:assert/strict';
 import { GameEngine } from '../../../server/game.js';
+import { stepHelicopterFlight } from '../../../shared/vehicle-handling/helicopter.js';
 import { TICK_MS } from '../../../server/protocol/admission.js';
 import { ANTI_AIR as A } from '../../../server/modes/conquest/invasion/units/behaviors/_antiair.js';
 
@@ -89,7 +90,7 @@ const done = f => eq(f.units.errors, 0, `no behavior threw: ${f.units.lastError?
   eq(f.seekers().length, 0, 'the warning comes before anything is in the air');
   ok(f.until(() => f.seekers().length > 0, 4000) < 4000, 'then a seeker leaves');
   ok(f.game.now - warned >= 1200, `after more than a second of warning (${Math.round(f.game.now - warned)} ms)`);
-  ok(f.seekers()[0].speed <= 30, 'it is slow');
+  ok(f.seekers()[0].speed > 34 && f.seekers()[0].speed < 60, 'it is faster than any helicopter, and slow enough to be seen coming');
   f.step();
   eq(f.heli.lk, 3, 'a seeker in the air is a missile warning');
   ok(f.heli.msl?.tti > 0, 'with a time to impact and a bearing for the HUD');
@@ -97,6 +98,37 @@ const done = f => eq(f.units.errors, 0, `no behavior threw: ${f.units.lastError?
   ok(f.until(() => f.heli.hp < hp, 6000) < 6000, 'and it hits a gunship that sits still');
   ok(u.alive);
   done(f);
+}
+
+// --- how it flies: a steady course does not shake it, a feint does ---------------------------------
+{
+  const { SEEKER, leadHeading, passBy, steerSeeker } = await import('../../../server/modes/conquest/invasion/units/api/seeker.js');
+  const dt = 1 / 60, speed = 46;
+  const fly = (h, input) => { stepHelicopterFlight(h, input, dt); h.x += h.vx * dt; h.y += h.vy * dt; h.z += h.vz * dt; };
+  /** Share of launches from all round that go off beside a helicopter flown by `pilot(seconds to impact, h, memory)`. */
+  const rate = pilot => {
+    let hits = 0, shots = 0;
+    for (const bearing of [-150, -90, -30, 30, 90, 150, 180]) for (const range of [50, 70, 90]) {
+      const h = { x: 0, y: 22, z: 0, vx: 0, vy: 0, vz: -26, yaw: 0, pitch: -0.3, roll: 0, rotorSpeed: 1, yawRate: 0, grounded: false }, memory = {};
+      for (let i = 0; i < 240; i++) fly(h, pilot(99, h, memory));
+      const a = bearing * Math.PI / 180, from = [h.x + Math.sin(a) * range, 2.5, h.z - Math.cos(a) * range], [dx, dy, dz] = leadHeading(from, h, 1.4, speed);
+      const o = { x: from[0], y: from[1], z: from[2], dx, dy, dz, speed, seek: SEEKER };
+      shots++;
+      for (let t = 0; t < 6; t += dt) {
+        fly(h, pilot(Math.hypot(h.x - o.x, h.y - o.y, h.z - o.z) / speed, h, memory));
+        steerSeeker(o, h, 1.4, dt);
+        if (passBy(o, h, 1.4, speed * dt).d <= SEEKER.fuse) { hits++; break; }
+        o.x += o.dx * speed * dt; o.y += o.dy * speed * dt; o.z += o.dz * speed * dt;
+      }
+    }
+    return hits / shots;
+  };
+  const turn = (h, side) => ({ throttle: 1, steer: side, lift: 0, yaw: h.yaw - side * 0.9 });
+  const straight = rate(() => ({ throttle: 1, steer: 0, lift: 0, yaw: 0 })), circle = rate((_, h) => turn(h, 1));
+  const feint = rate((left, h, m) => { m.broke ||= left < 1.4; return m.broke ? { ...turn(h, -1), throttle: -0.3, lift: 1 } : turn(h, 1); });
+  ok(straight >= 0.9, `it hits a helicopter that flies straight on (${straight.toFixed(2)})`);
+  ok(circle >= 0.6, `and mostly one that keeps turning the same way (${circle.toFixed(2)})`);
+  ok(feint <= circle - 0.1 && feint > 0.2, `turn one way and break the other way as it comes in: better odds (${feint.toFixed(2)})`);
 }
 
 // --- the budget: few in the air at once, and a window after a burst --------------------------------
@@ -155,6 +187,36 @@ const done = f => eq(f.units.errors, 0, `no behavior threw: ${f.units.lastError?
   done(f);
 }
 
+// --- flak: the carillon, and the field guns of a fabricator ------------------------------------------
+{
+  const f = fixture(() => ({ x: 318.5, y: GROUND + 24, z: 70.5 })), u = still(f, 'carillon', 392.5, 70.5);
+  ok(f.until(() => u.state === 3, 5000) < 5000, 'a carillon swings its pipes at a gunship 75 m away');
+  const hp = f.heli.hp;
+  f.until(() => u.data.lock?.phase === 'burst', 2000);
+  f.until(() => !u.data.lock, 4000);
+  const parked = hp - f.heli.hp;
+  ok(parked > 120 && parked < 700, `a burst hurts a gunship that hovers (${Math.round(parked)} hp)`);
+  eq(u.state, 9, 'then it vents');
+  done(f);
+  const weave = s => { const w = s * 1.9; return { x: 318.5, y: GROUND + 24 + Math.sin(w * 0.7) * 5, z: 70.5 + Math.sin(w) * 11, vz: Math.cos(w) * 20.9, vy: Math.cos(w * 0.7) * 6.6 }; };
+  const g = fixture(weave), v = still(g, 'carillon', 392.5, 70.5), before = g.heli.hp;
+  g.until(() => v.data.lock?.phase === 'burst', 7000);
+  g.until(() => !v.data.lock, 4000);
+  ok(before - g.heli.hp < parked * 0.6, `one that weaves gets away with much less (${Math.round(before - g.heli.hp)} hp)`);
+  done(g);
+}
+{
+  const f = fixture(() => ({ x: 318.5, y: GROUND + 24, z: 70.5 })), u = still(f, 'vigil', 392.5, 70.5), rings = [];
+  const flush = f.policy._flushFx.bind(f.policy);
+  f.policy._flushFx = () => { rings.push(...f.policy.fx.filter(row => row[0] === 'telegraph')); flush(); };
+  const hp = f.heli.hp;
+  f.until(() => f.heli.hp < hp, 9000);
+  ok(f.heli.hp < hp, 'a field gun reaches a gunship 75 m away');
+  eq(rings.length, 0, 'without a ring hanging in the sky');
+  ok(u.alive);
+  done(f);
+}
+
 // --- how long a gunship lasts over a mid-wave -----------------------------------------------------
 const wave = f => {
   const mix = { cantor: 5, acolyte: 10, warden: 8, scythe: 6, deacon: 4, hound: 3 };
@@ -176,7 +238,8 @@ const wave = f => {
     if (f.seekers().some(o => Math.hypot(o.x - f.heli.x, o.y - f.heli.y, o.z - f.heli.z) < 32)) f.vehicles.locks.countermeasure(f.heli);
     return !(f.heli.hp > 0);
   }, 50000) / 1000;
-  ok(t >= 50, `kept moving, with flares, it is still flying after 50 s (${Math.round(f.heli.hp)} hp)`);
+  ok(t > 24, `kept moving, with flares, it has far longer (${t.toFixed(1)} s, ${Math.round(f.heli.hp)} hp)`);
+  ok(t < 50, 'but nobody circles over a whole wave for good');
   done(f);
 }
 {

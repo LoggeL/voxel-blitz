@@ -73,6 +73,9 @@ export const INVASION_KILL_NAMES = Object.freeze({
   relicClapper: 'THE CLAPPER', relicOrgan: 'THE PIPE ORGAN', relicSaw: 'THE HALO SAW', relicCenser: 'THE COLLECTION',
 });
 
+/** Kills of what the soldiers built and left standing: they fight by the dozen and say nothing about who did what. */
+const STANDING_GUNS = new Set(['sentry', 'mines', 'mgturret', 'atturret', 'tesla', 'flameturret', 'mortarpit', 'railgun', 'springplate', 'thresher', 'wreckarm', 'trebuchet']);
+
 export class CombatHudController {
   constructor({ dom, matchDom, state, isBuilt, getHudRoot, closeBuyMenuDirect,
     resetScope, setReloadProgress, hideCrosshairForAds, updateCrosshairStress }) {
@@ -174,8 +177,9 @@ export class CombatHudController {
     // Titanfall attrition minions (ids `tfg<n>`): minion-on-minion kills stay out of the feed.
     if (TITANFALL_MINION_ID.test(String(ev.killer)) && TITANFALL_MINION_ID.test(String(ev.victim))) return;
 
-    // Invasion: machines fall by the hundred, and an own kill is counted under the crosshair. The feed is for the soldiers.
-    if (ev.vtype && globalThis.document?.body?.dataset?.invasion) return;
+    // Invasion: machines fall by the hundred, and an own kill is counted under the crosshair. The feed is for the soldiers,
+    // and for the big machines one of them brought down himself.
+    if (ev.vtype && globalThis.document?.body?.dataset?.invasion && (!ev.vbig || !ev.killer || STANDING_GUNS.has(String(ev.w)))) return;
 
     const classes = ['kf-row'];
     if (ev.hs) classes.push('kf-hs');

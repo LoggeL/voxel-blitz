@@ -102,7 +102,7 @@ function derail(call, ctx, u, k) {
   ctx.fx('sup_derail', call.serial, round2(k));
   if (hurtUnit(ctx, u, FREIGHT.blockDamage, owner, KEY, { point: [d.x0 + d.dx * k, y + 2, d.z0 + d.dz * k], from: [d.x0, y, d.z0] })) d.kills++;
   d.kills += blast(ctx, owner, d.x0 + d.dx * k, y + 2, d.z0 + d.dz * k, { radius: FREIGHT.derail.radius, damage: FREIGHT.derail.damage, key: KEY, style: 'freight', terrain: 3.5 });
-  if (u.alive) ctx.api.stagger(u, FREIGHT.derail.staggerMs);
+  if (u.alive) ctx.api.jolt(u, FREIGHT.derail.staggerMs);
 }
 
 /** One machine meets the train. */
@@ -136,7 +136,7 @@ function plough(call, ctx, tail, head) {
       if (head - (k - r) < FREIGHT.carLength) { derail(call, ctx, u, Math.max(6, Math.min(head, k - r))); return; }
       ctx.fx('sup_slap', call.serial, u.n, round2(u.x), round2(u.y + 2), round2(u.z), 1);
       if (hurtUnit(ctx, u, FREIGHT.heavyDamage, callerOf(call, ctx), KEY, { point: [u.x, u.y + 2, u.z], from: [d.x0, y, d.z0] })) d.kills++;
-      else ctx.api.stagger(u, FREIGHT.derail.staggerMs);
+      else ctx.api.jolt(u, FREIGHT.derail.staggerMs);
       continue;
     }
     ram(call, ctx, u, side);

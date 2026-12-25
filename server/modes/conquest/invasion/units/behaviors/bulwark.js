@@ -7,8 +7,8 @@
 //   SPECIAL2  the magazine is empty: `reloadMs` with its vents open. Nothing is intercepted.
 //   STAGGER   shot up (`jamDamage` within `jamWindowMs`): the lens has lost its track for `jamMs`.
 //
-// The way past it: more at once than it has rounds or time for, something too fast to track (a tank's AP
-// shell; bullets are not tracked at all), a throw from inside `min` m, smoke or the kiln in its sight line,
+// The way past it: more at once than it has rounds or time for, something too fast to track (a tank's
+// shell; bullets are not tracked at all; a gunship's rockets are), a throw from inside `min` m, smoke or the kiln in its sight line,
 // an EMP STRIKE, or a burst into the lens.
 // fx: ['op_pd', unit, x, y, z, rounds left]: it shot down something at x y z.
 import { UNIT_STATE as S } from '../../../../../../shared/invasion/wire.js';
@@ -18,7 +18,7 @@ export const BULWARK = Object.freeze({
   deployMs: 2000,
   range: 36, min: 7,
   /** Faster than this (m/s) nothing is tracked. */
-  maxSpeed: 95,
+  maxSpeed: 130,
   reactMs: 260, gapMs: 480,
   rounds: 4, reloadMs: 4600,
   jamDamage: 110, jamWindowMs: 1500, jamMs: 3600, jamRestMs: 7000,

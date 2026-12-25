@@ -9,6 +9,7 @@
  *   start(), stop()          stop leaves no trace on the units that are still about
  *   tick(seconds), spawn(u, opts), damage(u, info, value) -> number, dead(u, info), snapshot() -> extra fields
  *   toll()                   debug: whatever the rule does every now and then, now
+ *   broken()                 its machine was destroyed (`engine` in the table, ./engine.js); stop() follows
  *
  * Wire: ['x_litany_next', index, wave] announced, ['x_litany_on', index, wave] in force,
  * ['x_litany_done', index, supply] paid; index is the place in LITANIES. What a rule sends is listed in its file.
@@ -18,6 +19,7 @@
 import { LITANIES, LITANY_RULES, litanyDef } from '../../../../../../shared/invasion/extras/litany.js';
 import { UNIT_FLAG } from '../../../../../../shared/invasion/wire.js';
 import { LitanyDraw } from './draw.js';
+import { create as createEngine } from './engine.js';
 import * as gravity from './rules/gravity.js';
 import * as helium from './rules/helium.js';
 import * as giants from './rules/giants.js';
@@ -46,6 +48,13 @@ export function create(policy) {
     act(u, on) { if (on) u.marks |= UNIT_FLAG.act; else u.marks &= ~UNIT_FLAG.act; },
   };
   const rules = Object.fromEntries(LITANIES.map(def => [def.id, RULES[def.id].create(kit, def)]));
+  /** The machine is down: what it held up falls, and the supply for the litany is paid at once. */
+  const engine = createEngine(kit, () => {
+    const { id, wave } = on;
+    rules[id].broken?.();
+    stop();
+    return pay(id, wave);
+  });
   const indexOf = id => LITANIES.findIndex(def => def.id === id);
 
   /** In force, announced, and just over but not paid yet: { id, wave } or null. */
@@ -62,7 +71,14 @@ export function create(policy) {
     next = null;
     policy.bodyRules = litanyDef(id).body;
     rules[id].start?.();
+    if (litanyDef(id).engine) engine.start();
     kit.fx('on', indexOf(id), wave);
+  }
+
+  function pay(id, wave) {
+    const { base, perWave } = LITANY_RULES.bonus, paid = policy.economy.income(base + perWave * wave);
+    kit.fx('done', indexOf(id), paid);
+    return paid;
   }
 
   function stop() {
@@ -70,6 +86,7 @@ export function create(policy) {
     const { id } = on;
     on = null;
     policy.bodyRules = null;
+    engine.stop();
     rules[id].stop?.();
     for (const u of units.units.values()) {
       units.api.speedMul(u, 'litany', 1);
@@ -106,6 +123,7 @@ export function create(policy) {
   return {
     reset() {
       stop();
+      engine.reset();
       on = next = done = forced = seeded = null;
       for (const rule of Object.values(rules)) rule.reset?.();
     },
@@ -134,8 +152,7 @@ export function create(policy) {
     onWaveCleared(n) {
       if (on?.wave === n) { done = on; stop(); }
       if (done?.wave !== n) return;
-      const { base, perWave } = LITANY_RULES.bonus;
-      kit.fx('done', indexOf(done.id), policy.economy.income(base + perWave * n));
+      pay(done.id, n);
       done = null;
     },
 
@@ -144,12 +161,13 @@ export function create(policy) {
       // The Choir has lost its voice: nothing new starts while it goes down (finale.js).
       if (policy.finale.active) { done = on; stop(); return; }
       rules[on.id].tick?.(seconds);
+      engine.tick();
     },
 
     onMould: def => (on && !def.static && !def.boss && !SHAPED.has(def.id) ? rules[on.id].mould?.(def) ?? null : null),
     onUnitSpawn(u, opts) { if (on && kit.common(u)) rules[on.id].spawn?.(u, opts); },
     onUnitDamage: (u, info, value) => (on ? rules[on.id].damage?.(u, info, value) : undefined),
-    onUnitDead(u, info) { if (on) rules[on.id].dead?.(u, info); },
+    onUnitDead(u, info) { if (on && !engine.dead(u, info)) rules[on.id].dead?.(u, info); },
 
     debug([what]) {
       if (what === 'off') return { ok: force(null), reason: 'arg' };
@@ -157,7 +175,7 @@ export function create(policy) {
       return { ok: !!rules[what] && force(what), reason: 'arg' };
     },
 
-    snapshot: () => (on ? { ...on, on: 1, ...rules[on.id].snapshot?.() } : next ? { ...next, on: 0 } : null),
+    snapshot: () => (on ? { ...on, on: 1, ...rules[on.id].snapshot?.(), ...engine.snapshot() } : next ? { ...next, on: 0 } : null),
 
     api: Object.freeze({
       /** The id in force, or null. */
@@ -173,6 +191,6 @@ export function create(policy) {
       },
     }),
     /** Tests. */
-    rules,
+    rules, engine,
   };
 }

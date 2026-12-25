@@ -72,6 +72,7 @@
  *   brass    burnt brass joints and trim   cloth  oxblood banner cloth
  *   amber    emissive sensor slits, lamps  core   bright orange emissive weak points (slow pulse)
  *   flame    emissive exhaust plumes (flicker)
+ *   violet   emissive like amber: what holds the ground up (GRAVITY ENGINE) and nothing else
  *
  * Every geo helper returns a BufferGeometry placed in model space with position, normal, color
  * (linear albedo) and surf (roughness, metalness, glow, kind) attributes. Common options:
@@ -121,6 +122,7 @@ export const MAT = Object.freeze({
   cloth: Object.freeze({ color: 0x643129, rough: 0.92, metal: 0, glow: 0, kind: KIND.plain }),
   amber: Object.freeze({ color: 0xff9716, rough: 0.35, metal: 0, glow: 1.5, kind: KIND.amber }),
   core: Object.freeze({ color: 0xff3d02, rough: 0.35, metal: 0, glow: 1.9, kind: KIND.core }),
+  violet: Object.freeze({ color: 0x8a4dff, rough: 0.35, metal: 0, glow: 2, kind: KIND.amber }),
   flame: Object.freeze({ color: 0xff7210, rough: 0.6, metal: 0, glow: 2.6, kind: KIND.flame }),
 });
 

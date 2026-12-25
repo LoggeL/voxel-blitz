@@ -64,6 +64,7 @@ function fixture(wave) {
   for (let i = 0; i < 5; i++) step();
   ok(policy.waves.jump(wave, game.now), `jump to wave ${wave}`);
   policy.waves.holdUntil = policy.waves.pushAt = Infinity; // nobody walks in by himself
+  policy.extras.module('flagship').skip(); // the battleship has a test of its own (x-flagship-test.mjs)
   const fx = kind => events.filter(e => e.kind === 'inv_fx').flatMap(e => e.list).filter(row => row[0] === kind);
   const add = (type, x, y = GROUND) => units.spawn(type, x, y, 60.5, { force: true });
   return { game, policy, units, step, fx, add };

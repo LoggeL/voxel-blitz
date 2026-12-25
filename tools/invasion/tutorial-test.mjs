@@ -126,6 +126,23 @@ ok(tracker.done.has('repair'), 'repairing ticks');
 act('inv:call:resupply:320:2:50:0');
 ok(tracker.done.has('support'), 'a support call ticks when its fx arrives');
 
+// A bare gun brings up the step for the modules; only the own one ticks it.
+{
+  eq([tracker.bare, tracker.current()], [false, 'ready'], 'without a gun there is nothing to upgrade');
+  const gun = policy.structures.place('mgturret', { x: 318, y: GROUND, z: 66 }, 0, mate, { free: true, instant: true }).structure;
+  run(1300);
+  eq([tracker.bare, tracker.current()], [true, 'module'], 'a finished gun without a module brings up the step');
+  const other = policy.structures.place('mgturret', { x: 318, y: GROUND, z: 76 }, 0, mate, { free: true, instant: true }).structure;
+  place(mate, 320.5, 76.5);
+  policy.economy.set(5000);
+  policy.buy(mate, `inv:mod:${other.id}:1`);
+  run(1300);
+  ok(other.data.mod === 1 && !tracker.done.has('module'), 'the module of a teammate does not tick it');
+  place(me, 320.5, 66.5);
+  act(`inv:mod:${gun.id}:2`);
+  ok(tracker.done.has('module') && !tracker.bare, 'the own one does');
+}
+
 // Ready: a teammate's ready does not count, the own one does.
 policy.waves.jump?.(1, game.now);
 if (policy.waves.phase !== 'build') { policy.buy(me, 'inv:debug:skip'); run(200); policy.buy(me, 'inv:debug:killall'); }
@@ -185,9 +202,9 @@ tracker.update(clock, { self: { x: 190, z: 60, alive: false }, posts });
 ok(!tracker.done.has('fallback'), 'being dead does not tick');
 tracker.update(clock, { self: { x: 190, z: 60, alive: true }, posts });
 ok(tracker.done.has('fallback'), 'reaching the next post ticks');
-eq([...tracker.done].sort(), [...STEP_IDS].sort(), 'all seven steps were reachable');
+eq([...tracker.done].sort(), [...STEP_IDS].sort(), 'all steps were reachable');
 eq(tracker.current(), null, 'nothing is left to coach');
-ok(STEP_IDS.length >= 6 && STEP_IDS.length <= 7, 'six or seven hints');
+ok(STEP_IDS.length >= 6 && STEP_IDS.length <= 8, 'a handful of hints');
 {
   const t = new TutorialTracker();
   t.onState({ phase: 'assault', front: 1 }, 0);
@@ -278,7 +295,7 @@ m.ctx.input.building = true;
 m.frame(2000);
 eq(stepState('build'), 'done', 'opening build mode ticks the row');
 eq(stepState('wall'), 'current', 'and the next row lights up');
-eq(root.find('vbi-tut-count').textContent, '1/7', 'the counter follows');
+eq(root.find('vbi-tut-count').textContent, '1/8', 'the counter follows');
 eq(loadProgress(storage).done, ['build'], 'the tick is remembered');
 
 ok(m.ctx.act('inv:ready') === true && sent.at(-1) === 'inv:ready', 'actions still go out through ctx.act');

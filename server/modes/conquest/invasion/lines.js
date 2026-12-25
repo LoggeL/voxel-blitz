@@ -1,8 +1,21 @@
-// The defence lines: units take the front post by standing on it, the front
-// falls back one line west, and soldiers push it east again by holding the
+// The defence lines: units take the front post by outweighing the soldiers on it, a
+// giant on it can only be slowed down, the front falls back one line west, and soldiers push it east again by holding the
 // lost post behind it: quickly in the build phase, slowly while a wave runs.
 import { INVASION_RULES } from '../../../../shared/invasion/rules.js';
 import { UNIT_STATE } from '../../../../shared/invasion/wire.js';
+
+/** What stands on the post counts by its bulk against the soldiers who hold it. */
+export const PRESS = Object.freeze({
+  weight: Object.freeze({ light: 1, medium: 1.5, heavy: 4, siege: 8 }),
+  /** One soldier on the post holds that much; the bar only moves with what is left over. */
+  soldier: 5,
+  /** A boss or the ABBOT on its feet takes the post at this share of the pace however many soldiers stand there. */
+  giant: 0.4,
+  /** A line a giant took is no breather: the next one is locked for this share of capture.relockMs. */
+  relock: 0.55,
+  /** The word about it, at most this often. */
+  sayMs: 45000,
+});
 
 const HELD = 'held', CONTESTED = 'contested', LOST = 'lost';
 
@@ -34,6 +47,9 @@ export class Lines {
     this.hold = null;
     this.retakeLockUntil = -Infinity;
     this.retakeBlocked = false;
+    /** The boss on the front post in the last step, and when the radio may name one again. */
+    this.giant = null;
+    this.warnAt = -Infinity;
   }
 
   reset(layout) {
@@ -50,6 +66,8 @@ export class Lines {
     this.retakeLockUntil = -Infinity;
     /** Choir units or field guns stand on the post that is next to be retaken. */
     this.retakeBlocked = false;
+    this.giant = null;
+    this.warnAt = -Infinity;
     this._apply();
   }
 
@@ -128,11 +146,14 @@ export class Lines {
     if (this.hold && now >= this.hold.until) this.hold = null;
     const front = this.frontLine();
     if (front && front.state !== LOST) {
-      const { units, emplaced, soldiers } = this._presence(front.def.post);
+      const { units, emplaced, soldiers, weight, giant } = this._presence(front.def.post);
       const before = front.state;
       // Field guns hold ground but take none: only units that march count toward a capture.
-      if (units > 0 && soldiers === 0) {
-        const rate = Math.min(rules.maxRate, 1 + (units - 1) * rules.perExtraUnit);
+      const share = !units ? 0 : soldiers ? Math.max(giant ? PRESS.giant : 0, 1 - soldiers * PRESS.soldier / weight) : 1;
+      this.giant = giant;
+      if (share > 0) {
+        const rate = share * Math.min(rules.maxRate, 1 + (units - 1) * rules.perExtraUnit);
+        if (giant && soldiers) this._warn(giant, front, now);
         // A front that just took over, or was just taken back, cannot fall straight away.
         const locked = this.fallback?.to === front.n || this.hold?.n === front.n;
         const cap = locked ? Math.max(front.capture, rules.lockCap) : 1;
@@ -166,6 +187,13 @@ export class Lines {
     if (lost.capture <= 0) this._retaken(lost, assault);
   }
 
+  /** Soldiers stand on the post and the bar runs all the same: they have to know why. */
+  _warn(u, front, now) {
+    if (now < this.warnAt) return;
+    this.warnAt = now + PRESS.sayMs;
+    this.policy.fx.push(['banner', `press:${front.n}:${u.n}`, `${u.def.name} IS TAKING LINE ${front.n}`, 'HOLDING THE POST ONLY SLOWS IT · BRING IT DOWN', 'danger', 4600, u.x, u.z, 0, 6]);
+  }
+
   _lockedUntil(lost) { return Math.max(lost.lostAt + RETAKE.settleMs, this.retakeLockUntil); }
 
   _retaken(lost, assault) {
@@ -187,7 +215,8 @@ export class Lines {
   }
 
   _fallBack(line) {
-    const rules = INVASION_RULES.capture, now = this.now;
+    const rules = INVASION_RULES.capture, now = this.now, relockMs = rules.relockMs * (this.giant ? PRESS.relock : 1);
+    this.giant = null;
     line.capture = 1;
     line.lostAt = now;
     this.hold = null;
@@ -196,7 +225,7 @@ export class Lines {
       this.front = next.n;
       next.capture = 0;
       next.state = HELD;
-      this.fallback = { from: line.n, to: next.n, until: now + rules.fallbackMs, safeUntil: now + rules.relockMs };
+      this.fallback = { from: line.n, to: next.n, until: now + rules.fallbackMs, safeUntil: now + relockMs };
     } else this.fallback = null;
     this._apply();
     this.policy.onLineLost?.(line, next ?? null);
@@ -209,10 +238,10 @@ export class Lines {
 
   _apply() { this.policy.onLinesChanged?.(); }
 
-  /** Who is on a post: marching Choir units, Choir field guns, and soldiers on their feet. */
+  /** Who is on a post: marching Choir units with their weight and the giant among them, Choir field guns, and soldiers on their feet. */
   _presence(post) {
     const rules = INVASION_RULES.capture, r = post.radius ?? 12, r2 = r * r;
-    let units = 0, emplaced = 0, soldiers = 0;
+    let units = 0, emplaced = 0, soldiers = 0, weight = 0, giant = null;
     for (const u of this.policy.units.units.values()) {
       // A unit that is collapsing or crashing is still alive until its last blast, but takes nothing.
       if (!u.alive || u.state === UNIT_STATE.DYING || u.data?.mode === 'dying' || u.motion?.kind === 'crash') continue;
@@ -220,14 +249,18 @@ export class Lines {
       if (dx * dx + dz * dz > reach * reach) continue;
       const ground = u.def.nav === 'air' ? u.y - u.def.flyHeight : u.y;
       if (u.def.nav === 'air' || Math.abs(ground - post.y) > rules.presenceDy) continue;
-      if (u.def.static) emplaced++; else units++;
+      if (u.def.static) { emplaced++; continue; }
+      units++;
+      weight += PRESS.weight[u.def.armor] ?? 1;
+      // On its knees, reeling or thrown it holds nothing down: that is the way to stop it.
+      if ((u.def.boss || u.type === INVASION_RULES.director.miniboss) && u.state !== UNIT_STATE.STAGGER && u.data.mode !== 'kneel' && u.data.mode !== 'down' && !u.motion) giant ??= u;
     }
     for (const p of this.policy.engine.entities.values()) {
       if (p.state !== 'alive' || this.policy.roles?.isDown?.(p) === true) continue;
       if ((p.x - post.x) ** 2 + (p.z - post.z) ** 2 > r2 || Math.abs(p.y - post.y) > rules.presenceDy) continue;
       soldiers++;
     }
-    return { units, emplaced, soldiers };
+    return { units, emplaced, soldiers, weight, giant };
   }
 
   snapshot() {

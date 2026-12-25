@@ -37,6 +37,17 @@
   font-variant-numeric: tabular-nums; text-shadow: 0 0 12px rgba(73, 227, 154, 0.4);
 }
 
+/* What the piece in hand is for. */
+.invb-about { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 12px; align-items: baseline; min-height: 29px; padding: 0 3px 7px; line-height: 13px; }
+.invb-about :is(b, span) { grid-column: 1; }
+.invb-about :is(i, small) { grid-column: 2; }
+.invb-about :is(b, i) { grid-row: 1; }
+.invb-about :is(span, small) { grid-row: 2; }
+.invb-about b { font-size: 12px; letter-spacing: 0.14em; color: var(--invb-cyan); }
+.invb-about span { overflow: hidden; font-size: 12px; font-weight: 600; color: #eef4f8; text-overflow: ellipsis; white-space: nowrap; }
+.invb-about i { font-style: normal; font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; color: var(--invb-amber); text-align: right; white-space: nowrap; }
+.invb-about small { font-size: 10px; font-weight: 600; letter-spacing: 0.05em; color: rgba(210, 228, 240, 0.72); text-align: right; white-space: nowrap; }
+
 .invb-slots { display: grid; gap: 5px; }
 .invb-calls { grid-template-columns: 1fr 1px repeat(4, minmax(0, 1fr)); }
 .invb-kinds { grid-template-columns: repeat(10, minmax(0, 1fr)); }
@@ -106,6 +117,16 @@
 .invb-verdict[data-ok="1"] { color: var(--invb-green); border-color: rgba(73, 227, 154, 0.6); }
 .invb-verdict[data-ok="0"] { color: var(--invb-red); border-color: rgba(255, 93, 79, 0.65); }
 
+/* Out of build mode: the gun in view takes a module. */
+.invb-offer {
+  position: absolute; left: 50%; top: calc(50% + 40px); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 10px;
+  border: 0; background: none; color: #f1f6f9; font: 700 13px/1 var(--font-ui, system-ui, sans-serif); letter-spacing: 0.12em; white-space: nowrap;
+  text-shadow: 0 1px 2px #000, 0 0 8px #000c; pointer-events: none;
+}
+.invb[data-touch="1"] .invb-offer { min-height: 44px; pointer-events: auto; touch-action: none; }
+.invb-offer kbd { padding: 3px 6px; border-radius: 3px; border: 1px solid rgba(200, 225, 245, 0.55); background: rgba(5, 9, 13, 0.72); font: 700 11px/1.1 var(--font-ui, system-ui, sans-serif); color: #fff; text-shadow: none; }
+.invb-offer kbd:empty { display: none; }
+
 /* Repair / sell card for the structure in view. */
 .invb-card {
   position: absolute; left: 50%; top: calc(50% + 78px); transform: translateX(-50%);
@@ -115,6 +136,10 @@
 }
 /* Beside the crosshair on a desktop: below it the bar would cover the sell button. */
 .invb[data-touch="0"] .invb-card { left: calc(50% + 200px); top: calc(50% - 64px); }
+/* The strip of the build mode is higher and wider: the card stands over it, clear of the line of text in the middle. */
+.invb[data-touch="0"][data-mode="build"] .invb-card { left: min(calc(50% + 370px), calc(var(--hud-w) - 143px)); top: auto; bottom: 316px; }
+/* Building, nobody aims the railway gun. */
+body.has-build-mode .xb-gauge { display: none; }
 .invb-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .invb-card-head b { font-size: 12px; letter-spacing: 0.16em; }
 .invb-card-head i { font-style: normal; font-size: 9px; font-weight: 700; letter-spacing: 0.16em; color: var(--invb-green); }
@@ -269,6 +294,24 @@
 .invb[data-touch="1"] .invb-card-act { min-height: 38px; }
 .invb[data-touch="1"] .invb-toast { top: calc(50% - 76px); font-size: 10.5px; letter-spacing: 0.1em; width: max-content; }
 
+/* The strip must not grow into the buttons under it: the line stands below those, straight on the picture. */
+.invb[data-touch="1"] .invb-about {
+  position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 276px); transform: translateX(-50%); width: min(350px, calc(var(--hud-w) - 24px));
+  grid-template-columns: minmax(0, 1fr); gap: 3px; justify-items: center; padding: 0; text-align: center; text-shadow: 0 1px 2px #000, 0 0 8px #000c;
+}
+.invb[data-touch="1"] .invb-about span { overflow: visible; white-space: normal; }
+.invb[data-touch="1"] .invb-about small { text-align: center; white-space: normal; }
+
+/* A phone held upright: eight controls in one row, and the line right of READY. */
+@media (max-width: 440px) {
+  .invb[data-touch="1"] .invb-about { left: 138px; right: 8px; top: calc(env(safe-area-inset-top, 0px) + 270px); transform: none; width: auto; justify-items: start; text-align: left; }
+  .invb[data-touch="1"] .invb-about small { text-align: left; }
+  .invb[data-touch="1"] .invb-touch { gap: 4px; }
+  .invb[data-touch="1"] .invb-touch-btn { min-width: 40px; padding: 0 5px; letter-spacing: 0.05em; }
+  .invb[data-touch="1"] .invb-touch-btn.is-step { padding: 0; }
+  .invb[data-touch="1"] .invb-touch-row { min-width: 22px; }
+}
+
 /* Phone landscape: the column would sit on the thumb buttons; run it along the top instead. */
 @media (orientation: landscape) and (max-height: 560px) {
   .invb[data-touch="1"] .invb-bar {
@@ -282,6 +325,13 @@
   .invb[data-touch="1"][data-mode="build"] .invb-bar { --w: min(520px, calc(var(--hud-w) - 320px)); top: calc(env(safe-area-inset-top, 0px) + 84px); }
   .invb[data-touch="1"][data-mode="build"] .invb-kinds .invb-slot { min-height: 54px; }
   .invb[data-touch="1"] .invb-touch { top: calc(env(safe-area-inset-top, 0px) + 176px); }
+  /* No height to spare: the line shares the row of the supply, and gives way to the order to rebuild. */
+  .invb[data-touch="1"][data-mode="build"] .invb-head { justify-content: flex-start; }
+  .invb[data-touch="1"][data-mode="build"] .invb-head span { display: none; }
+  .invb[data-touch="1"] .invb-about { position: absolute; left: 92px; right: 8px; top: 6px; transform: none; width: auto; min-height: 0; display: flex; gap: 8px; text-align: left; text-shadow: none; }
+  .invb[data-touch="1"] .invb-about b { font-size: 10px; letter-spacing: 0.06em; white-space: nowrap; }
+  .invb[data-touch="1"] .invb-about span { flex: 1; overflow: hidden; font-size: 10.5px; white-space: nowrap; }
+  .invb[data-touch="1"] .invb-about :is(i, small), .invb[data-touch="1"] .invb-rebuild:not([hidden]) ~ .invb-about { display: none; }
   .invb[data-touch="1"] .invb-verdict { top: calc(50% + 24px); }
   /* Between the stick and the thumb buttons, two across: the modules have to be on the screen. */
   .invb[data-touch="1"] .invb-card { left: calc(50% - 38px); top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + 6px); width: 388px; }

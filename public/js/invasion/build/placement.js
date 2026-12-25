@@ -1,7 +1,7 @@
 // Pure placement logic of the Invasion build mode: where the ghost stands, how a row of segments
 // is laid out, and what a structure row is worth. The verdict itself is the server's predicate
 // (shared/invasion/build.js checkPlacement).
-import { BUILD_CATALOG, buildFootprint, checkPlacement, isGun, snapBuildCell } from '../../../../shared/invasion/build.js';
+import { BUILD_CATALOG, HOLLOW, buildFootprint, checkPlacement, inHollow, isGun, snapBuildCell } from '../../../../shared/invasion/build.js';
 import { INVASION_RULES } from '../../../../shared/invasion/rules.js';
 import { TOWER_MODS, structureWorth } from '../../../../shared/invasion/tower-mods.js';
 
@@ -49,21 +49,35 @@ export function anchorFromAim(hit, origin, dir, solid) {
   return { x, y: groundCell(solid, x, Math.floor(origin.y), z), z };
 }
 
-/** Pull `anchor` flush against a neighbouring segment of the same run (shared snapBuildCell). */
-export function snapAnchor(kind, anchor, facing, rows) {
+/** Pull `anchor` flush against a neighbouring segment of the same run (shared snapBuildCell); across a crater it keeps the neighbour's height. */
+export function snapAnchor(kind, anchor, facing, rows, env) {
   if (!rows?.length) return anchor;
-  const cell = snapBuildCell(kind, anchor, facing, rows, 1.9);
-  return cell.x === anchor.x && cell.z === anchor.z ? anchor : { ...cell, snapped: true };
+  const { level, ...cell } = snapBuildCell(kind, anchor, facing, rows, 1.9);
+  if (level === undefined && cell.x === anchor.x && cell.z === anchor.z) return anchor;
+  if (level !== undefined && env && inHollow(cell.x, level, cell.z, env)) cell.y = level;
+  return { ...cell, snapped: true };
+}
+
+/** How far below and above the ground under it a piece can be set by hand. */
+export const HEIGHT = Object.freeze({ low: -2, high: HOLLOW.fill });
+
+/** The heights to try for a piece in order: the wanted one, then toward the ground at `ground`, then the steps next to it. */
+function heightsFor(want, ground) {
+  const out = [];
+  if (Math.abs(want - ground) <= HEIGHT.high + 2) for (let y = want, step = Math.sign(ground - want); y !== ground; y += step) out.push(y);
+  out.push(ground, ground - 1, ground + 1, ground + 2);
+  return out;
 }
 
 /**
  * The segments of one click: `count` structures side by side around `anchor`, each judged by the
  * shared predicate with the earlier ones counted as built and paid for.
  * `first` is the place of the first segment relative to the anchor (default: centred on it).
+ * `height`: the level the soldier set by hand, or null: every piece on its own ground, and level with the anchor across a crater.
  * env: { block, solid, zones, occupied, bodies, entries, count, price(kind, z), towers: { left } }; the last two only
  * under a doctrine (shared/invasion/extras/encore.js).
  */
-export function planRow({ kind, anchor, facing, count, supply, env, player, first = -Math.floor((count - 1) / 2) }) {
+export function planRow({ kind, anchor, facing, count, supply, env, player, height = null, first = -Math.floor((count - 1) / 2) }) {
   const def = BUILD_CATALOG[kind];
   const w = def.size[0], [ax, az] = ACROSS[facing];
   const taken = new Set();
@@ -76,13 +90,16 @@ export function planRow({ kind, anchor, facing, count, supply, env, player, firs
   let budget = supply, ok = 0, reason = null, sum = 0;
   for (let i = 0; i < count; i++) {
     const k = first + i, x = anchor.x + ax * w * k, z = anchor.z + az * w * k;
-    const base = k === 0 ? anchor.y : groundCell(env.solid, x, anchor.y, z, 2, 6);
+    // Under the crosshair a standing structure is no ground: the verdict should say what is in the way.
+    const ground = k === 0 ? groundCell((cx, cy, cz) => env.solid(cx, cy, cz) && !env.occupied(cx, cy, cz), x, anchor.y, z, 2, HOLLOW.fill + 2)
+      : groundCell(env.solid, x, anchor.y, z, 2, height === null ? 6 : HOLLOW.fill + 2);
+    const level = height ?? (ground < anchor.y && inHollow(x, anchor.y, z, env) ? anchor.y : ground);
     // A step in the terrain under the segment: try the neighbouring heights before refusing.
     let seg = null;
-    for (const dy of [0, -1, 1, 2]) {
-      const cell = { x, y: base + dy, z };
+    for (const y of heightsFor(level, ground)) {
+      const cell = { x, y, z };
       const res = checkPlacement(kind, cell, facing, ctx);
-      if (res.ok || !seg) seg = { cell, ok: res.ok, reason: res.reason, cells: res.cells };
+      if (res.ok || !seg) seg = { cell, ground, ok: res.ok, reason: res.reason, cells: res.cells };
       if (res.ok || (res.reason !== 'support' && res.reason !== 'blocked')) break;
     }
     if (seg.ok && player && Math.hypot(player.x - x, player.z - z) > BUILD_REACH) { seg.ok = false; seg.reason = 'reach'; }
@@ -111,12 +128,12 @@ export function startDrag(plan, anchor) {
 }
 
 /** The segments missing between the row and where the view points now, as a planRow result (no segments: nothing to add). */
-export function planDrag(drag, aim, { supply, env, player }) {
+export function planDrag(drag, aim, { supply, env, player, height = null }) {
   const [ax, az] = ACROSS[drag.facing], w = BUILD_CATALOG[drag.kind].size[0];
   const k = Math.round(((aim.x - drag.origin.x) * ax + (aim.z - drag.origin.z) * az) / w);
   const up = k > drag.high.k, count = Math.min(MAX_ROW, up ? k - drag.high.k : drag.low.k - k);
   if (count <= 0) return { kind: drag.kind, facing: drag.facing, segs: [], ok: 0, cost: 0, reason: null };
-  const plan = planRow({ kind: drag.kind, facing: drag.facing, anchor: up ? drag.high.cell : drag.low.cell, first: up ? 1 : -count, count, supply, env, player });
+  const plan = planRow({ kind: drag.kind, facing: drag.facing, anchor: up ? drag.high.cell : drag.low.cell, first: up ? 1 : -count, count, supply, env, player, height });
   return plan;
 }
 
@@ -198,7 +215,7 @@ export function yaw256(dx, dz) {
 
 const REASONS = {
   kind: 'CANNOT BUILD THAT', facing: 'BAD ROTATION', cell: 'BAD SPOT', zone: 'OUTSIDE THE BUILD ZONE',
-  support: 'NEEDS FLAT GROUND', blocked: 'SOMETHING IS IN THE WAY', structure: 'OVERLAPS A STRUCTURE',
+  support: 'NO GROUND UNDER IT', level: 'THE GROUND IS EVEN HERE', digging: 'STILL DIGGING', blocked: 'SOMETHING IS IN THE WAY', structure: 'OVERLAPS A STRUCTURE',
   body: 'SOMEONE IS STANDING THERE', deploy: 'DEPLOY POINT, KEEP IT CLEAR', supply: 'NOT ENOUGH SUPPLY', reach: 'TOO FAR AWAY', full: 'ALREADY AT FULL HEALTH',
   dead: 'YOU ARE DOWN', phase: 'NOT NOW', cooldown: 'STILL ON COOLDOWN', call: 'CALL UNAVAILABLE', belt: 'NOT IN YOUR LOADOUT',
   gone: 'THAT STRUCTURE IS GONE', action: 'NOT AVAILABLE', limit: 'LIMIT REACHED', cap: 'LIMIT REACHED', aim: 'AIM AT THE GROUND', building: 'STILL UNDER CONSTRUCTION',

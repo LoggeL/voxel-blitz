@@ -227,7 +227,8 @@ export class StructureSystem {
     this.upkeep.onPlaced(s.cells);
     for (const [x, y, z] of s.cells) this.cells.set(cellKey(x, y, z), s.id);
     if (def.blocksNav) {
-      for (const [x, , z] of s.cells) this.columns.set(columnKey(x, z), s);
+      // A floor laid under the way through a frame is walked over.
+      s.cells.forEach(([x, , z], i) => { if (!s.parts[i].floor) this.columns.set(columnKey(x, z), s); });
       this.version++;
     }
     s.module.build?.(s, this.ctx);
@@ -415,7 +416,7 @@ export class StructureSystem {
         // Another blocking structure in this column (below or above) keeps blocking it.
         for (const o of this.items.values()) {
           const b = o.bounds;
-          if (o.def.blocksNav && x >= b.x0 && x < b.x1 && z >= b.z0 && z < b.z1 && o.cells.some(c => c[0] === x && c[2] === z)) { this.columns.set(key, o); break; }
+          if (o.def.blocksNav && x >= b.x0 && x < b.x1 && z >= b.z0 && z < b.z1 && o.cells.some((c, i) => c[0] === x && c[2] === z && !o.parts[i].floor)) { this.columns.set(key, o); break; }
         }
       }
       this.version++;

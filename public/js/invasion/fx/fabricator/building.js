@@ -10,7 +10,7 @@ import { geo, merge } from '../../units/kit.js';
 /** The crown's plinth sits on the kiln's upper course. */
 const CROWN_DROP = 1;
 export const HALO_Y = 16.6, BEAM_Y = 17.4, BEAM_H = 230;
-export const AMBER = new THREE.Color(0xff9a1e), HOT = new THREE.Color(0xff4a08), WHITE_HOT = new THREE.Color(0xffd9a0);
+export const AMBER = new THREE.Color(0xff9a1e), HOT = new THREE.Color(0xff4a08), WHITE_HOT = new THREE.Color(0xffd9a0), VIOLET = new THREE.Color(0x9a4dff);
 
 /** The corner towers, in the order of the server's `corner` (fabricator/wreck.js). */
 export const CORNERS = [[5.1, 5.1], [-5.1, 5.1], [-5.1, -5.1], [5.1, -5.1]];

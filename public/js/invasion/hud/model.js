@@ -6,7 +6,7 @@ import { UNIT_DEFS } from '../../../../shared/invasion/units/index.js';
 import { UNIT_STATE, decodeUnit } from '../../../../shared/invasion/wire.js';
 import { askedForEncore, encoreOf, inEncore, waveTag } from '../../../../shared/invasion/extras/encore.js';
 import { isPosed } from '../../../../shared/invasion/extras/bestiary.js';
-import { litanyDef } from '../../../../shared/invasion/extras/litany.js';
+import { LITANIES } from '../../../../shared/invasion/extras/litany.js';
 import { openSides, sideWord } from './front.js';
 
 const clamp01 = value => Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
@@ -74,7 +74,7 @@ export function readyModel(state, players, selfId) {
   return { mine: ready.has(String(selfId)), count: Math.min(ready.size, needed), needed, humans };
 }
 
-const BOSS_TITLES = { CATHEDRAL: 'SIEGE TITAN', ABBOT: 'SIEGE TANK', BASILICA: 'MOBILE FORTRESS', REFECTORY: 'WALKING KITCHEN', EVENSONG: 'ORGAN AIRSHIP' };
+const BOSS_TITLES = { CATHEDRAL: 'SIEGE TITAN', ABBOT: 'SIEGE TANK', BASILICA: 'MOBILE FORTRESS', REFECTORY: 'WALKING KITCHEN', EVENSONG: 'ORGAN AIRSHIP', REQUIEM: 'BATTLESHIP' };
 
 /** 'kneeFL' -> 'KNEE FL', 'howitzer' -> 'HOWITZER': the part names of the boss panel come from the zone ids. */
 export const partLabel = id => String(id).replace(/([a-z])([A-Z])/g, '$1 $2').toUpperCase();
@@ -88,6 +88,7 @@ const PHASE_TEXT = Object.freeze({
   gate: ['GATE OPENING', false], furnace: ['FURNACE OPEN', true],
   ovens: ['OVENS OPEN', true], down: ['DOWN · CLIMB ABOARD', true], boiler: ['BOILER GOING · STAY CLEAR', false],
   bells: ['BELL RACK OPEN', true], falling: ['GOING DOWN · STAY CLEAR', false],
+  eye: ['EYE OPEN · SHOOT INTO IT', true], burn: ['BURNING THE LINE', true], blind: ['BLIND · NOTHING FIRES', true],
 });
 
 /**
@@ -208,9 +209,8 @@ export function stragglersModel(state, rows, eye) {
 /** The start of wave `n`: which way it comes from and what is special about it. One callout, whichever event has it first. */
 function waveCallout(state, n, planned, mapMeta) {
   const sides = openSides(planned, (state?.closed ?? []).map(c => c.side));
-  const litany = state?.x?.litany;
   const what = n > 12 ? (state?.wave === n ? state.waveName : state?.next?.name) || ''
-    : n === 12 ? 'THE CATHEDRAL IS COMING' : n === 6 ? 'AN ABBOT LEADS IT' : litany?.wave === n ? litanyDef(litany.id)?.name ?? '' : '';
+    : n === 12 ? 'THE CATHEDRAL IS COMING, AND NOT ALONE' : n === 6 ? 'AN ABBOT LEADS IT' : '';
   return { key: `wave:${n}`, tone: 'enemy', title: `WAVE ${n}${n > 12 ? ' \u00b7 ENCORE' : ''}`,
     detail: [sides.length ? `FROM ${sides.map(sideWord).join(' + ')}` : '', what].filter(Boolean).join(' \u00b7 '),
     ms: 3800, priority: 3, target: sides.length === 1 ? entryOf(mapMeta, state, sides[0]) : null };
@@ -227,6 +227,12 @@ export function bannersFor(entry, state, mapMeta) {
     if (phase === 'assault') return [waveCallout(state, n, state?.push?.sides ?? state?.next?.sides, mapMeta)];
     if (phase === 'build' && n > 1) return [{ key: `clear:${n - 1}`, tone: 'own', title: `WAVE ${n - 1} CLEARED`, detail: 'REPAIR AND REBUILD', ms: 3200, priority: 3 }];
     return [];
+  }
+  // The rule this wave is fought under, in the words of the chip that stood there before it (extras/litany/index.js). It
+  // holds all wave long, so it waits until the radio has finished.
+  if (kind === 'x_litany_on') {
+    const [, index, wave] = entry, def = LITANIES[index];
+    return def ? [{ key: `litany:${wave}`, tone: 'enemy', title: def.name, detail: def.rule, ms: 5200, priority: 3, wait: 15000 }] : [];
   }
   // A server-worded callout (set pieces, server/modes/conquest/invasion/setpieces/index.js).
   if (kind === 'banner') {

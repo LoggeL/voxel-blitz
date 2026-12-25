@@ -7,6 +7,7 @@
 //   inv:sell:<structureId>
 //   inv:mod:<structureId>:<1|2>  mount a field module on a gun (tower-mods.js)
 //   inv:rebuild                 repair and rebuild the front line (build phase)
+//   inv:level:<x>:<y>:<z>       fill the crater and clear the rubble there (earthworks.js)
 //   inv:call:<callId>:<x>:<y>:<z>:<yaw256>
 //   inv:x:<extra>:<verb>[:<arg>...]   an action of one extra, at most five arguments (server/modes/conquest/invasion/extras/)
 //   inv:debug:<command>[:<arg>]
@@ -35,6 +36,11 @@ export function parseInvasionAction(raw) {
       // null >= 0: an unparsed number has to be caught before the range check.
       if ([x, y, z, facing].some(n => n === null || n < 0) || facing > 3) return null;
       return { type, kind: rest[0], x, y, z, facing };
+    }
+    case 'level': {
+      if (rest.length !== 3) return null;
+      const [x, y, z] = rest.map(int);
+      return [x, y, z].some(n => n === null || n < 0) ? null : { type, x, y, z };
     }
     case 'repair':
     case 'sell':
@@ -67,6 +73,7 @@ export function formatInvasionAction(action) {
     case 'ready': return 'inv:ready';
     case 'rebuild': return 'inv:rebuild';
     case 'build': return `inv:build:${action.kind}:${n(action.x)}:${n(action.y)}:${n(action.z)}:${n(action.facing)}`;
+    case 'level': return `inv:level:${n(action.x)}:${n(action.y)}:${n(action.z)}`;
     case 'repair': return `inv:repair:${action.id}`;
     case 'sell': return `inv:sell:${action.id}`;
     case 'mod': return `inv:mod:${action.id}:${action.slot}`;

@@ -27,6 +27,8 @@ Tasten (Standardbelegung):
 | Linksklick | Bauen bzw. Support-Ziel bestätigen |
 | R | Bauwerk oder Bombenstreifen drehen |
 | Q / E | Im Baumodus: Reihe kürzer / länger |
+| Bild hoch / Bild runter | Im Baumodus: höher / tiefer bauen; die Höhe bleibt für die nächsten Teile |
+| F (halten) | Im Baumodus: Boden einebnen, also Krater füllen und Wrackteile räumen (Gamepad LT, Handy LEVEL) |
 | T | Im Baumodus: anvisiertes Bauwerk reparieren |
 | X halten | Im Baumodus: anvisiertes Bauwerk verkaufen |
 | Esc oder Rechtsklick | Baumodus oder Zielen abbrechen |
@@ -59,18 +61,23 @@ bis am Ende ein 24 Meter hoher Titan über die Karte läuft.
 - **Gegenangriff**: In einer Aufbauphase kann die zuletzt verlorene Linie
   zurückerobert werden (12 s im Ring stehen). Dann springt die Front wieder
   nach Osten.
-- **Sieg**: Welle 12 überstanden (Cathedral zerstört, keine Gegner mehr).
+- **Sieg**: Welle 12 überstanden (CATHEDRAL und REQUIEM liegen, keine Gegner mehr).
   **Niederlage**: Linie 5 verloren.
 - **Tod**: Respawn nach 8 s an der vordersten gehaltenen Linie (Deploy-Punkt
   westlich des Kommandopostens). Kein Ticket-System. Ein bedrängter Frontpunkt
   (Gegner näher als 22 m) bleibt Spawn, solange mindestens zwei Punkte 8 m Abstand
   haben; erst dann geht es eine Linie nach Westen. Jedes Leben beginnt auf dem
-  Standard "FRONT LINE", auch nach Ablauf des Deploy-Timers.
+  Standard "FRONT LINE", auch nach Ablauf des Deploy-Timers. Der Timer lässt 90 s Zeit
+  für die Ausrüstung (`INVASION_RULES.deployTimeoutMs`) und zeigt sich erst in den letzten 15 s.
+- **Abschussliste**: Dort steht, wer von uns fällt, und welche große Maschine (heavy, siege, Boss)
+  ein Soldat selbst erledigt hat. Türme, Minen und kleine Gegner tauchen nicht auf.
 
 ## Ausrüstung
 
-Der Einsatzbildschirm zeigt in Invasion statt der Klassen einen Gürtel mit sieben Plätzen. Er gilt ab dem nächsten Leben,
-wer wiederbelebt wird, behält den alten. Tabellen und Regeln: `shared/invasion/loadout.js`.
+Der Einsatzbildschirm zeigt in Invasion statt der Klassen einen Gürtel mit sieben Plätzen. Er steht oben und heißt
+„1 YOUR LOADOUT“, darunter folgt „2 WHERE“ mit der Karte als flachem Streifen und den Einsatzorten. Auf jedem Platz steht in einem
+Satz, was das Stück tut, auf den Rufen auch der Preis; ein Klick öffnet die Auswahl darunter. Entwürfe und Aufnahmen:
+`docs/design/invasion/explain/`. Die Auswahl gilt ab dem nächsten Leben, wer wiederbelebt wird, behält die alte. Tabellen und Regeln: `shared/invasion/loadout.js`.
 
 | Platz | Auswahl |
 | --- | --- |
@@ -150,6 +157,7 @@ Schwachstellen ignorieren die Klasse): `light` 1,0 · `medium` 0,6 ·
 | `cathedral` | CATHEDRAL | siege | 14000 | 1,0 | 24 | Boss: vier Geschütze, Stampfer, wirft Mites aus, läuft durch Mauern | Kniekerne, danach Herzkern | 12 |
 | `candle` | CANDLE | light | 45 | 12,0 | 0,6 | Selbstmorddrohne im Schwarm (3-6): Bogenflug, Sturz, Sprengung bei Kontakt; ein Flügel weg taumelt und verfehlt, beide weg stürzt mit 0,6 s Zischen | Flügel (je 20 HP) | 4 |
 | `zealot` | ZEALOT | light | 90 | 4,6 | 1,9 | Läuft im Rudel an und sprüht mit schlechter Zielgenauigkeit (unterdrückt, kratzt Fahrzeuge), beißt im Nahkampf | Gewehr (weg: beißt nur noch), Munitionskiste (Treffer: stolpert) | 2 |
+| `carillon` | CARILLON | heavy | 720 | 3,0 | 2,9 | Flakpanzer auf Ketten: vier Orgelpfeifen feuern lange Stöße auf alles, was fliegt (135 m), der Stoß wird enger, je länger das Ziel geradeaus fliegt; gegen Boden nur kurz und mit Warnring. Höchstens drei zugleich | Kern beim Entlüften nach jedem Stoß; Pfeifen (260) und Ketten (je 200) als Teile | 4 |
 | `templar` | TEMPLAR | medium | 1300 | 2,3 | 2,9 | Belagerungsritter: Torschild, langer Feuerstoß aus der Drehkanone hält eine ganze Stellung nieder | Helm, Munitionstrommel am Rücken, Brustofen beim Entlüften | 5 |
 
 HP sind Grundwerte (VETERAN, ein Mensch). Bei der CATHEDRAL sind die 14.000 HP
@@ -209,6 +217,12 @@ Pro Einheit alle 14 s, höchstens zwei Wolken im Spiel; die Wolke sperrt die Sic
 in beide Richtungen (`behaviors/_veil.js`). Ab Welle 5 hat jeder Push mindestens
 ein Luftziel, ab Welle 9 bis zu vier (`must` in `WAVE_PLANS`); CANDLE-Schwärme
 zählen mit.
+
+Flugabwehr: CANTOR und SERAPH schießen echte Suchraketen (`units/api/seeker.js`). Eine Rakete liest
+die Kurve ihres Ziels, legt sich 1,2 s vor dem Einschlag fest und fliegt danach stur weiter: spät
+gegenlenken oder steigen wirft sie ab, Schweben und Geradeausfliegen nicht. Flares locken sie weg.
+CARILLON und VIGIL feuern Flak. Richtwert aus der Messung: Ein parkendes GUNSHIP hält über einer
+mittleren Welle rund 15 s, eines, das kreist und Flares wirft, rund 35 s.
 
 ### Aufgestiegene Gegner
 
@@ -273,8 +287,11 @@ mindestens drei Seiten innerhalb von 8 m von Wänden umgeben, kein Dach darüber
 Zuschlag pro Tiefe (`PIT_COST`). Bodeneinheiten laufen so um frische Krater herum,
 wo es einen Weg drum herum gibt; füllt ein Krater die ganze Gasse, wird er
 weiterhin durchquert. Auf der unberührten Karte gelten rund 3 % der Zellen als
-Mulde (vorhandene Krater). Der MASON, der Krater auf Bahnen einebnet
-(`masonry.js`), ist unverändert.
+Mulde (vorhandene Krater).
+
+**Straßentrupp** (`roadcrew.js`): Ist die Bahn eines Vorstoßes stark zerschossen (ab 45 Zellen) oder ihre Brücke weg, laufen
+ab Welle 3 bis zu drei MASONS voraus und ebnen sie ein (`masonry.js`). Das wird angesagt („ROAD CREW“, mit Pfeil), damit man sie
+aufhalten kann. Höchstens ein Trupp je Welle. Auf der heilen Karte rückt keiner aus.
 
 ## Wellen
 
@@ -284,7 +301,8 @@ Welle 6, danach flach; Welle 10 ist kleiner, weil die BASILICA dazukommt) × Tea
 unten). Neue Einheiten werden in ihrer Einführungswelle garantiert gezeigt.
 Gleichzeitig leben höchstens `46 + 3 × Welle + 16 × Teamgröße` Gegner (bis zum
 globalen Deckel); der Rest wartet in der Schlange. Welle 6 hat den Miniboss
-ABBOT, Welle 10 die BASILICA, Welle 12 die CATHEDRAL.
+ABBOT, Welle 10 die BASILICA, Welle 12 die CATHEDRAL und das Schlachtschiff
+[REQUIEM](invasion-extras/flagship.md).
 
 Der Direktor liest mit, wie es dem Team geht (`director` + `pacing.js`): Verluste
 und der Eroberungsbalken geben Druck, der mit der Zeit nachlässt. Einem ruhigen
@@ -301,6 +319,30 @@ Leichte Einheiten bilden **Trupps** (`units/squads/`): WARDENs vorn, Schützen d
 Läufer um die Flanke, dann stürmen alle auf Signal. Ab fünf Einheiten führt einer,
 erkennbar am leuchtenden Ring über dem Kopf und auf dem Radar. Fällt er, ist der
 Trupp fünf Sekunden ohne Befehle.
+
+## Druck: wie die Choir das Team zurückdrängt
+
+Eine Front, die hält, bekommt mehr ab; eine, die fällt, bekommt Luft. Gezwungen wird niemand: Wer gut verteidigt, kann
+stehen bleiben und wird dafür bezahlt.
+
+- **Flut** (`tide.js`): Hat dieselbe Linie 2, 3, 5 und 7 Wellen gehalten, steigt die Stufe (0 bis 4). Je Stufe kommen 10 %
+  mehr Einheiten (sie zahlen zusammen nicht mehr), die Batterien pausieren 12 % kürzer und die Vorstöße folgen schneller.
+  Fällt die Linie, beginnt es wieder bei 0.
+- **HEAVY ASSAULT**: Ab Stufe 1 kommt ein Vorstoß je Welle geschlossen über eine einzige Seite, mit Mauerbrechern vorn und
+  einer Feuerwalze davor. Seite und Zeitpunkt werden im Aufbau angesagt. Hält die Linie, gibt es 150 + 45 × Welle Supply.
+- **Hintere Linien sind vorbereitet** (`fieldworks.js`, `redoubt`): Ab Linie 2 steht in jeder Gasse ein MG-Turm, ab Linie 3
+  dazu AT-Türme. Es gibt sie einmal; fällt die Linie, sprengt die Besatzung sie.
+- **Große nehmen Posten** (`PRESS` in `lines.js`): ABBOT, BASILICA und CATHEDRAL nehmen einen Posten auch dann ein, wenn
+  Soldaten darin stehen (mit mindestens 40 % Tempo), solange sie auf den Beinen sind. Knie zerschießen, umwerfen oder
+  betäuben hält das an. Sonst zählt das Gewicht der Einheiten gegen die Soldaten im Ring.
+- **Bosse lassen sich nicht wegschubsen** (`api.jolt`): Jeder weitere Stoß innerhalb von 20 s wirkt halb so lang, der vierte
+  gar nicht mehr. Alle Türme zusammen teilen sich ein Schadensbudget. Ein Herzfenster der CATHEDRAL kostet höchstens 30 %.
+- **Die Choir lernt** (`lessons.js`): Ab Welle 3 schaut sie nach jeder Welle, was ihre Einheiten umgebracht hat. Mörser:
+  CARILLONS schießen Granaten aus der Luft ab. Flugzeuge: Flak und Raketen. Panzer: Raketen und Drohnen. Türme: schwere
+  Maschinen. Gewehre: Schilde und Ritter. Das Gesamtbudget bleibt gleich, angesagt wird es im Aufbau. Wer wechselt, trifft
+  auf die falsche Armee. Ab Welle 5 kommt außerdem Flak nach, sobald ein Flugzeug in einer Welle 40 s in der Luft war.
+
+Test: `node tools/invasion/tide-test.mjs`. Alles davon ist ungespielt.
 
 ## Zurückholen
 
@@ -321,7 +363,7 @@ Der Host wählt sie in der Lobby. Faktoren gegenüber VETERAN (Standard):
 
 Startkasse und Verkaufserlöse bleiben gleich.
 
-## Die zehn Extras
+## Die Extras
 
 Seit dem 22. Dezember 2026. Jedes ist ein eigenes Modul mit eigener Seite, eigenen Zahlen und eigenem Test
 (`tools/invasion/x-<id>-test.mjs`).
@@ -337,6 +379,7 @@ Seit dem 22. Dezember 2026. Jedes ist ein eigenes Modul mit eigener Seite, eigen
 | [`bestiary`](invasion-extras/bestiary.md) | TITHE stiehlt Nachschub, ROSARY rollt als Kette durch die Gassen, MIMIC spielt Munitionskiste. |
 | [`strider`](invasion-extras/strider.md) | REFECTORY, eine Suppenküche auf sechs Beinen. Man kann auf ihr Dach steigen und den Kessel sprengen. |
 | [`airship`](invasion-extras/airship.md) | EVENSONG, ein Orgelluftschiff mit Suchscheinwerfern, Glockenbomben und Sängern am Seil. |
+| [`flagship`](invasion-extras/flagship.md) | REQUIEM, ein Schlachtschiff, das in Welle 12 aus der Flotte herunterkommt und das Feld beschießt. |
 | [`encore`](invasion-extras/encore.md) | Doktrinwahl am Anfang, nach Welle 12 die Abstimmung über endlose Wellen, dazu Rekorde. |
 
 REFECTORY und EVENSONG kommen nie in derselben Welle. Die Entscheidung zu Artillerie und Panik steht: Artilleriebeschuss ist
@@ -386,7 +429,17 @@ Teamkasse **Supply**: Start 1500, dazu Abschüsse und Wellenprämien. Abschüsse
 zahlen ab Welle 4 immer weniger (in Welle 12 noch 30 %), eine verlorene Linie
 bringt einmalig 1500 für die neue Front. Verkaufen gibt 50 % zurück. Bauen geht
 in der Bauzone der vordersten gehaltenen Linie, auch während einer Welle (dann
-mit Bauzeit). Es gibt 18 Bauwerke:
+mit Bauzeit).
+
+**Im Krater**: Ein Bauwerk darf so hoch stehen wie der Rand des Lochs, das Fundament reicht dann bis zu
+acht Blöcke hinunter (`HOLLOW` in `shared/invasion/build.js`; auf offenem Gelände drei). Eine gezogene
+Reihe und ein angesetztes Teil behalten über dem Loch die Höhe des Nachbarn. Tor und THRESHER bekommen
+einen Boden unter den Durchgang. **F** füllt den Krater im Umkreis von 4 m bis zum ursprünglichen Boden
+und räumt Wracks und Schutt weg (`earthworks.js`), kostenlos und in beiden Phasen, im Angriff langsamer.
+Häuser, eigene Bauwerke und Stellungen der Choir bleiben stehen; um Soldaten herum wächst der Boden als
+Treppe, niemand wird verschüttet.
+
+Es gibt 18 Bauwerke:
 
 | Bauwerk | Supply | HP | Wirkung |
 | --- | ---: | ---: | --- |
@@ -423,6 +476,11 @@ Wiederaufbau zurück.
 | FLAME TURRET | HIGH PRESSURE (250): schmaler Strahl, 25 m | NAPALM GEL (250): brennt lange nach |
 | MORTAR PIT | CLUSTER (400): sieben kleine Granaten | HEAVY SHELL (450): eine schwere Granate |
 | RAILGUN | FAST CAPACITORS (800): fast doppelter Takt | OVERCHARGE (900): langsamer, durchschlägt eine ganze Kolonne |
+
+**Was wozu gut ist**: Im Baumodus steht über den Bauwerken eine Zeile zum gewählten Stück: was es tut, wogegen es hilft und welche
+Module es später nimmt (`public/js/invasion/build/notes.js`). Wer im Aufbau vor einem fertigen Turm ohne Modul steht und es bezahlen
+kann, liest dort „UPGRADE MG TURRET“ mit der Taste für den Baumodus. Der Hinweis verschwindet nach drei eigenen Einbauten. Das
+Feldhandbuch hat dafür einen eigenen Schritt (`tutorial/steps.js`).
 
 Ein Turm wird sichtbar montiert: Drohnen schweißen die Verkleidung von unten nach oben, der Geschützkopf kommt an Seilen
 und rastet ein. In der Bauphase schießt der Turm sofort, während einer Welle dauert die Montage so lang wie die Bauzeit.
@@ -477,8 +535,8 @@ An jeder gehaltenen Linie stehen Conquest-Fahrzeuge auf Pads (Panzer, Jeep,
 AT-Jeep, Gunship), mit Respawn. Das GUNSHIP ist einsitzig fliegbar: 30-mm-Kanone,
 24 Raketen und 4 Hellfires auf dem Fadenkreuz, ein zweiter Sitz hat eine
 Bauchkanone. Panzer haben statt AP eine Railgun (2200 Schaden durch bis zu 6
-Einheiten, 6 s Ladezeit). CANTOR, SERAPH und ACOLYTE schießen auf Flugzeuge
-(1,5 s Aufschalten, Flares helfen). Verbündete KI-Soldaten füllen das Team auf,
+Einheiten, 6 s Ladezeit). CANTOR, SERAPH, ACOLYTE, CARILLON, VIGIL und die Wachen der
+Fabrikatoren schießen auf Flugzeuge (siehe [Rauch und Luft](#rauch-und-luft)). Verbündete KI-Soldaten füllen das Team auf,
 verteidigen die vorderste Linie und schießen auf die Choir.
 
 Die Verbündeten hören auf den Funk: **Y** auf einen Gegner bündelt ihr Feuer für 12 s,

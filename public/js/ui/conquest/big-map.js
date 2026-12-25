@@ -36,7 +36,7 @@ export class NorthUpMap {
     if (onHover) {
       this.canvas.addEventListener('pointermove', event => {
         const rect = this.canvas.getBoundingClientRect?.();
-        if (rect?.width) onHover(this.worldAt((event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height));
+        if (rect?.width) onHover(this.worldAt((event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.width));
       });
       // On touch, leave immediately follows the tap. Keep any refusal readable until the next tap.
       this.canvas.addEventListener('pointerleave', event => { if (event.pointerType !== 'touch') onHover(null); });
@@ -45,7 +45,7 @@ export class NorthUpMap {
       this.canvas.addEventListener('pointerdown', event => {
         const rect = this.canvas.getBoundingClientRect?.();
         if (!rect || !rect.width) return;
-        const x = (event.clientX - rect.left) / rect.width, y = (event.clientY - rect.top) / rect.height;
+        const x = (event.clientX - rect.left) / rect.width, y = (event.clientY - rect.top) / rect.width;
         if (onPoint?.(this.worldAt(x, y)) === true) { event.preventDefault?.(); return; }
         if (onPick) {
           let best = null, bestD = 0.045;
@@ -61,7 +61,7 @@ export class NorthUpMap {
     }
   }
 
-  /** World metres {x, z} of a map point (u, v in 0..1 of the canvas, as drawn last). */
+  /** World metres {x, z} of a map point (u, v in shares of the canvas width, as drawn last). */
   worldAt(u, v) { return { x: u * this._extent, z: v * this._extent }; }
 
   /** The flag id drawn nearest to a map point (u, v in 0..1 of the canvas), or null. */
@@ -75,22 +75,23 @@ export class NorthUpMap {
     return best;
   }
 
-  _resize() {
-    const css = Math.max(120, Math.min(this.root.clientWidth || 560, this.root.clientHeight || 560));
+  /** `ratio` = height by width: 1 is the square, less a strip as flat as the world. */
+  _resize(ratio = 1) {
+    const css = Math.max(120, ratio < 1 ? this.root.clientWidth || 560 : Math.min(this.root.clientWidth || 560, this.root.clientHeight || 560));
     const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
-    const px = Math.round(css * dpr);
-    if (px !== this._px) { this._px = px; this.canvas.width = px; this.canvas.height = px; }
-    return { css, px };
+    const px = Math.round(css * dpr), py = Math.round(px * ratio);
+    if (px !== this._px || py !== this._py) { this._px = px; this._py = py; this.canvas.width = px; this.canvas.height = py; }
+    return { css, px, py };
   }
 
-  /** Map square → canvas: the full world, with a little margin. */
+  /** Map square → canvas: the full world, with a little margin. `strip` leaves out the empty rest below a flat world. */
   draw({ items = [], size = { x: 768, z: 768 }, meta = null, spawns = null, selected = null, nowMs = 0, labels = true, bridge = null, mapEvents = null,
-    overlay = null, contacts = null } = {}) {
+    overlay = null, contacts = null, strip = false } = {}) {
     const ctx = this.context;
     if (!ctx) return;
-    const { css, px } = this._resize();
-    const scale = px / css;
     const extent = Math.max(size.x, size.z);
+    const { css, px, py } = this._resize(strip ? size.z / extent : 1);
+    const scale = px / css;
     this._extent = extent;
     const s = px / extent;
     const toCanvas = (x, z) => ({ x: x * s, y: z * s });
@@ -98,10 +99,10 @@ export class NorthUpMap {
     const inset = 7 * scale;
     const place = item => {
       const c = toCanvas(item.x, item.z);
-      return { x: Math.max(inset, Math.min(px - inset, c.x)), y: Math.max(inset, Math.min(px - inset, c.y)) };
+      return { x: Math.max(inset, Math.min(px - inset, c.x)), y: Math.max(inset, Math.min(py - inset, c.y)) };
     };
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, px, px);
+    ctx.clearRect(0, 0, px, py);
     ctx.save();
     ctx.setTransform(s, 0, 0, s, 0, 0);
     paintVectorBase(ctx, meta, (x, z) => ({ x, y: z }), 1);
@@ -221,7 +222,7 @@ export class NorthUpMap {
         const note = bridge?.note && item.id === bridge.flag ? ` · ${bridge.note}` : '';
         const w = ctx.measureText(text + note).width + 8 * scale, h = labelPx * 1.25;
         const gap = Math.max(item.radius * s, 12 * scale) + 5 * scale;
-        const inside = r => r.left >= 0 && r.right <= px && r.top >= 0 && r.bottom <= px;
+        const inside = r => r.left >= 0 && r.right <= px && r.top >= 0 && r.bottom <= py;
         const at = (cx, top) => { const x = Math.max(w / 2 + 2 * scale, Math.min(px - w / 2 - 2 * scale, cx)); return { x, left: x - w / 2, right: x + w / 2, top, bottom: top + h }; };
         const candidates = [at(c.x, c.y + gap), at(c.x, c.y - gap - h), at(c.x + gap + w / 2, c.y - h / 2), at(c.x - gap - w / 2, c.y - h / 2),
           at(c.x, c.y + gap + 16 * scale), at(c.x, c.y - gap - h - 16 * scale)].filter(inside);

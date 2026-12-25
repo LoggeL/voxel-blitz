@@ -81,7 +81,10 @@ policy.extras.get = id => (id === 'overkill' ? { trick: (who, name) => tricks.pu
   mod.tick = s => { const t = performance.now(); tick.call(mod, s); spent += performance.now() - t; ticks++; };
   ok(until(() => ship.phase === PHASE.RUN, 60), 'it reaches its run');
   ok(policy._unitDistance(u.x, u.z) > 0 && policy._unitsAtDeploy(policy.lines.frontLine().def) === 0, 'deploy points under it stay open');
-  ok(until(() => !mod.ship, 130, () => { p.hp = 100; low = Math.min(low, u.y - ship.level); }), 'and it leaves by itself');
+  ok(until(() => !mod.ship, 130, () => {
+    p.hp = 100; low = Math.min(low, u.y - ship.level);
+    if (Math.hypot(p.x - post.x - 14, p.z - post.z + 6) > 2) stand(post.x + 14, post.z - 6); // blasts push him out of the light
+  }), 'and it leaves by itself');
   mod.tick = tick;
   ok(low > -2, 'it keeps its height');
   eq(fx('bell').length, 8, 'all bells are rung');

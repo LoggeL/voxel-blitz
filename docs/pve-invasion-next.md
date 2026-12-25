@@ -2,6 +2,13 @@
 
 Stand 17.12.2026. Zusammengeführt aus den Reviews und nach Priorität sortiert. Die Punkte sind noch nicht einzeln nachgeprüft, Zeilennummern können sich verschoben haben, und Aussagen zu Performance und Mobile sind teils nur abgeschätzt.
 
+## Aus der Spielrunde vom 24.12.2026
+
+Erledigt (Branch `feature/invasion-playtest`): klare Fehler (Paket 1) sowie Druck und Finale (Paket 2, siehe „Druck" in
+`pve-invasion.md` und `invasion-extras/flagship.md`) und Verständlichkeit (Paket 3: Erklärzeile und Hinweise im Baumodus, Ansage der
+Wellenregel, GRAVITY ENGINE, Straßentrupp, neuer Einsatzbildschirm, siehe `design/invasion/explain/README.md`). Alles ungespielt, neue
+Töne ungehört. Idee aus der Runde, nicht vereinbart: die Knie der CATHEDRAL sichtbar als Schildgeneratoren.
+
 ## Vor dem Deploy
 
 1. **Rollback absichern (Migration 5)**

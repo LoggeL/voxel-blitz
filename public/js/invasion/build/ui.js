@@ -4,7 +4,9 @@
 import { BUILD_CATALOG, BUILD_KINDS } from '../../../../shared/invasion/build.js';
 import { SUPPORT_CALLS } from '../../../../shared/invasion/rules.js';
 import { LINE_CALLS } from '../../../../shared/invasion/extras/calls.js';
+import { TOWER_MODS } from '../../../../shared/invasion/tower-mods.js';
 import { iconFor } from './icons.js';
+import { BUILD_NOTES } from './notes.js';
 
 const SHORT_NAMES = {
   sandbags: 'BAGS', steelwall: 'STEEL', wire: 'WIRE', traps: 'TRAPS', mgturret: 'MG', atturret: 'AT GUN', ammo: 'AMMO',
@@ -27,7 +29,7 @@ const setHidden = (node, hidden) => { if (node.hidden !== hidden) node.hidden = 
 const setData = (node, key, value) => { if (node.dataset[key] !== value) node.dataset[key] = value; };
 
 /**
- * handlers: { kind(id), call(id), toggle(), rotate(), row(step), repair(), sell(down), fit(slot), rebuild(), close() }.
+ * handlers: { kind(id), call(id), toggle(), rotate(), row(step), height(step), level(), repair(), sell(down), fit(slot), rebuild(), close() }.
  */
 export function createUi(handlers, touch) {
   const root = make('div', 'invb');
@@ -66,6 +68,13 @@ export function createUi(handlers, touch) {
   toast.setAttribute('role', 'status');
   const verdict = make('div', 'invb-verdict', root);
   verdict.hidden = true;
+  // Out of build mode: the gun in view takes a module. Tapping it is as good as the key.
+  const offer = make('button', 'invb-offer', root);
+  offer.type = 'button';
+  offer.tabIndex = -1;
+  offer.hidden = true;
+  const offerKey = make('kbd', '', offer), offerText = make('span', '', offer);
+  press(offer, () => handlers.toggle());
 
   const card = make('div', 'invb-card', root);
   card.hidden = true;
@@ -90,7 +99,7 @@ export function createUi(handlers, touch) {
   // The two field modules of a gun (shared/invasion/tower-mods.js).
   const modBox = make('div', 'invb-mods', card);
   modBox.hidden = true;
-  make('i', '', modBox, 'FIELD MODULE');
+  make('i', '', modBox, 'UPGRADE · PICK ONE');
   const mods = [1, 2].map(slot => {
     const node = make('button', 'invb-card-act invb-mod', modBox);
     node.type = 'button';
@@ -131,6 +140,11 @@ export function createUi(handlers, touch) {
     return { id, ...s };
   });
 
+  // What the piece in hand is for (docs/design/invasion/explain/, draft A).
+  const about = make('div', 'invb-about', bar);
+  about.hidden = true;
+  const aboutName = make('b', '', about), aboutText = make('span', '', about), aboutGood = make('i', '', about), aboutMods = make('small', '', about);
+
   const buildRow = make('div', 'invb-slots invb-kinds', bar);
   buildRow.hidden = true;
   const kinds = BUILD_KINDS.map(id => {
@@ -156,6 +170,8 @@ export function createUi(handlers, touch) {
   const padLess = padButton('−', () => handlers.row(-1), 'is-step');
   const padRow = make('span', 'invb-touch-row', pad);
   const padMore = padButton('+', () => handlers.row(1), 'is-step');
+  const padHeight = [padButton('▼', () => handlers.height(-1), 'is-step'), padButton('▲', () => handlers.height(1), 'is-step')];
+  const padLevel = padButton('LEVEL', () => handlers.level());
   padButton('CLOSE', () => handlers.close(), 'is-close');
 
   document.body.appendChild(root);
@@ -194,7 +210,8 @@ export function createUi(handlers, touch) {
      * vm: { mode, supply, kind, row, costs: {[kind]: price} | null (under a doctrine), belt: [ids], calls: {[id]: {cost, waitMs, cooldownMs}}, target, keys,
      *       verdict: {text, ok} | null, card: {name, stage, hp, maxHp, cost, refund, sell, reach, mending, slow, standard,
      *              mods: [{name, text, cost, state}] | null} | null,
-     *       order: {cost, count, key} | null (repair and rebuild the whole line) }
+     *       order: {cost, count, key} | null (repair and rebuild the whole line),
+     *       offer: {name, key} | null (idle: the finished gun in view takes a module) }
      */
     render(vm, now) {
       setHidden(root, false);
@@ -214,7 +231,19 @@ export function createUi(handlers, touch) {
       }
       setHidden(idleRow, building);
       setHidden(buildRow, !building);
+      setHidden(about, !building);
+      setHidden(offer, !vm.offer);
+      if (vm.offer) {
+        setText(offerKey, vm.offer.key);
+        setText(offerText, `UPGRADE ${vm.offer.name}`);
+      }
       if (building) {
+        const note = BUILD_NOTES[vm.kind], mods = TOWER_MODS[vm.kind];
+        setText(aboutName, BUILD_CATALOG[vm.kind].name);
+        setText(aboutText, note?.does ?? '');
+        setText(aboutGood, note?.good.length ? `FOR ${note.good.join(' + ')}` : '');
+        setText(aboutMods, mods ? `UPGRADE LATER: ${mods.map(m => m.name).join(' OR ')}` : '');
+        setHidden(aboutMods, !mods);
         kinds.forEach((s, i) => {
           const def = BUILD_CATALOG[s.id], cost = vm.costs?.[s.id] ?? def.cost;
           setText(s.key, vm.keys.slots[i] ?? '');
@@ -291,6 +320,7 @@ export function createUi(handlers, touch) {
         setHidden(padLess, !rows);
         setHidden(padRow, !rows);
         setHidden(padMore, !rows);
+        for (const node of [...padHeight, padLevel]) setHidden(node, !rows);
         setText(padRow, `×${vm.row}`);
       }
 

@@ -4,7 +4,11 @@
 // A window is { from, opensAt, until, cap, dealt, shut }. It takes at most `cap` damage and is `shut` from then on.
 // A behavior may export `phase(u, api)`; UnitSystem.bossSnapshot sends it as `phase`:
 //   { id, ms left, of ms, share? of the window's damage still to take (0..1) }
+import { LESSONS } from '../../lessons.js';
 import { clamp, flat, round2, wrap } from '../util.js';
+
+/** What the towers do counts as one shooter, whoever built them, and moves this share of what a soldier's weapon may. */
+const TOWER_SHARE = 0.5;
 
 export const openWindow = (now, { ms, opensIn = 0, cap = Infinity }) =>
   ({ from: now, opensAt: now + opensIn, until: now + ms, cap, dealt: 0, shut: false });
@@ -31,7 +35,9 @@ export const countdown = (id, from, until, now) =>
 
 /** What one shooter's weapon may still do with splash hits in this window, as a running call { at, used, left }. */
 export function splashCall(u, hit, now, most, windowMs) {
-  const calls = u.data.splash ??= new Map(), key = `${hit.attacker?.id ?? ''}|${hit.weapon}`;
+  const towers = Object.hasOwn(LESSONS.weapons, hit.weapon);
+  if (towers) most *= TOWER_SHARE;
+  const calls = u.data.splash ??= new Map(), key = towers ? 'towers' : `${hit.attacker?.id ?? ''}|${hit.weapon}`;
   for (const [k, c] of calls) if (now - c.at > windowMs) calls.delete(k);
   let call = calls.get(key);
   if (!call) calls.set(key, call = { at: now, used: 0, left: 0 });

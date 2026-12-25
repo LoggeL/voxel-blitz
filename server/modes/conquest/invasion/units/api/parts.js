@@ -1,6 +1,10 @@
 // Parts, stagger and state of a unit.
+import { INVASION_RULES } from '../../../../../../shared/invasion/rules.js';
 import { UNIT_STATE } from '../../../../../../shared/invasion/wire.js';
 import { yawToward } from '../util.js';
+
+/** How a giant takes blow after blow (jolt). */
+const JOLT = Object.freeze({ memoryMs: 20000, most: 3 });
 
 export function installParts(kit) {
   const { policy, engine, api, settle } = kit;
@@ -57,6 +61,20 @@ export function installParts(kit) {
       u.motion = null;
       const until = u.state === UNIT_STATE.STAGGER ? Math.max(u.stateUntil, engine.now + ms) : engine.now + ms;
       api.setState(u, UNIT_STATE.STAGGER, until - engine.now);
+    },
+    /**
+     * A blow from outside (a bell, a falling house, a freight train) makes it reel for `ms`. A giant finds its feet
+     * sooner every time: each one within `memoryMs` of the last lasts half as long, and the fourth does nothing.
+     */
+    jolt(u, ms) {
+      if (u.def.boss || u.def.id === INVASION_RULES.director.miniboss) {
+        const d = u.data, now = engine.now;
+        if (now - (d._joltAt ?? -Infinity) > JOLT.memoryMs) d._jolts = 0;
+        d._joltAt = now;
+        ms *= 0.5 ** d._jolts++;
+        if (d._jolts > JOLT.most) return;
+      }
+      api.stagger(u, ms);
     },
     /** True while the unit is staggered (it then only falls); returns it to IDLE afterwards. */
     staggered(u, dt) {

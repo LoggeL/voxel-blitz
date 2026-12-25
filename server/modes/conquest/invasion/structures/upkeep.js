@@ -169,8 +169,8 @@ export class Upkeep {
     const { plan } = job, cost = this._price(plan);
     if (!this.plans.has(planKey(plan.kind, plan.x, plan.y, plan.z, plan.facing)) || policy.economy.supply < cost) return;
     // The rubble it left is cleared away first.
-    const debris = policy.destruction?.debris;
-    for (const [x, y, z] of plan.cells) if (debris?.loose(x, y, z) && !system.atCell(x, y, z)) system.setBlock(x, y, z, AIR);
+    const rubble = policy.destruction?.isRubble;
+    for (const [x, y, z] of plan.cells) if (rubble?.(x, y, z) && !system.atCell(x, y, z)) system.setBlock(x, y, z, AIR);
     const placed = system.place(plan.kind, plan, plan.facing, plan.by);
     // Its module goes back on if there is supply left for it.
     if (placed.ok && plan.mod) system.mount(placed.structure, plan.mod);

@@ -54,7 +54,9 @@ const FLAGS = {
   'has-fpv-lost': ['.cq-fpv', '[data-phase="lost"]'],
 
   'has-build': ['.invb', SHOWN],
+  'has-build-mode': ['.invb', `[data-mode="build"]${SHOWN}`],
   'has-build-card': ['.invb-verdict, .invb-card', SHOWN],
+  'has-structure-card': ['.invb-card', SHOWN],
   'has-encore': ['.inv-x-encore', ':not([hidden], [data-folded="true"])'],
 
   'has-lefty': ['.vb-touch-controls', '.is-left-handed'],

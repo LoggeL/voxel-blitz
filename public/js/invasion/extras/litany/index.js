@@ -29,7 +29,7 @@ export function create(ctx) {
   const chip = new LitanyChip();
   const material = ctx.units?.material ?? null;
   const looks = {};
-  let state = null, id = null, wave = 0, time = 0, done = null, chipKey = null, joined = true;
+  let state = null, id = null, wave = 0, tolls = 0, time = 0, done = null, chipKey = null, joined = true;
   let glows = null, slicks = null, stroke = null;
   const pieces = {};
   const at = [0, 0, 0];
@@ -280,8 +280,8 @@ export function create(ctx) {
       const left = (now.t - frame.serverTime) / 1000;
       hot = left < def.swingMs / 1000 || left > (def.everyMs - def.kneelMs) / 1000;
       const kneeling = left > (def.everyMs - def.kneelMs) / 1000;
-      word = kneeling ? '' : 'BELL';
-      extra = kneeling ? 'NOW' : String(Math.max(1, Math.ceil(left)));
+      word = kneeling ? 'THEY KNEEL' : 'THEY KNEEL IN';
+      extra = kneeling ? '· SHOOT NOW' : String(Math.max(1, Math.ceil(left)));
     }
     return extra ? { key: `on:${def.id}`, tone: 'on', label: '', name: '', word, extra, hot, rule: '' } : null;
   }
@@ -342,6 +342,8 @@ export function create(ctx) {
         case 'swing': ctx.sound?.('litanySwing', hour.set ? [hour.x, hour.y + 6, hour.z] : null, { args: [Math.max(0.5, a / 1000)], cat: 'boss', gain: 0.85, ref: 40, max: 420, priority: 0.95 }); break;
         case 'toll': {
           const from = hour.set ? [hour.x, hour.y, hour.z] : null;
+          // What the bell is for, twice; by then one knows.
+          if (tolls++ < 2) ctx.announce?.({ key: 'litany:toll', tone: 'own', title: 'THE BELL · THEY KNEEL', detail: 'EVERY WEAK POINT IS OPEN · SHOOT NOW', ms: litanyDef('hour').kneelMs, priority: 4 });
           ctx.sound?.('litanyToll', from, { cat: 'boss', gain: 1, ref: 60, max: 600, priority: 1 });
           if (!from) break;
           stroke ??= ctx.root ? new Stroke(ctx.root) : null;

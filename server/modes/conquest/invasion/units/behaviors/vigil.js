@@ -5,11 +5,14 @@
 //   WINDUP    it has somebody: a sight line and a ring at their feet for 1 s. Break line of sight and the lock is gone.
 //   ATTACK    six bolts at a point that follows the target slowly, so running sideways beats most of them.
 //   SPECIAL2  the gun vents for 1.4 s. Nothing fires.
+// An aircraft it can see it takes on from much further out, when nobody on the ground is in range: a long, wild
+// stream of tracers that leads it. No ring then: the stream itself is the warning.
 // Explosives do 1.6 times their damage, the lantern on top takes double. Shoot the gun head to pieces (the
 // `head` part) and it never locks or fires again: a dead gun that still blocks the post and the shots.
 import { UNIT_STATE as S } from '../../../../../../shared/invasion/wire.js';
 import { aimY, present } from './_common.js';
 import { round2, wrap, yawToward } from '../util.js';
+import { ANTI_AIR, airborne, findAircraft } from './_antiair.js';
 
 export const VIGIL = Object.freeze({
   range: 46,
@@ -25,6 +28,7 @@ export const VIGIL = Object.freeze({
   /** m/s the aim point of a running burst follows its target. */
   track: 5.5,
   ventMs: 1400, restMs: 700,
+  air: Object.freeze({ range: 92, lockMs: 700, rounds: 20, gapMs: 85, damage: 9, spread: 0.032, track: 22, velocity: 170, pitch: 1.35 }),
   explosive: 1.6,
   /** How long a hit from somebody it cannot see keeps the head turned their way. */
   alertMs: 2200,
@@ -46,7 +50,7 @@ function swing(u, yaw, pitch, dt, rate = V.turn) {
 
 function anglesTo(u, x, y, z) {
   const dx = x - u.x, dz = z - u.z;
-  return [yawToward(dx, dz), Math.max(-0.6, Math.min(0.8, Math.atan2(y - (u.y + V.muzzle.up), Math.hypot(dx, dz))))];
+  return [yawToward(dx, dz), Math.max(-0.6, Math.min(V.air.pitch, Math.atan2(y - (u.y + V.muzzle.up), Math.hypot(dx, dz))))];
 }
 
 function muzzleOf(u) {
@@ -78,7 +82,8 @@ function holds(u, api, dt) {
   const d = u.data, t = d.lock;
   if (!t || !present(t)) return false;
   t.x = t.ref.x; t.y = t.ref.y; t.z = t.ref.z;
-  if (Math.hypot(t.x - u.x, t.y - u.y, t.z - u.z) > V.range + 4) return false;
+  if (t.air && !airborne(t)) return false;
+  if (Math.hypot(t.x - u.x, t.y - u.y, t.z - u.z) > (t.air ? V.air.range : V.range) + 4) return false;
   if (api.now >= (d.seeAt ?? 0)) {
     d.seeAt = api.now + 120;
     d.seen = api.canSee(u, t.x, t.y + aimY(t), t.z);
@@ -89,7 +94,11 @@ function holds(u, api, dt) {
 
 function scan(u, api, dt) {
   const d = u.data, now = api.now;
-  const t = api.findEnemy(u, { range: V.range, los: true });
+  let t = api.findEnemy(u, { range: V.range, los: true });
+  if (!t) {
+    if (now >= (d.airAt ?? 0)) { d.airAt = now + ANTI_AIR.scanMs; d.sky = findAircraft(u, api, V.air.range); }
+    if (d.sky?.hp > 0 && airborne(d.sky)) t = { kind: 'vehicle', id: d.sky.id, x: d.sky.x, y: d.sky.y, z: d.sky.z, ref: d.sky };
+  }
   u.target = t?.id ?? null;
   if (u.state !== S.IDLE) api.setState(u, S.IDLE);
   if (!t) {
@@ -99,11 +108,12 @@ function scan(u, api, dt) {
   }
   const [yaw, pitch] = anglesTo(u, t.x, t.y + aimY(t), t.z);
   if (swing(u, yaw, pitch, dt) > V.aligned || now < (d.nextAt ?? 0)) return;
-  d.lock = { kind: t.kind, id: t.id, x: t.x, y: t.y, z: t.z, ref: t.ref };
+  const air = t.kind === 'vehicle' && airborne(t), lockMs = air ? V.air.lockMs : V.lockMs;
+  d.lock = { kind: t.kind, id: t.id, x: t.x, y: t.y, z: t.z, ref: t.ref, air };
   d.phase = 'lock';
   d.hidden = 0; d.seen = true; d.seeAt = now + 120;
-  api.setState(u, S.WINDUP, V.lockMs);
-  api.fx('telegraph', round2(t.x), round2(t.y), round2(t.z), t.kind === 'vehicle' ? V.ring * 2 : V.ring, V.lockMs, 'bolt', ringKey(u));
+  api.setState(u, S.WINDUP, lockMs);
+  if (!air) api.fx('telegraph', round2(t.x), round2(t.y), round2(t.z), t.kind === 'vehicle' ? V.ring * 2 : V.ring, V.lockMs, 'bolt', ringKey(u));
   api.custom(u, 'lock', round2(t.x), round2(t.y + aimY(t)), round2(t.z));
 }
 
@@ -140,19 +150,21 @@ export default {
       swing(u, yaw, pitch, dt);
       if (now < u.stateUntil) return;
       d.phase = 'burst';
-      d.left = V.rounds;
+      d.left = t.air ? V.air.rounds : V.rounds;
       d.shotAt = now;
       d.at = [t.x, t.y + aimY(t), t.z];
       api.setState(u, S.ATTACK);
     }
-    const want = [t.x, t.y + aimY(t), t.z], far = Math.hypot(want[0] - d.at[0], want[1] - d.at[1], want[2] - d.at[2]);
-    const k = far > 1e-6 ? Math.min(1, V.track * dt / far) : 0;
+    const gun = t.air ? V.air : V;
+    const lead = t.air ? Math.hypot(t.x - u.x, t.y - u.y, t.z - u.z) / gun.velocity : 0;
+    const want = [t.x + (t.ref.vx || 0) * lead, t.y + aimY(t) + (t.ref.vy || 0) * lead, t.z + (t.ref.vz || 0) * lead], far = Math.hypot(want[0] - d.at[0], want[1] - d.at[1], want[2] - d.at[2]);
+    const k = far > 1e-6 ? Math.min(1, gun.track * dt / far) : 0;
     for (let i = 0; i < 3; i++) d.at[i] += (want[i] - d.at[i]) * k;
     const [yaw, pitch] = anglesTo(u, ...d.at);
     swing(u, yaw, pitch, dt);
     if (now < d.shotAt || !d.seen) return;
-    d.shotAt = now + V.gapMs;
-    api.hitscan(u, { from: muzzleOf(u), to: d.at, damage: V.damage, spread: V.spread, style: 'bolt', range: V.range + 20 });
+    d.shotAt = now + gun.gapMs;
+    api.hitscan(u, { from: muzzleOf(u), to: d.at, damage: gun.damage, spread: gun.spread, style: t.air ? 'flak' : 'bolt', range: gun.range + 20 });
     if (--d.left > 0) return;
     d.lock = null;
     d.phase = 'vent';

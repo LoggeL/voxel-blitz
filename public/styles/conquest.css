@@ -837,10 +837,11 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
   padding-top: 10px; white-space: normal; line-height: 15px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 
 /* Invasion: the loadout belt in the same strip (loadout-belt.js, design docs/design/nine/loadout-b). Seven places;
-   the list of the open one stands above it, over the map. */
+   the list of the open one stands under it, over the map. The belt comes first, then the map as a flat strip and the
+   spawns beside it (design docs/design/invasion/explain/deploy-a). */
 .cq-belt { display: grid; grid-template-columns: 1.35fr 1fr 1.35fr repeat(4, minmax(0, 1fr)); gap: 6px; }
 .cq-belt-cell { position: relative; min-width: 0; }
-.cq-belt-place { position: relative; display: grid; grid-template-rows: 12px 42px 15px; gap: 4px; justify-items: center; width: 100%; padding: 7px 6px 8px;
+.cq-belt-place { position: relative; display: grid; grid-template-rows: 12px 46px 15px 39px; gap: 4px; justify-items: center; width: 100%; height: 100%; padding: 7px 8px 8px;
   border: 1px solid var(--cq-line); border-radius: 3px; background: #0e1820e6; color: #fff; font: inherit; cursor: pointer; }
 .cq-belt-place:hover { border-color: #4cc3ff88; }
 .cq-belt-place.is-open { border-color: #ffd166; background: #2b2410f0; }
@@ -849,8 +850,13 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
 .cq-belt-art { display: grid; place-items: center; width: 100%; height: 100%; min-width: 0; max-width: 128px; object-fit: contain; color: #dbe6ee; }
 .cq-belt-art svg { display: block; width: auto; height: 100%; max-width: 100%; }
 .cq-belt-name { max-width: 100%; overflow: hidden; font-size: 12px; line-height: 15px; letter-spacing: 1px; text-overflow: ellipsis; white-space: nowrap; }
-.cq-belt-list { position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 4; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; box-sizing: border-box;
-  width: 460px; max-width: calc(100vw - 24px); max-height: min(calc(100vh - 260px), 440px); padding: 8px; overflow: auto; overscroll-behavior: contain;
+/* What the piece does, in three short lines at most. */
+.cq-belt-about { display: -webkit-box; align-self: start; overflow: hidden; font-size: 11px; font-weight: 600; line-height: 13px; letter-spacing: 0.3px; color: #b9c8d3; text-align: center;
+  -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.cq-belt-cost { position: absolute; top: 7px; right: 8px; font-size: 10px; font-weight: 700; line-height: 12px; letter-spacing: 0.4px; color: #ffd166; }
+.cq-belt-cost i { font-style: normal; }
+.cq-belt-list { position: absolute; top: calc(100% + 6px); left: 0; z-index: 4; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; box-sizing: border-box;
+  width: 460px; max-width: calc(100vw - 24px); max-height: min(calc(100vh - 300px), 440px); padding: 8px; overflow: auto; overscroll-behavior: contain;
   border: 1px solid #ffd16699; border-radius: 4px; background: #0a1218f7; box-shadow: 0 14px 34px #000c; scrollbar-width: thin; }
 .cq-belt-list[data-kind="grenade"] { grid-template-columns: 1fr; width: 230px; }
 .cq-belt-cell:nth-child(n + 5) .cq-belt-list { right: 0; left: auto; }
@@ -874,10 +880,33 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
 .cq-belt-save[aria-checked="true"] { border-color: #ffd166; background: #ffd166; color: #1a1205; }
 .vb-touch-mode .cq-belt-item { min-height: 46px; }
 .vb-touch-mode .cq-belt-save { min-width: 44px; min-height: 36px; }
-@media (min-width: 1024px) {
-  .cq-deploy[data-belt="true"] .cq-kit-info { display: -webkit-box; box-sizing: border-box; min-height: 52px; margin-right: calc(var(--cq-deploy-w) + 10px);
-    padding-top: 10px; white-space: normal; line-height: 15px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-  .vb-touch-deploying .cq-deploy[data-belt="true"] .cq-kit-info { margin-right: 0; }
+.cq-deploy-where { display: none; margin: 0; font-size: 15px; font-weight: 800; line-height: 20px; letter-spacing: 3px; color: #fff; }
+.cq-deploy-step { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 9px; border-radius: 3px; background: #ffd166; color: #1a1205; font: 800 14px/1 var(--font-ui); letter-spacing: 0; }
+.cq-deploy[data-belt="true"] .cq-deploy-where { display: block; grid-column: 1 / -1; }
+.cq-deploy[data-belt="true"] .cq-deploy-tab { font-size: 15px; line-height: 20px; }
+.cq-deploy[data-belt="true"] .cq-deploy-tab[data-tab="class"]::before { content: '1'; display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 9px; border-radius: 3px;
+  background: #ffd166; color: #1a1205; font: 800 14px/1 var(--font-ui); letter-spacing: 0; vertical-align: top; }
+.cq-deploy[data-belt="true"] .cq-deploy-tabs { align-items: center; }
+.cq-deploy[data-belt="true"] .cq-deploy-tabs .cq-kit-info { flex: 1 1 0; min-width: 0; min-height: 0; margin: 0 0 4px; padding: 0; font-size: 12px; }
+.cq-deploy[data-belt="true"] .cq-deploy-tabs .cq-belt-saves { flex: none; }
+.cq-deploy[data-belt="true"] .cq-northmap { aspect-ratio: auto; overflow: hidden; border-radius: 4px; box-shadow: 0 0 0 1px #ffffff26; }
+.cq-deploy[data-belt="true"] .cq-northmap-canvas { height: auto; border-radius: 0; box-shadow: none; }
+@media (min-width: 701px) and (min-height: 501px) {
+  .cq-deploy[data-belt="true"] .cq-deploy-panel { gap: 14px; }
+  .cq-deploy[data-belt="true"] .cq-deploy-body { gap: 16px; }
+  .cq-deploy[data-belt="true"] .cq-deploy-side { grid-row: 1; }
+  .cq-deploy[data-belt="true"] .cq-deploy-mapcol { position: relative; grid-row: 2; grid-column: 1; grid-template-columns: minmax(0, 1fr); gap: 6px; padding-right: 412px; min-height: 250px; }
+  /* Beside the map, as high as it, with DEPLOY under them. */
+  .cq-deploy[data-belt="true"] .cq-deploy-spawns { position: absolute; top: 0; right: 0; bottom: 64px; width: 396px; max-height: none; }
+  .cq-deploy[data-belt="true"] .cq-spawn-grid { grid-template-columns: 1fr 1fr; }
+  .cq-deploy[data-belt="true"] .cq-deploy-foot { grid-row: 2; grid-column: 1; }
+  .cq-deploy[data-belt="true"] .cq-deploy-button { width: 396px; }
+  .cq-deploy[data-belt="true"] .cq-deploy-kits[data-tab="vehicles"] .cq-kit-info { min-height: 15px; margin-right: 0; padding-top: 4px; }
+}
+@media (min-width: 1024px) and (min-height: 800px) {
+  .cq-belt-place { grid-template-rows: 12px 66px 18px 39px; }
+  .cq-belt-art { max-width: 160px; }
+  .cq-belt-name { font-size: 14px; line-height: 18px; }
 }
 
 /* ------------------------------------------------- kill feed + hitmarks */
@@ -1267,6 +1296,12 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
   .cq-deploy { padding-bottom: 0; scroll-padding-bottom: 76px; }
   .cq-deploy-body { display: flex; flex-direction: column; align-items: stretch; }
   .cq-deploy-spawns { max-height: none; overflow: visible; gap: 4px; }
+  /* The loadout first, then where; the flat map takes the whole width. */
+  .cq-deploy[data-belt="true"] .cq-deploy-side { order: -1; }
+  .cq-deploy[data-belt="true"] .cq-deploy-mapcol { padding: 0; }
+  .cq-deploy[data-belt="true"] .cq-deploy-map { width: 100%; }
+  .cq-deploy[data-belt="true"] .cq-deploy-spawns { width: auto; }
+  .cq-deploy[data-belt="true"] .cq-deploy-button { width: 100%; }
   .cq-deploy-foot { position: sticky; bottom: 0; z-index: 3; align-self: stretch; margin: 0 -12px; padding: 10px 12px max(10px, env(safe-area-inset-bottom));
     background: linear-gradient(180deg, #050b1000, #050b10f5 10px); }
 }
@@ -1287,26 +1322,50 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
   .cq-belt { position: relative; grid-template-columns: repeat(12, minmax(0, 1fr)); }
   .cq-belt-cell { position: static; grid-column: span 3; }
   .cq-belt-cell:nth-child(-n + 3) { grid-column: span 4; }
-  .cq-belt-place { grid-template-rows: 12px 34px 15px; }
+  .cq-belt-place { grid-template-rows: 12px 34px 15px 24px; }
+  .cq-belt-about { font-size: 10px; line-height: 12px; letter-spacing: 0; -webkit-line-clamp: 2; }
   .cq-belt-list, .cq-belt-list[data-kind="grenade"], .cq-belt-cell:nth-child(n + 5) .cq-belt-list { right: 0; left: 0; grid-template-columns: 1fr 1fr; width: auto; max-width: none; max-height: 52vh; }
   .cq-belt-name { font-size: 11px; letter-spacing: 0.4px; }
   .cq-belt-cell:nth-child(n + 4) .cq-belt-place { padding-inline: 3px; }
+  .cq-belt-cost { right: 5px; }
   .cq-belt-cell:nth-child(n + 4) .cq-belt-name { font-size: 10px; letter-spacing: 0; }
   .cq-belt-item { grid-template-columns: 42px minmax(0, 1fr); gap: 7px; padding: 3px 6px; }
   .cq-belt-text b { font-size: 11px; letter-spacing: 0.3px; }
 }
+@media (min-width: 701px) and (max-width: 1023px) and (min-height: 501px) {
+  .cq-deploy[data-belt="true"] .cq-deploy-mapcol { padding-right: 292px; }
+  .cq-deploy[data-belt="true"] .cq-deploy-spawns, .cq-deploy[data-belt="true"] .cq-deploy-button { width: 280px; }
+  .cq-deploy[data-belt="true"] .cq-spawn-grid { grid-template-columns: 1fr; }
+}
 /* Phone landscape: the strip is a scrolling column of its own, so a list lies over the whole screen. */
 @media (orientation: landscape) and (max-height: 500px) {
   .cq-belt { gap: 4px; }
-  .cq-belt-place { grid-template-rows: 12px 24px 14px; gap: 2px; padding: 4px; }
+  .cq-belt-place { grid-template-rows: 11px 20px 13px 20px; gap: 1px; padding: 3px 4px; }
+  .cq-belt-about { font-size: 9.5px; line-height: 10px; }
+  /* The loadout on the left, where to on the right: the flat map over the spawns. */
+  .cq-deploy[data-belt="true"] .cq-deploy-body { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+  .cq-deploy[data-belt="true"] .cq-deploy-side { grid-column: 1; }
+  .cq-deploy[data-belt="true"] .cq-deploy-mapcol { display: block; grid-row: 1; grid-column: 2; max-height: calc(100vh - 150px); padding: 0; overflow: auto; overscroll-behavior: contain; }
+  .cq-deploy[data-belt="true"] .cq-deploy-where { margin-bottom: 4px; }
+  .cq-deploy[data-belt="true"] .cq-deploy-spawns { width: auto; max-height: none; margin-top: 6px; overflow: visible; }
+  .cq-deploy[data-belt="true"] .cq-spawn-grid { grid-template-columns: 1fr 1fr; }
+  .cq-deploy[data-belt="true"] .cq-deploy-button { width: var(--cq-deploy-w); }
   .cq-belt-label { font-size: 9px; letter-spacing: 1px; }
   .cq-belt-list, .cq-belt-list[data-kind="grenade"], .cq-belt-cell:nth-child(n + 5) .cq-belt-list { position: fixed; inset: 64px max(12px, env(safe-area-inset-right)) auto max(12px, env(safe-area-inset-left));
     grid-template-columns: repeat(4, minmax(0, 1fr)); max-height: calc(100vh - 150px); }
 }
-/* Both tabs, the level and three saved loadouts in one line of a phone. */
+/* Both tabs, the level and three saved loadouts in one line of a phone, what to do or what a piece is on the next. */
 @media (max-width: 700px), (orientation: landscape) and (max-height: 500px) {
-  .cq-deploy[data-belt="true"] .cq-deploy-tabs { gap: 12px; }
-  .cq-deploy[data-belt="true"] .cq-deploy-tab { letter-spacing: 1.5px; }
+  .cq-belt-cost i { display: none; }
+  .cq-deploy[data-belt="true"] .cq-deploy-tabs { flex-wrap: wrap; gap: 0 12px; }
+  .cq-deploy[data-belt="true"] .cq-deploy-tabs .cq-kit-info { order: 9; flex: 0 0 100%; min-height: 28px; margin: 2px 0; font-size: 11px; line-height: 14px; }
+  .cq-deploy[data-belt="true"] .cq-deploy-tab { font-size: 13px; letter-spacing: 1px; }
+  .cq-deploy[data-belt="true"] .cq-deploy-where { font-size: 13px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .cq-deploy[data-belt="true"] .cq-deploy-tabs .cq-kit-info { min-height: 14px; margin: 0; white-space: nowrap; }
+}
+@media (max-width: 700px), (orientation: landscape) and (max-height: 500px) {
   .cq-deploy[data-belt="true"] :is(.cq-deploy-tab-level, .cq-belt-saves span) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {

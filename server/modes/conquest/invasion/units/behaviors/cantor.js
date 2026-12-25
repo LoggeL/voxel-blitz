@@ -4,7 +4,7 @@
 // Answers: step out of the ring or behind cover, run him down during the reload or inside his minimum
 // range, or shoot the rack: without it he only has a sidearm, and a loaded rack cooks off in his own line.
 // An aircraft in the air comes before all of that: he locks it (the pilot hears it) and sends up to
-// `air.seekers` slow homing rockets, within the Choir's shared budget for that aircraft (_antiair.js).
+// `air.seekers` homing rockets, within the Choir's shared budget for that aircraft (_antiair.js).
 import { UNIT_STATE } from '../../../../../../shared/invasion/wire.js';
 import { ANTI_AIR, airborne, claim, findAircraft, holdLock, launch, release, warn } from './_antiair.js';
 import { throwVeil } from './_veil.js';
@@ -39,7 +39,7 @@ export const CANTOR = Object.freeze({
   scatter: Object.freeze({ soldier: 3.2, vehicle: 1.8, structure: 1.1 }),
   vehicleHoming: 0.6,
   air: Object.freeze({ range: 85, seekers: 2, lockMs: 1400, gapMs: 520, reloadMs: 2600, pauseMs: Object.freeze([700, 1800]),
-    speed: 27, damage: 95, radius: 3.5, homing: 1.7, pipes: Object.freeze([0, 4]) }),
+    speed: 46, damage: 95, radius: 3.5, pipes: Object.freeze([0, 4]) }),
   cookoff: Object.freeze({ radius: 5, damage: 28, units: 170, delayMs: 140 }),
   sidearm: Object.freeze({ range: 32, hold: 20, damage: 6, burst: 3, gapMs: 150, everyMs: 2300, windupMs: 450, spread: 0.055,
     muzzle: Object.freeze([0.22, 1.46, -0.69]) }),
@@ -222,7 +222,7 @@ function runAntiAir(u, api, dt) {
   if (u.state === WINDUP) api.setState(u, ATTACK, a.count * o.gapMs);
   if (a.fired < a.count) {
     launch(u, api, v, { from: api.localToWorld(u, C.pipes[o.pipes[a.fired % o.pipes.length]]),
-      speed: o.speed, damage: o.damage, radius: o.radius, homing: o.homing });
+      speed: o.speed, damage: o.damage, radius: o.radius });
     a.fired++;
     a.fireAt = now + o.gapMs;
     return;

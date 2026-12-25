@@ -19,6 +19,13 @@ function bell(k, f, peak, decay, at = 0) {
 
 // ---------------------------------------------------------------- unit weapons, by fx style
 export const SHOTS = {
+  /** One stroke of the flak pipes: the bolt an octave down, with a hollow body to it. */
+  flak: size => k => {
+    k.tone({ type: 'triangle', f: 300 * k.rnd(0.94, 1.06), f1: 88, peak: 0.3, decay: 0.11 });
+    k.noise({ type: 'lowpass', f: 1500, f1: 300, q: 0.7, peak: 0.36, decay: 0.09 });
+    if (k.sample?.('shot-bolt', { size: size * 1.8 })) return;
+    k.noise({ type: 'bandpass', f: 2300, q: 1.4, peak: 0.24, decay: 0.04 });
+  },
   bolt: size => k => {
     if (k.sample?.('shot-bolt', { size })) return;
     const p = pitchOf(size) * k.rnd(0.93, 1.07);

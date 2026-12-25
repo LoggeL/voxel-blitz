@@ -1,6 +1,7 @@
 /**
- * The Invasion loadout on the deploy screen (design docs/design/nine/loadout-b): one belt of seven places where
- * Conquest shows its classes. A place opens a list above it, the map stays in view. Three loadouts are kept in
+ * The Invasion loadout on the deploy screen (design docs/design/nine/loadout-b, docs/design/invasion/explain/deploy-a):
+ * one belt of seven places, first thing on the screen, each with a line on what the piece in it does. A place opens a
+ * list under it. Three loadouts are kept in
  * this browser; every pick is saved in the one that is up. The rules live in shared/invasion/loadout.js, the
  * server checks and issues what is sent; prices and the calls of the others come from its state.
  *
@@ -52,7 +53,7 @@ export function newPieces(kits = []) {
 }
 
 /**
- * The seven places with their lists: `[{id, label, value, items: [{id, name, hint, note, unlocked, lockText, isNew, selected, image | icon | emblem}]}]`.
+ * The seven places with their lists: `[{id, label, value, items: [{id, name, hint, about (hint without prices), note, unlocked, lockText, isNew, selected, image | icon | emblem}]}]`.
  * `invasion` is the server's state (prices, belts), `players` names the others, `fresh` holds the ids of new pieces.
  */
 export function beltModel({ loadout, level = 1, invasion = null, players = [], selfId = null, fresh = new Set() }) {
@@ -66,7 +67,7 @@ export function beltModel({ loadout, level = 1, invasion = null, players = [], s
   }
   const calls = CALL_IDS.map(id => {
     const rule = SUPPORT_CALLS[id], who = carried[id] ?? [];
-    return { id, name: rule.name, icon: id, cost: invasion?.calls?.[id]?.cost ?? rule.cost,
+    return { id, name: rule.name, icon: id, cost: invasion?.calls?.[id]?.cost ?? rule.cost, about: CALLS[id],
       hint: `${CALLS[id]} · ${num(invasion?.calls?.[id]?.cost ?? rule.cost)} SUPPLY · ${rule.cooldownMs / 1000} S`,
       note: who.length > 2 ? `${who[0]} +${who.length - 1}` : who.join(', ') };
   });
@@ -174,9 +175,10 @@ export class LoadoutBelt {
     return true;
   }
 
-  /** The line under the belt: the piece under the pointer, else the one in the open place, else the gear. */
+  /** The line over the belt: the piece under the pointer, else the one in the open place, else what to do here. */
   infoText() {
-    const place = this.places.find(p => p.id === (this.open ?? this.hover?.place)) ?? this.places.find(p => p.id === 'gear');
+    const place = this.places.find(p => p.id === (this.open ?? this.hover?.place));
+    if (!place) return `${globalThis.document?.documentElement?.classList?.contains('vb-touch-mode') ? 'TAP' : 'CLICK'} A PLACE TO CHANGE IT`;
     const item = place?.items.find(i => i.id === this.hover?.piece) ?? place?.items.find(i => i.selected);
     if (!item) return '';
     return `${item.name}${item.unlocked ? '' : ` · UNLOCKS AT ${item.lockText}`} — ${item.hint}`;
@@ -215,6 +217,8 @@ export class LoadoutBelt {
       el('span', 'cq-belt-label', b).textContent = place.label;
       this._art(b, item);
       el('b', 'cq-belt-name', b).textContent = item.name;
+      el('span', 'cq-belt-about', b).textContent = item.about ?? item.hint;
+      if (item.cost) { const cost = el('small', 'cq-belt-cost', b); cost.textContent = num(item.cost); el('i', '', cost).textContent = ' SUPPLY'; }
       if (place.items.some(i => i.isNew)) el('span', 'cq-kit-new', b).textContent = 'NEW';
       b.addEventListener('click', () => this.toggle(place.id));
       this._hoverable(b, place.id, item.id);

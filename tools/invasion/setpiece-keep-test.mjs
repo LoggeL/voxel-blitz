@@ -40,6 +40,7 @@ ok(policy.phase === 'live', 'the match is live');
 // Only the salvo's own voxel edits are counted here.
 policy.wardamage.tick = () => {};
 policy.outposts.tick = () => {};
+policy.fieldworks.tick = () => {}; // the guns of the line itself shoot sooner than those of the keep
 ok(policy.lines.setFront(5), 'line 5 is the front');
 const front = policy.lines.frontLine(), def = front.def, post = def.post;
 const plan = salvoPlan(def);

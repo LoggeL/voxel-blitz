@@ -2,7 +2,8 @@
  * One voice. Whatever has to be put into words during a match shares a single line of text (radio/card.js): the callouts
  * of the HUD and the extras (`ctx.announce`) and the radio. Nobody else writes sentences on the screen.
  *
- *   say(item, now)        { key, title, detail, tone, ms, priority, target }: queues it, or refreshes the one with its key
+ *   say(item, now)        { key, title, detail, tone, ms, priority, target, wait }: queues it, or refreshes the one with its key.
+ *                         `wait`: how long it stays worth saying while something else is being said (WAIT_MS)
  *   update(now, reading)  the callout on screen or null; `reading`: a radio line is up, only what is urgent cuts into it
  *   covers(key, now)      true for a radio line that says what a callout has just said (radio/index.js drops it)
  */
@@ -17,6 +18,7 @@ const SAME = Object.freeze([
   ['bestiary:thief', ['bestiary.rob', 'bestiary.away', 'bestiary.burst']],
   ['encore:doctrine', ['encore:doctrine']], ['encore:go', ['encore:go']], ['encore:scorch', ['encore:scorch']],
   ['strider:off', ['refectory.blow']], ['airship:', ['airship.inside', 'airship.mark']],
+  ['bertha:ready', ['bertha.ready']],
 ]);
 const sameAs = key => SAME.find(([callout]) => key.startsWith(callout))?.[1] ?? [];
 /** A new wave or phase makes the callout of the one before stale. */
@@ -48,7 +50,7 @@ export class Voice {
   update(now, reading = false) {
     if (this.current && now >= this.current.until) this.current = null;
     // What waited out its moment is not said any more.
-    this.queue = this.queue.filter(q => now - q.at < WAIT_MS);
+    this.queue = this.queue.filter(q => now - q.at < (q.wait ?? WAIT_MS));
     const next = this.queue[0];
     if (next && (this.current ? next.priority > this.current.priority : !reading || next.priority >= URGENT)) {
       this.queue.shift();

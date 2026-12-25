@@ -5,6 +5,7 @@
 //   shot.js     muzzle flash, flight, impact, dust on the lens
 import { BERTHA, SHELLS } from '../../../../../shared/invasion/extras/bertha.js';
 import { isTypingTarget } from '../../../keybindings.js';
+import { loadPref, savePref } from '../../../ui/hud-support.js';
 import { createControl } from './control.js';
 import { createGauge } from './gauge.js';
 import { createGun } from './gun.js';
@@ -12,6 +13,8 @@ import { createMarks } from './marks.js';
 import { createShot } from './shot.js';
 
 const KEY = 'KeyI', KEY_LABEL = 'I', PAD_LABEL = 'BACK + UP';
+/** Set once this player has looked through the glass: from then on nobody has to be told what she is. */
+const KNOWN_PREF = 'vb-invasion-bertha';
 const REFUSALS = { charge: 'NOT LOADED YET', wave: 'ONE SHELL PER WAVE', busy: 'SHELL IS OUT', taken: 'GLASS IS TAKEN', dead: 'NOT NOW', phase: 'NOT NOW', shell: 'NOT IN STOCK' };
 
 export function create(ctx) {
@@ -27,8 +30,9 @@ export function create(ctx) {
   // The engine's clock, carried on between snapshots: it follows a server that runs late, which wall time does not.
   let serverNow = 0, stamp = 0;
   let serial = 0, counted = 0, firedSerial = 0, hitSerial = 0, laidFor = 0, movedAt = -Infinity;
-  const tell = (name, value, seconds = 2.4) => { note = { name, value, until: clock + seconds }; };
-  const refused = reason => tell(REFUSALS[reason] ?? 'NOT NOW', '', 1.8);
+  let known = loadPref(KNOWN_PREF, '0') === '1', shown = 0;
+  const tell = (name, value, seconds = 2.4, short = name) => { note = { name, value, short, until: clock + seconds }; };
+  const refused = reason => (reason === 'charge' ? tell('RAILWAY GUN · EVERY WAVE YOU HOLD LOADS HER', '', 3.4, REFUSALS.charge) : tell(REFUSALS[reason] ?? 'NOT NOW', '', 1.8));
   const control = createControl(ctx, { touch, refused, onOptics: open => ctx.sound?.('berthaOptics', null, { args: [open], gain: 0.7, cat: 'alert' }), onShell: () => ctx.sound?.('berthaOptics', null, { args: [false], gain: 0.4, cat: 'alert' }) });
   const state = () => ctx.state?.x?.bertha ?? null;
 
@@ -37,7 +41,7 @@ export function create(ctx) {
     if (!s || control.busy) return;
     if (s.s) refused('busy'); else if (s.w) refused('wave'); else if (s.c < 100) refused('charge');
     else if (s.a && String(s.a[0]) !== String(ctx.selfId)) refused('taken');
-    else if (control.open()) asked = clock;
+    else if (control.open()) { asked = clock; if (!known) { known = true; savePref(KNOWN_PREF, '1'); } }
   }
   const gauge = createGauge(open, touch);
   const warn = document.createElement('div');
@@ -66,12 +70,12 @@ export function create(ctx) {
       const flying = now >= s.s[5], left = Math.max(0, (flying ? s.s[6] : s.s[5]) - now) / 1000;
       return { charge: flying ? 100 * left / (BERTHA.flightMs / 1000) : 100, state: 'shot', name: flying ? 'IMPACT IN' : 'BERTHA FIRES IN', value: flying ? left.toFixed(1) : String(Math.max(1, Math.ceil(left))) };
     }
-    if (note && clock < note.until) return { charge: s.c, state: s.c >= 100 && !s.w ? 'ready' : 'charge', name: note.name, value: note.value, short: note.name };
+    if (note && clock < note.until) return { charge: s.c, state: s.c >= 100 && !s.w ? 'ready' : 'charge', name: note.name, value: note.value, short: note.short };
     note = null;
     if (s.a) return { charge: 100, state: 'busy', name: 'AT THE GLASS', value: nameOf(s.a[0]) };
     if (s.w) return { charge: 100, state: 'wait', name: 'GRAND BERTHA', value: 'NEXT WAVE' };
     if (s.c >= 100) return { charge: 100, state: 'ready', name: 'GRAND BERTHA', value: 'READY', key: pad ? PAD_LABEL : KEY_LABEL };
-    return { charge: s.c, state: 'charge', name: 'GRAND BERTHA', value: `${s.c}%` };
+    return { charge: s.c, state: 'charge', name: known ? 'GRAND BERTHA' : 'GRAND BERTHA · RAILWAY GUN, LOADING', value: `${s.c}%`, short: `${s.c}%` };
   }
 
   /** The order, the count, the shot and the flight all follow from one state row and the server's clock. */
@@ -111,7 +115,9 @@ export function create(ctx) {
     },
     onEvent(entry) {
       switch (entry[0]) {
-        case 'x_bertha_ready': ctx.sound?.('berthaReady', [gun.x ?? 0, BERTHA.track.y, BERTHA.track.z], { gain: 1.2, ref: 110, max: 900, cat: 'alert', priority: 3 }); break;
+        case 'x_bertha_ready':
+          if (!known && shown++ < 2) ctx.announce?.({ key: 'bertha:ready', tone: 'own', title: 'GRAND BERTHA IS LOADED', detail: `YOUR RAILWAY GUN · ONE SHELL A WAVE · ${touch ? 'TAP HER BAR' : `PRESS ${clock - padAt < 20 ? PAD_LABEL : KEY_LABEL}`} TO AIM`, ms: 5200, priority: 3 });
+          ctx.sound?.('berthaReady', [gun.x ?? 0, BERTHA.track.y, BERTHA.track.z], { gain: 1.2, ref: 110, max: 900, cat: 'alert', priority: 3 }); break;
         case 'x_bertha_shell': tell('NEW SHELL', SHELLS[entry[1]]?.name ?? '', 6); break;
         case 'x_bertha_hit': {
           const [, n, shell, x, y, z, ax, az, lo, hi] = entry;

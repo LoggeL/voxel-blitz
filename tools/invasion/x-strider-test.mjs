@@ -198,7 +198,7 @@ for (let seed = 1; seed <= 24; seed++) {
   const waves = [];
   for (let wave = 1; wave <= 12; wave++) {
     const plan = policy.waves._plan(wave), bare = planWave(wave, policy.humanCount(), mulberry32(seed + wave * 7919), { allies: policy.allyCount(), budget: policy.difficultyRules?.budget ?? 1 });
-    if (!plan.pushes.some(p => p.units.includes('refectory'))) { assert.deepEqual(plan, bare); continue; }
+    if (!plan.pushes.some(p => p.units.includes('refectory'))) { assert.deepEqual(plan, { ...bare, tide: plan.tide }); continue; }
     waves.push(wave);
     const worth = cost(bare) - cost(plan);
     assert.ok(plan.fresh.includes('refectory') && worth > cost(bare) * 0.14 && worth < cost(bare) * 0.26, `wave ${wave}: takes the place of ${worth} of ${cost(bare)}`);

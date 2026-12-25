@@ -83,6 +83,12 @@ const COPY = {
     tip: 'Get in under its arc and shoot the censer core at its back.',
     zones: { core: 'Censer core' },
   },
+  carillon: {
+    role: 'Flak carriage',
+    blurb: 'Rolls behind the front rank and fills the sky with tracers as soon as an aircraft shows itself.',
+    tip: 'In the air: keep changing course, or stay behind a hill. On the ground: shoot the glowing magazine at its back, or the pipes off its cradle.',
+    zones: { core: 'Magazine', pipes: 'Flak pipes', trackL: 'Track', trackR: 'Track' },
+  },
   seraph: {
     role: 'Gunship',
     blurb: 'Orbits the line on four rotors and fires homing rockets.',
@@ -189,6 +195,18 @@ const COPY = {
     tip: 'Rifles only make it leak. Fire on a leak lights the cell, three burnt cells bring it down. Hit the bell rack while it is open.',
     zones: { enginePF: 'Engine', enginePA: 'Engine', engineSF: 'Engine', engineSA: 'Engine', lampBow: 'Searchlight', lampAft: 'Searchlight',
       rack: 'Bell rack', gondola: 'Gondola', cell1: 'Gas cell', cell2: 'Gas cell', cell3: 'Gas cell', cell4: 'Gas cell', cell5: 'Gas cell' },
+  },
+  requiem: {
+    role: 'Battleship',
+    blurb: 'Leaves the fleet in the last wave and lies broadside over the field. Three guns shell your mortar pits and whoever stands still, an eye burns a line across the trench, and it drops more infantry whenever you catch your breath.',
+    tip: 'Shoot out its three guns and it falls. Fire into the eye while it is open: that blinds the whole ship for eight seconds. Left alone it comes closer, into the reach of your turrets.',
+    zones: { gunA: 'Main gun', gunB: 'Main gun', gunC: 'Main gun', flakP: 'Flak', flakS: 'Flak', eye: 'Eye' },
+  },
+  gravitor: {
+    role: 'Gravity generator',
+    blurb: 'Hangs over the middle fabricator while LOW GRAVITY is sung, and is the reason for it. A violet beacon shows where.',
+    tip: 'The dome under it covers it: break the pylons first, then the orange core. With it gone everything in the air comes down, and the litany is over.',
+    zones: { core: 'Core', crown: 'Crown', base: 'Drum' },
   },
   cathedral: {
     role: 'Titan',

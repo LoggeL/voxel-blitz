@@ -3,9 +3,11 @@
 //
 //   name    on the chip, `rule` under it while the team prepares: what changes, then what to do about it
 //   avoid   characters of a wave (rules.js WAVE_PLANS) that never get it
+//   engine  it hangs on a machine over a fabricator (units/gravitor.js); that one broken, the litany is over
 //   body    how soldiers move under it: { gravity, grip } as factors on shared/player-movement.js, the same on both sides
 //
 // match.conquest.invasion.x.litany: { id, wave, on, ... } with on = 0 announced for the next wave, 1 in force.
+//   gravity: e = id of the fabricator the engine hangs over, o = 1 while its core is open; both absent without one.
 //   hour: t = server time (ms) of the next toll. procession: b = number of the unit with the banner (0 none).
 
 /** Bits of a unit row's flags (wire.js) that belong to the litanies. */
@@ -21,11 +23,11 @@ export const LITANY_RULES = Object.freeze({
   bonus: Object.freeze({ base: 150, perWave: 15 }),
 });
 
-const litany = def => Object.freeze({ avoid: Object.freeze([]), body: null, ...def });
+const litany = def => Object.freeze({ avoid: Object.freeze([]), body: null, engine: false, ...def });
 
 export const LITANIES = Object.freeze([
   litany({
-    id: 'gravity', name: 'LOW GRAVITY', rule: 'EVERYTHING FALLS SLOWLY · SHOOT THEM IN THE AIR',
+    id: 'gravity', name: 'LOW GRAVITY', rule: 'EVERYTHING FALLS SLOWLY · SHOOT THEM IN THE AIR', engine: true,
     body: Object.freeze({ gravity: 0.3, grip: 1 }),
     /** Light walkers bound along: this far, this long, this high, every so often (ms). */
     bound: Object.freeze({ reach: Object.freeze([8, 13]), ms: Object.freeze([1700, 2300]), rise: 3.2, maxHeight: 7, everyMs: Object.freeze([2200, 5200]), from: 14 }),
@@ -33,6 +35,8 @@ export const LITANIES = Object.freeze([
     loft: Object.freeze({ least: 8, up: Object.freeze({ light: 10.5, medium: 9 }), away: 4, most: 7000 }),
     /** Damage to a unit in the air. */
     skeet: 1.5,
+    /** The engine is broken: share of its health one in the air loses, and how long the others reel. */
+    fall: Object.freeze({ share: 0.6, reelMs: 1600 }),
   }),
   litany({
     id: 'helium', name: 'HELIUM CHOIR', rule: 'HALF THE SIZE, TWICE AS MANY · THEY POP',

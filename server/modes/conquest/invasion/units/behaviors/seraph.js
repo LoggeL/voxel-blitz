@@ -26,7 +26,7 @@ export const TUNE = Object.freeze({
   crash: Object.freeze({ damage: 120, radius: 6, structureDamage: 900, units: 260 }),
   dive: Object.freeze({ windupMs: 1900, speed: 26, damage: 130, radius: 6, structureDamage: 1400, units: 200 }),
   air: Object.freeze({ range: 110, lockMs: 1600, gapMs: 520, everyMs: 7000,
-    speed: 30, damage: 110, radius: 3.5, homing: 1.8 }),
+    speed: 50, damage: 110, radius: 3.5 }),
 });
 
 export const ROTORS = Object.freeze(['fanFL', 'fanFR', 'fanRL', 'fanRR']);
@@ -185,7 +185,7 @@ function intercept(u, api, dt) {
   const left = BOXES.filter(box => !api.partLost(u, box.id));
   if (a.fired < a.count && left.length) {
     const box = left[a.fired % left.length];
-    launch(u, api, v, { from: api.localToWorld(u, muzzleOf(box.id, u.aimPitch)), speed: o.speed, damage: o.damage, radius: o.radius, homing: o.homing });
+    launch(u, api, v, { from: api.localToWorld(u, muzzleOf(box.id, u.aimPitch)), speed: o.speed, damage: o.damage, radius: o.radius });
     api.custom(u, 'launch', box.id);
     a.fired++;
     a.fireAt = now + o.gapMs;

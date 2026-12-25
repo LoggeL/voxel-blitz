@@ -17,6 +17,8 @@ html:not(.vb-touch-mode) .vb-conquest-hud[data-invasion="true"]:not([data-vehicl
 html:not(.vb-touch-mode) body[data-invasion].has-conquest.has-conquest {
   --cqc-width: 250px; --cqc-grenade-w: 62px; --cqc-card-h: 50px; --cqc-gap: 2px;
 }
+/* The vehicle card keeps the width its weapon rows need. */
+html:not(.vb-touch-mode) body[data-invasion].has-conquest.has-conquest .vb-conquest-hud .cq-vehicle { width: max(304px, var(--cqc-width)); }
 html:not(.vb-touch-mode) body[data-invasion].has-conquest.has-conquest :is(#hud #healthbar, #ammo, #grenade-count) {
   background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; text-shadow: 0 1px 2px #000, 0 0 3px #000c, 0 0 10px #0009;
 }
@@ -83,6 +85,6 @@ body[data-inv-phase="assault"] .xb-gauge:is([data-state="wait"], [data-state="ch
 body[data-inv-phase="assault"] .xb-gauge-track { flex: 1; height: 3px; gap: 0; padding: 0; background: #0b0f1580; }
 body[data-inv-phase="assault"] .xb-gauge-track > span { transform: none; border-radius: 0; background: none; box-shadow: none; }
 
-/* A band of four rows in the feed is still too many: only who of us goes down is written there (ui/combat-hud.js). */
+/* A band of four rows in the feed is still too many: who of us goes down is written there, and which big machine a soldier brought down (ui/combat-hud.js). */
 body[data-invasion] #killfeed .kf-row:nth-child(n + 4) { display: none; }
 body[data-invasion] #killfeed .kf-row { background: none; border-color: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; text-shadow: 0 1px 2px #000, 0 0 8px #000a; }

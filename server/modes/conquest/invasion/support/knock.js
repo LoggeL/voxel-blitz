@@ -75,7 +75,7 @@ export function toll(ctx, call, x, y, z, rule, impact = false) {
     if (!u.alive || Math.abs(u.y - y) > rule.radius) continue;
     const near = 1 - 0.45 * Math.min(1, Math.hypot(u.x - x, u.z - z) / rule.radius);
     const ms = u.def.static ? 0 : isGiant(u.def) ? rule.bossMs : rule.staggerMs * near;
-    if (ms > 0 && u.motion?.kind !== 'flung') ctx.api.stagger(u, ms);
+    if (ms > 0 && u.motion?.kind !== 'flung') ctx.api.jolt(u, ms);
     if (!u.def.zones.some(zone => zone.weak)) continue;
     u.data._baredUntil = Math.max(u.data._baredUntil ?? 0, now + rule.openMs);
     bared.push(u.n);

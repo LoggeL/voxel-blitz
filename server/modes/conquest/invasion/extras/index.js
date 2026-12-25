@@ -13,6 +13,7 @@
  *   onMould(def, opts)                    a unit is about to be built: { scale, hp, damage, worth } as factors, or nothing.
  *                                         The first extra that answers has it; hit zones and picture follow the scale.
  *   onVictory(n)                          the last wave is down; return true to keep the match going
+ *   onHold()                              true while the wave must not end although no unit of it is left (director.js)
  *   onOverrun(n)                          the last line fell in wave n; return true when the module ends the match itself
  *   onUnitSpawn(u, opts)                  a unit has entered (behavior.spawn has run)
  *   onUnitDamage(u, info, value)          return a number to replace the damage; info as in behavior.onDamage
@@ -33,12 +34,13 @@ import * as calls from './calls/index.js';
 import * as contraptions from './contraptions/index.js';
 import * as bestiary from './bestiary/index.js';
 import * as airship from './airship/index.js';
+import * as flagship from './flagship/index.js';
 import * as strider from './strider/index.js';
 import * as bertha from './bertha/index.js';
 import * as relics from './relics/index.js';
 import * as encore from './encore/index.js';
 
-const MODULES = Object.freeze({ litany, overkill, calls, contraptions, bestiary, airship, strider, bertha, relics, encore });
+const MODULES = Object.freeze({ litany, overkill, calls, contraptions, bestiary, airship, flagship, strider, bertha, relics, encore });
 export const EXTRA_IDS = Object.freeze(Object.keys(MODULES));
 
 export function createExtras(policy) {

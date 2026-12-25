@@ -199,6 +199,7 @@ function twelve(players = ['p1']) {
   const f = fixture(players);
   f.run(100);
   ok(f.waves.jump(12, f.game.now), 'to wave 12');
+  f.policy.extras.module('flagship').skip(); // the battleship has a test of its own (x-flagship-test.mjs)
   f.run(100);
   f.waves.queue = [];
   f.waves.pushLeft = 0;

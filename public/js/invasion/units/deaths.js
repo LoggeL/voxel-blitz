@@ -527,6 +527,22 @@ export class Deaths {
     if (extra > 0) for (const b of this.scrap.splice(0, extra)) this.rigid.remove(b);
   }
 
+  /** Soldiers shovelled the ground around (x, z) clear: the pieces lying there go, a wreck still burning there leaves none. */
+  sweep(x, z, r) {
+    const near = b => Math.hypot(b.x - x, b.z - z) < r;
+    let kept = 0;
+    for (const b of this.scrap) {
+      if (near(b)) this.rigid.remove(b);
+      else this.scrap[kept++] = b;
+    }
+    this.scrap.length = kept;
+    for (const wreck of this.wrecks) {
+      if (wreck.mode !== 'wreck' || !wreck.parts.some(near)) continue;
+      for (const b of wreck.parts) if (near(b)) b.scrap = false;
+      wreck.life = Math.min(wreck.life, wreck.age + DEATHS.tail);
+    }
+  }
+
   _updateScrap(camera) {
     const { view } = this;
     let kept = 0;

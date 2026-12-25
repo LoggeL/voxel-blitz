@@ -123,8 +123,11 @@ export const WEAPON_NAMES = Object.freeze({
   choir_shell: 'CHOIR SHELL',
   choir_howitzer: 'CHOIR HOWITZER',
   choir_rocket: 'CHOIR ROCKET',
+  choir_seeker: 'CHOIR SEEKER',
+  choir_flak: 'CHOIR FLAK',
   choir_airship_bell: 'FALLING BELL',
   choir_airship: 'EVENSONG',
+  choir_flagship: 'REQUIEM',
 });
 
 /** Kill keys that have no weapon-slot art; the kill feed draws a vector icon for them. */

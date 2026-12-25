@@ -50,7 +50,7 @@ export function createFalling(site) {
     }
     if (u.def.nav === 'air' || now < (d._batteredAt ?? -Infinity) + RULES.staggerGapMs) return;
     d._batteredAt = now;
-    api.stagger(u, RULES.staggerMs[classOf(u)]);
+    api.jolt(u, RULES.staggerMs[classOf(u)]);
   }
 
   /** The part of `amount` that `body` still takes in this collapse, given the most it may take. */

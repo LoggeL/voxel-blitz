@@ -24,6 +24,7 @@ export const KEYBINDING_ACTIONS = Object.freeze([
   ['zoom', 'Scope zoom', ['KeyZ']],
   ['weaponWheel', 'Weapon wheel (hold)', ['KeyK']], ['buy', 'Buy menu / armory', ['KeyB']],
   ['build', 'Build mode (Bastion)', ['KeyN']],
+  ['buildUp', 'Build higher (Invasion)', ['PageUp']], ['buildDown', 'Build lower (Invasion)', ['PageDown']],
   ['scoreboard', 'Scoreboard (hold)', ['Tab']],
   // Conquest. KeyY is the physical key printed Z on QWERTZ keyboards.
   ['spot', 'Spot (Conquest) / ping (team modes)', ['KeyY']], ['bigMap', 'Full map (Conquest)', ['KeyM']],

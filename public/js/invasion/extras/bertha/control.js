@@ -272,7 +272,7 @@ export function createControl(ctx, hooks) {
     const hp = Math.round(ctx.self?.hp ?? 0);
     setText(health.value, String(hp)); setData(health.box, 'alarm', hp < 45 ? '1' : '0');
     setText(timeValue, `${(BERTHA.flightMs / 1000).toFixed(1)} S`);
-    setText(sub, mode === 'watch' ? (landedAt ? 'IMPACT' : s && serverNow >= s[5] ? 'SHELL IN THE AIR' : 'CREW IS LAYING HER') : 'FIRE CONTROL');
+    setText(sub, mode === 'watch' ? (landedAt ? 'IMPACT' : s && serverNow >= s[5] ? 'SHELL IN THE AIR' : 'CREW IS LAYING HER') : 'YOUR RAILWAY GUN · ONE SHELL A WAVE');
     leftBar.style.transform = `scaleX(${mode === 'aim' ? clamp((deadline - clock) / (BERTHA.aimMs / 1000), 0, 1).toFixed(3) : 0})`;
     count.hidden = !(mode === 'watch' && s && serverNow && !landedAt);
     if (!count.hidden) {

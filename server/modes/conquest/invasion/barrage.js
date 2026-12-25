@@ -20,7 +20,7 @@ export const BARRAGE = Object.freeze({
   /** Seconds between two missions in the first and in the last wave, for all sides open; the first one of a wave. */
   everyS: Object.freeze([40, 16]), firstS: Object.freeze([8, 16]), jitter: Object.freeze([0.75, 1.3]),
   /** Two batteries fire at once from this wave on; a boss on the field stretches the pause. */
-  twoFrom: 9, bossFactor: 1.7,
+  twoFrom: 9, bossFactor: 1.15,
   /** One mission between the assaults, with this chance. */
   build: Object.freeze({ fromWave: 5, chance: 0.6, afterS: Object.freeze([10, 22]) }),
   leadMs: 1900,
@@ -113,7 +113,9 @@ export function createBarrage(policy) {
       const G = B.guns, line = front(), post = line.def.post;
       const list = policy.structures.list().filter(s => !s.building && !s.standard && s.def.block !== null && Math.abs(s.x - post.x) < 90);
       if (!list.length) return null;
-      const guns = list.filter(s => /turret|tesla|flame|mortar|railgun|wreckarm|trebuchet/.test(s.kind)), from = guns.length && rand() < 0.75 ? guns : list;
+      // Once the Choir has learned about the mortar pits, its batteries look for those (lessons.js).
+      const pits = policy.lessons?.current?.id === 'mortars' ? list.filter(s => s.kind === 'mortar') : [];
+      const guns = pits.length ? pits : list.filter(s => /turret|tesla|flame|mortar|railgun|wreckarm|trebuchet/.test(s.kind)), from = guns.length && rand() < 0.75 ? guns : list;
       const s = from[Math.floor(rand() * from.length)];
       for (let i = 0; i < G.shells; i++) {
         const [x, z] = i ? around(s.x + 0.5, s.z + 0.5, G.spread) : [s.x + 0.5, s.z + 0.5];
@@ -159,7 +161,7 @@ export function createBarrage(policy) {
   function pause() {
     const k = Math.min(1, Math.max(0, (policy.waves.wave - B.fromWave) / (INVASION_RULES.waves - B.fromWave)));
     const all = (front()?.def.spawns ?? []).length || 1, share = openSides().length / all;
-    return (B.everyS[0] + (B.everyS[1] - B.everyS[0]) * k) * between(B.jitter) * 1000 / (0.4 + 0.6 * share) * (policy.units.bossSnapshot() ? B.bossFactor : 1);
+    return (B.everyS[0] + (B.everyS[1] - B.everyS[0]) * k) * between(B.jitter) * 1000 / (0.4 + 0.6 * share) * (policy.units.bossSnapshot() ? B.bossFactor : 1) * (policy.tide?.barrage ?? 1);
   }
 
   /** Who has not left the same few metres, and since when. */

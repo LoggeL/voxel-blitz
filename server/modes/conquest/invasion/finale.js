@@ -1,9 +1,11 @@
-// The win moment. Once the CATHEDRAL has fallen in the last wave, the Choir loses power: every unit still on the
-// field stops thinking, stutters, and goes down as a ring spreading outward from the boss reaches it. The wave
+// The win moment. Once the CATHEDRAL and the REQUIEM (extras/flagship) have both fallen in the last wave, the Choir loses
+// power: every unit still on the field stops thinking, stutters, and goes down as a ring spreading outward from the one
+// that fell last reaches it. The wave
 // counts as cleared, and the victory screen comes, only after the last one lies still.
 //
 //   ['finale', startMs, x, y, z, leadMs, spreadMs, reach, [n, atMs, n, atMs, ...]]   the run; atMs counts from startMs
 //   ['powerdown', n, code, x, y, z, yaw256]                                         one unit collapses (instead of `death`)
+import { FLAGSHIP } from '../../../../shared/invasion/extras/flagship.js';
 import { INVASION_RULES } from '../../../../shared/invasion/rules.js';
 import { UNIT_STATE } from '../../../../shared/invasion/wire.js';
 
@@ -31,6 +33,9 @@ const round2 = n => Math.round(n * 100) / 100;
 export function createFinale(policy) {
   const units = policy.units, api = units.api;
   let pending = null, run = null;
+  /** The wave whose CATHEDRAL has fallen. */
+  let felled = 0;
+  const flagship = () => policy.extras?.get('flagship') ?? null;
 
   /** Cut a unit's power; it goes down at server time `at`. Flyers and climbers start to drop so they land then. */
   function cut(u, at) {
@@ -88,23 +93,32 @@ export function createFinale(policy) {
   const baseDead = policy.onUnitDead?.bind(policy);
   policy.onUnitDead = (u, info) => {
     baseDead?.(u, info);
-    if (info?.silent || run || pending || u.type !== INVASION_RULES.director.boss) return;
+    const boss = u.type === INVASION_RULES.director.boss;
+    if (info?.silent || run || pending || (!boss && u.type !== FLAGSHIP.unit)) return;
     if (policy.phase !== 'live' || policy.waves.phase !== 'assault' || policy.waves.wave !== INVASION_RULES.waves) return;
+    if (boss) felled = policy.waves.wave;
+    // Whichever of the two falls last ends it.
+    if (felled !== policy.waves.wave || (boss && (flagship()?.pending || flagship()?.sinking))) return;
     // The run starts on the next tick: whoever the last blast kills as well dies the ordinary way.
     pending = { x: u.x, y: u.y, z: u.z };
   };
 
   return {
     get active() { return !!run && !run.done; },
-    /** From the blow that fells the CATHEDRAL, through its collapse and the run: no line can fall. */
+    /** The CATHEDRAL of this wave is down. */
+    get felled() { return felled === policy.waves.wave; },
+    /** From the blow that decides the last wave, through the collapse and the run: no line can fall. */
     get locked() {
       const waves = policy.waves;
       // In the encore she is one of many: her fall ends nothing.
       if (waves.phase !== 'assault' || waves.wave !== INVASION_RULES.waves) return false;
       if (pending || run) return true;
+      const ship = flagship();
+      if (ship?.pending) return false;
+      if (ship?.sinking && felled === waves.wave) return true;
       return units.list().some(u => u.type === INVASION_RULES.director.boss && u.data.mode === 'dying');
     },
-    reset() { pending = run = null; },
+    reset() { pending = run = null; felled = 0; },
     /** Once per live tick, ahead of the director. True while the wave must not end and no line can fall. */
     tick(now) {
       if (pending) begin(now);
