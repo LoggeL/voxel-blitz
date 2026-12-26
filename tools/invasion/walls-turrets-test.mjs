@@ -13,12 +13,12 @@ import {
 } from '../../shared/invasion/build.js';
 import { parseInvasionAction } from '../../shared/invasion/actions.js';
 import {
-  anchorFromAim, buttressAt, cellMap, extendDrag, planDrag, planRow, planWallChain,
-  snapAnchor, solidForKind, startDrag, wallSupportAt,
+  anchorFromAim, buttressAt, cellMap, dependentMountsOf, extendDrag, planDrag, planRow, planWallChain,
+  refundOf, snapAnchor, solidForKind, startDrag, wallSupportAt,
 } from '../../public/js/invasion/build/placement.js';
 import { createGhost } from '../../public/js/invasion/build/ghost.js';
 import { create as createStructuresFx } from '../../public/js/invasion/fx/structures.js';
-import { create as createDefencesFx } from '../../public/js/invasion/fx/defences.js';
+import { create as createDefencesFx, wallMountParts } from '../../public/js/invasion/fx/defences.js';
 
 let checks = 0;
 const ok = (value, message) => { assert.ok(value, message); checks++; };
@@ -202,6 +202,32 @@ policy.economy.set(50000);
   ok(bend.ok >= 2 && bend.turnFacing === 1, `corner drag turns onto facing 1 (${bend.ok} segs)`);
   extendDrag(drag, bend);
   eq(drag.facing, 1, 'extendDrag pivots drag axis onto the turned leg');
+
+  // Regression (#3): multi-segment drag (low.k=0 z=40 .. high.k=2 z=48) turning off-axis never reverses into [low..high].
+  clear();
+  put('wall', 330, 40, { facing: 0 });
+  put('wall', 330, 44, { facing: 0 });
+  put('wall', 330, 48, { facing: 0 });
+  const { env: env3 } = makeEnv(S.snapshot());
+  const rest3 = { supply: 9999, env: env3, player: { x: 325, y: GROUND, z: 48 } };
+  const multiDrag = {
+    kind: 'wall', facing: 0,
+    origin: { x: 330, y: GROUND, z: 40 },
+    low: { k: 0, cell: { x: 330, y: GROUND, z: 40 } },
+    high: { k: 2, cell: { x: 330, y: GROUND, z: 48 } },
+  };
+  const nearHighBend = planDrag(multiDrag, { x: 322, y: GROUND, z: 47 }, { ...rest3, allowCorner: true });
+  eq(nearHighBend.corner, [330, 50], 'multi-segment drag off z=47 pivots outward past high end [330,50]');
+  ok(nearHighBend.ok === nearHighBend.segs.length && nearHighBend.ok >= 2, 'all segments of outward corner turn are valid and connected');
+  const midRowBend = planDrag(multiDrag, { x: 322, y: GROUND, z: 44 }, { ...rest3, allowCorner: true });
+  eq(midRowBend.corner, [330, 50], 'mid-row off-axis drag pivots past outer end without colliding with existing segments');
+  ok(midRowBend.ok === midRowBend.segs.length && midRowBend.ok >= 2, 'all mid-row turn segments are valid');
+  const nearLowBend = planDrag(multiDrag, { x: 322, y: GROUND, z: 39 }, { ...rest3, allowCorner: true });
+  eq(nearLowBend.corner, [330, 37], 'near-low off-axis drag pivots outward past low end [330,37]');
+  ok(nearLowBend.ok === nearLowBend.segs.length && nearLowBend.ok >= 2, 'all low-end turn segments are valid');
+  for (const seg of nearHighBend.segs) {
+    ok(S.place(nearHighBend.kind, seg.cell, seg.facing, null, { free: true, instant: true }).ok, `outward corner seg at (${seg.cell.x},${seg.cell.z}) places cleanly`);
+  }
   clear();
 }
 
@@ -307,7 +333,7 @@ policy.economy.set(50000);
 
 // --- 6. Support damage, collapse cascade, voxel carving, selling & upkeep rebuild ---
 {
-  // 6a. Stage 1 wall damage keeps mounted turret intact; collapse immediately destroys mounted turret with zero floating voxels.
+  // 6a. Stage 1 & Stage 2 (RUINED) wall damage keeps parapet solid under mounted turret; Stage-3 collapse immediately destroys it with zero floating voxels.
   const w = put('wall', 330, 60, { facing: 0 });
   const mg = put('mgturret', 330, 60, { y: GROUND + 3, facing: 0 });
   const mgCells = mg.cells.map(c => [...c]);
@@ -316,6 +342,22 @@ policy.economy.set(50000);
   run(1200);
   ok(!!S.get(mg.id), 'mounted turret survives Stage 1 wall damage');
   ok(solid(330, GROUND + 2, 59) && solid(330, GROUND + 2, 60), 'parapet directly under turret stays solid at Stage 1');
+  S.damage(w.id, w.maxHp * 0.3, null);
+  eq(w.stage, 2, 'wall enters stage 2 (ruined)');
+  run(1200);
+  ok(!!S.get(mg.id), 'mounted turret survives Stage 2 wall damage');
+  ok(solid(330, GROUND + 2, 59) && solid(330, GROUND + 2, 60), 'parapet directly under turret stays solid at Stage 2 (no air gap)');
+
+  // Regression (#2): Stage-2 steelwall also keeps parapet blocks solid under mounted turret.
+  const sw = put('steelwall', 340, 50, { facing: 0 });
+  const swMg = put('mgturret', 340, 50, { y: GROUND + 4, facing: 0 });
+  S.damage(sw.id, sw.maxHp * 0.75, null);
+  eq(sw.stage, 2, 'steelwall enters stage 2 (ruined)');
+  run(1200);
+  ok(!!S.get(swMg.id), 'steelwall-mounted turret survives Stage 2');
+  ok(solid(340, GROUND + 3, 49) && solid(340, GROUND + 3, 50), 'steelwall parapet directly under turret stays solid at Stage 2');
+  S.remove(sw.id);
+  ok(!S.get(swMg.id), 'removing steelwall collapses its mounted turret cleanly');
 
   events.length = 0;
   S.damage(w.id, w.hp, null);
@@ -359,6 +401,12 @@ policy.economy.set(50000);
   const boughtTurret = S.place('mgturret', { x: 330, y: GROUND + 3, z: 60 }, 0, me, { instant: true }).structure;
   const beforeSell = policy.economy.supply;
   const expectedRefund = S.refundFor(boughtWall) + S.refundFor(boughtTurret);
+  // Regression (#5): client dependentMountsOf + refundOf match server combined sell refund.
+  const snapBeforeSell = S.snapshot();
+  const wallRow = snapBeforeSell.find(r => r[0] === boughtWall.id);
+  const clientDeps = dependentMountsOf(wallRow, snapBeforeSell, solid);
+  eq(clientDeps.map(r => r[0]), [boughtTurret.id], 'client sell card detects dependent mounted turret on wall');
+  eq(refundOf(wallRow) + clientDeps.reduce((sum, r) => sum + refundOf(r), 0), expectedRefund, 'client combined sell refund matches server authoritative refund');
   const sellRes = policy.invasionAction(me, parseInvasionAction(`inv:sell:${boughtWall.id}`));
   ok(sellRes.ok, 'selling wall under turret succeeds');
   ok(!S.get(boughtWall.id) && !S.get(boughtTurret.id), 'both wall and dependent turret are removed cleanly');
@@ -419,12 +467,52 @@ policy.economy.set(50000);
   const boxesMesh = root.getObjectByName('invasion-structures').children[0];
   ok(boxesMesh.count > 40, `structures.js instanced merged walls & corner pillars (${boxesMesh.count} boxes)`);
 
+  // Regression (#4): T-junction onto a firing-slit column never places an opaque pillar box across the open AIR slit.
+  const slitWall = put('wall', 350, 50, { facing: 0 }); // slit at a=2 -> (350, GROUND+1, 50) is AIR
+  const slitTee = put('wall', 347, 50, { facing: 1 }); // z=50, x=346..349 -> T-junction at (350, 50)
+  ok(!solid(350, GROUND + 1, 50), 'slit voxel (350, GROUND+1, 50) is AIR');
+  const slitRows = S.snapshot();
+  ctx.state = { structures: slitRows };
+  sfx.onState({ structures: slitRows });
+  sfx.update(0.05, { serverTime: 1050 });
+  const mat4 = new THREE.Matrix4(), pos = new THREE.Vector3(), quat = new THREE.Quaternion(), scl = new THREE.Vector3();
+  let slitCovered = false;
+  for (let i = 0; i < boxesMesh.count; i++) {
+    boxesMesh.getMatrixAt(i, mat4);
+    mat4.decompose(pos, quat, scl);
+    if (Math.abs(pos.x - 350.5) < scl.x * 0.45 && Math.abs(pos.y - (GROUND + 1.5)) < scl.y * 0.45 && Math.abs(pos.z - 50.5) < scl.z * 0.45) {
+      slitCovered = true;
+      break;
+    }
+  }
+  ok(!slitCovered && slitWall && slitTee, 'T-junction pillar leaves open firing-slit level clear (no opaque box over AIR slit)');
+
+  // Regression (#1): straight cantilevered 2x2 turret corbel lower anchor tips sit strictly inside supporting wall masonry.
+  const cantWall = put('wall', 360, 50, { facing: 0 }); // wall x=[360,361]
+  const cantMg = put('mgturret', 360, 50, { y: GROUND + 3, facing: 0 }); // turret x=[360,362], center x=361.0
   const dfx = createDefencesFx(ctx);
   dfx.warm(new THREE.Group());
-  dfx.onState({ structures: rows });
+  const allRows = S.snapshot();
+  dfx.onState({ structures: allRows });
   dfx.update(0.05);
   const partsMesh = root.getObjectByName('invasion-defences').getObjectByName('invasion-defence-parts');
-  ok(partsMesh && partsMesh.visible, 'defences.js batched wall-mounted turrets with cantilever platforms');
+  ok(partsMesh && partsMesh.visible && cantWall && cantMg, 'defences.js batched wall-mounted turrets with cell-anchored cantilever platforms');
+  // Verify the cantilevered 2x2 turret's mount geometry has zero lower vertices overhanging past the wall face (local x > 0.05 at y < -0.7).
+  const cantGroup = root.getObjectByName(`invasion-mgturret-${cantMg.id}`);
+  ok(cantGroup && Math.abs(cantGroup.position.x - 361) < 1e-6, 'cantilevered MG turret centered at x=361 (wall is local x in [-1, 0])');
+  // Check exact lower corbel vertices (< -0.55 y) of 2x2 cantilevered mounts stay flush with supporting wall masonry (<= 6cm wall flange)!
+  const leftSupGeo = wallMountParts(2, 0b0101); // ix=0 supported (local x in [-1, 0])
+  const lp = leftSupGeo.getAttribute('position');
+  let maxLowerX = -Infinity;
+  for (let i = 0; i < lp.count; i++) if (lp.getY(i) < -0.55) maxLowerX = Math.max(maxLowerX, lp.getX(i));
+  ok(maxLowerX <= 0.07, `2x2 forward-cantilevered corbel anchors bolt flush on wall face x<=0.06 (max x=${maxLowerX.toFixed(3)})`);
+  leftSupGeo.dispose();
+  const southSupGeo = wallMountParts(2, 0b1100); // iz=1 supported (local z in [0, 1])
+  const sp = southSupGeo.getAttribute('position');
+  let minLowerZ = Infinity;
+  for (let i = 0; i < sp.count; i++) if (sp.getY(i) < -0.55) minLowerZ = Math.min(minLowerZ, sp.getZ(i));
+  ok(minLowerZ >= -0.07, `2x2 corner-overhanging corbel anchors bolt flush on wall face z>=-0.06 (min z=${minLowerZ.toFixed(3)})`);
+  southSupGeo.dispose();
   // Trigger stage-3 destruction of wall-mounted turret on client FX.
   dfx.onEvent(['wall', mgWall.id, 3, mgWall.x, mgWall.y, mgWall.z]);
   dfx.update(0.2);

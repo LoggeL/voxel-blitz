@@ -566,8 +566,13 @@ float defHash( vec3 p ) {
   return { material, uniforms };
 }
 
-/** Cantilevered armored turret platform + steel corbel struts for turrets mounted directly on top of a wall. */
-function wallMountParts(span) {
+/**
+ * Cantilevered armored turret platform + steel corbel struts anchored directly into the actual supporting
+ * wall cells underneath (`mask` bit `ix + iz * span` = wall top present at bottom grid cell `(ix, iz)`).
+ * Built in world-axis space (`rotation.y = 0`) so 2x2 cantilevered, 3x3 centered, and L-corner mounts
+ * always bolt flush into solid wall masonry with zero floating brackets.
+ */
+export function wallMountParts(span, mask) {
   const deck = span + 0.34, half = deck / 2;
   const parts = [
     box(P.steel, deck, 0.24, deck, { at: [0, -0.06, 0], bevel: 0.06 }),
@@ -579,14 +584,32 @@ function wallMountParts(span) {
       box(P.yellow, 0.06, 0.07, deck - 0.14, { at: [s * (half + 0.015), -0.04, 0], bevel: 0.015 }),
     );
   }
-  // Angled heavy steel corbel struts bracing from the deck corners into the solid upper wall parapet (above firing slits).
-  const dropY = -0.82, wallInset = 0.42;
+  // Collect local (cx, cz) centers of the supporting wall cells below this turret's footprint.
+  const sups = [];
+  for (let iz = 0; iz < span; iz++) for (let ix = 0; ix < span; ix++) {
+    if ((mask >> (ix + iz * span)) & 1) sups.push([ix + 0.5 - span / 2, iz + 0.5 - span / 2]);
+  }
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  // Anchor every corner bolt & diagonal corbel strut into the nearest supporting wall cell's solid upper parapet.
+  const dropY = -0.82;
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    parts.push(
-      tube(P.steel, [sx * (half - 0.18), -0.16, sz * (half - 0.18)], [sx * wallInset, dropY, sz * wallInset], 0.1),
-      box(P.gun, 0.24, 0.28, 0.24, { at: [sx * wallInset, dropY, sz * wallInset], bevel: 0.03 }),
-      cyl(P.gun, 0.11, 0.14, { at: [sx * (half - 0.18), 0.1, sz * (half - 0.18)], seg: 10 }),
-    );
+    const ux = sx * (half - 0.18), uz = sz * (half - 0.18);
+    parts.push(cyl(P.gun, 0.11, 0.14, { at: [ux, 0.1, uz], seg: 10 }));
+    if (!sups.length) continue;
+    let best = sups[0], bestD = Infinity;
+    for (const s of sups) {
+      const d = Math.hypot(ux - s[0], uz - s[1]);
+      if (d < bestD) { bestD = d; best = s; }
+    }
+    const ax = clamp(ux, best[0] - 0.36, best[0] + 0.36);
+    const az = clamp(uz, best[1] - 0.36, best[1] + 0.36);
+    parts.push(tube(P.steel, [ux, -0.16, uz], [ax, dropY, az], 0.095));
+    // Bolted steel wall flange plate seated flush on whichever wall face the strut enters.
+    const outX = ux > best[0] + 0.5 ? 1 : ux < best[0] - 0.5 ? -1 : 0;
+    const outZ = uz > best[1] + 0.5 ? 1 : uz < best[1] - 0.5 ? -1 : 0;
+    if (outX) parts.push(box(P.gun, 0.12, 0.34, 0.34, { at: [best[0] + outX * 0.5, dropY, az], bevel: 0.025 }));
+    else if (outZ) parts.push(box(P.gun, 0.34, 0.34, 0.12, { at: [ax, dropY, best[1] + outZ * 0.5], bevel: 0.025 }));
+    else parts.push(box(P.gun, 0.24, 0.28, 0.24, { at: [ax, dropY, az], bevel: 0.03 }));
   }
   return merge(parts);
 }
@@ -610,10 +633,11 @@ export function create(ctx) {
     if (!parts) geometries.set(kind, parts = BUILDERS[kind]());
     return parts;
   };
-  const mountGeoFor = kind => {
+  const mountGeoFor = (kind, mask) => {
     const span = BUILD_CATALOG[kind]?.size[0] ?? 2;
-    let geo = mountGeometries.get(span);
-    if (!geo) mountGeometries.set(span, geo = wallMountParts(span));
+    const key = `${span}:${mask}`;
+    let geo = mountGeometries.get(key);
+    if (!geo) mountGeometries.set(key, geo = wallMountParts(span, mask));
     return geo;
   };
   const views = new Map();
@@ -647,7 +671,7 @@ export function create(ctx) {
   const shared = createMaterial(), batch = createDefenceBatch(group, shared);
   const led = batch.lamp;
 
-  function createView(id, kind, x, y, z, facing, onWall = false) {
+  function createView(id, kind, x, y, z, facing, mountMask = 0) {
     const cells = buildFootprint(kind, { x, y, z }, facing);
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (const [cx, , cz] of cells) { x0 = Math.min(x0, cx); x1 = Math.max(x1, cx + 1); z0 = Math.min(z0, cz); z1 = Math.max(z1, cz + 1); }
@@ -662,12 +686,11 @@ export function create(ctx) {
       return node;
     };
     const facingYaw = FACING_YAW[facing] ?? 0;
-    const view = { id, kind, root, uniforms, nodes, hp: 1, maxHp: 1, stage: 0, gone: 0, age: primed ? 0 : 10, onWall, mountNode: null,
+    const view = { id, kind, root, uniforms, nodes, hp: 1, maxHp: 1, stage: 0, gone: 0, age: primed ? 0 : 10, onWall: mountMask > 0, mountMask, mountNode: null,
       seed: (x * 13 + z * 7) % 17, smokeAt: 0, sparkAt: 0, flash: 0, facingYaw,
       yaw: facingYaw, pitch: 0, target: 0, recoil: 0, lastShot: -10, leds: [], mines: null, ring: null, used: -10, slot: 0, extras: [], boot: 0 };
-    if (onWall && isWallMountable(kind)) {
-      const mount = view.mountNode = mesh(mountGeoFor(kind), root);
-      mount.rotation.y = facingYaw;
+    if (mountMask > 0 && isWallMountable(kind)) {
+      view.mountNode = mesh(mountGeoFor(kind, mountMask), root);
     }
     if (TURRETS[kind]) {
       const spec = TURRETS[kind];
@@ -826,9 +849,17 @@ export function create(ctx) {
         if (c.b === 0 && c.level === topLevel) wallTops.add(`${c.x},${c.y},${c.z}`);
       }
     }
-    const isOnWall = (kind, x, y, z, facing) => {
-      if (!isWallMountable(kind) || !wallTops.size) return false;
-      return buildShape(kind, { x, y, z }, facing).some(c => c.level === 0 && wallTops.has(`${c.x},${c.y - 1},${c.z}`));
+    const wallMaskFor = (kind, x, y, z, facing) => {
+      if (!isWallMountable(kind) || !wallTops.size) return 0;
+      const shape = buildShape(kind, { x, y, z }, facing);
+      let x0 = Infinity, z0 = Infinity;
+      for (const c of shape) if (c.level === 0) { x0 = Math.min(x0, c.x); z0 = Math.min(z0, c.z); }
+      const span = BUILD_CATALOG[kind].size[0];
+      let mask = 0;
+      for (const c of shape) {
+        if (c.level === 0 && wallTops.has(`${c.x},${c.y - 1},${c.z}`)) mask |= 1 << ((c.x - x0) + (c.z - z0) * span);
+      }
+      return mask;
     };
     const seen = new Set();
     for (const row of list) {
@@ -837,9 +868,9 @@ export function create(ctx) {
       seen.add(id);
       let view = views.get(id);
       const until = row[10] || 0, slot = row[13] || 0;
-      const mounted = isOnWall(kind, x, y, z, facing);
+      const mountMask = wallMaskFor(kind, x, y, z, facing);
       if (!view) {
-        view = createView(id, kind, x, y, z, facing, mounted);
+        view = createView(id, kind, x, y, z, facing, mountMask);
         // Whoever joins later finds finished towers standing; one still under construction goes on going up.
         if (primed || until) {
           assembly.begin(view, { until, buildMs: BUILD_CATALOG[kind].buildMs });
@@ -847,11 +878,19 @@ export function create(ctx) {
         }
         if (TOWER_MODS[kind]) setModule(view, slot, primed);
       } else {
-        if (mounted && !view.mountNode && isWallMountable(kind)) {
-          view.onWall = true;
-          const mount = view.mountNode = batch.part(mountGeoFor(kind), view.root, view.uniforms);
-          mount.rotation.y = view.facingYaw;
-          view.nodes.push(mount);
+        if (mountMask !== view.mountMask && isWallMountable(kind)) {
+          if (view.mountNode) {
+            batch.release(view.mountNode);
+            const idx = view.nodes.indexOf(view.mountNode);
+            if (idx >= 0) view.nodes.splice(idx, 1);
+            view.mountNode = null;
+          }
+          view.mountMask = mountMask;
+          view.onWall = mountMask > 0;
+          if (mountMask > 0) {
+            const mount = view.mountNode = batch.part(mountGeoFor(kind, mountMask), view.root, view.uniforms);
+            view.nodes.push(mount);
+          }
         }
         if (TOWER_MODS[kind]) setModule(view, slot, true);
       }
@@ -1254,8 +1293,9 @@ export function create(ctx) {
 
   return {
     warm(target) {
-      batch.shape(mountGeoFor('mgturret'));
-      batch.shape(mountGeoFor('atturret'));
+      // Pre-register common straight & corner wall-mount platform masks for 2x2 and 3x3 turrets.
+      for (const mask of [0b0101, 0b1010, 0b0011, 0b1100, 0b0111, 0b1011, 0b1101, 0b1110]) batch.shape(mountGeoFor('mgturret', mask));
+      for (const mask of [0b010010010, 0b000111000]) batch.shape(mountGeoFor('atturret', mask));
       for (const kind of Object.keys(BUILDERS)) {
         const view = createView(`sample-${kind}`, kind, 0, 0, 0, 0);
         if (TOWER_MODS[kind]) for (const slot of [1, 2]) setModule(view, slot, false);

@@ -4,7 +4,7 @@
 import { BUILD_CATALOG, BUILD_FACINGS, buildPrice, checkPlacement, evaluateWallMount, isGun, isWallKind, isWallMountSupport } from '../../../../../shared/invasion/build.js';
 import { structureWorth, towerMod } from '../../../../../shared/invasion/tower-mods.js';
 import { INVASION_RULES } from '../../../../../shared/invasion/rules.js';
-import { AIR } from '../../../../../shared/world/blocks.js';
+import { AIR, COBBLE_WALL, RUST } from '../../../../../shared/world/blocks.js';
 import { kindFor } from './kinds/index.js';
 import { Upkeep } from './upkeep.js';
 import { WRECK_FACTOR } from '../wreckers.js';
@@ -138,10 +138,12 @@ export class StructureSystem {
       if (s.data.open && s.parts[i].door) return AIR;
     }
     const id = s.module.look ? s.module.look(s, i, s.stage) : s.parts[i].block;
-    // Keep parapet blocks directly under a live mounted turret intact at Stage 1 so cosmetic chipping never opens an air gap.
-    if (id === AIR && s.stage === 1 && isWallMountSupport(s.kind)) {
+    // Keep parapet blocks directly under a live mounted turret solid at Stage 1 & 2 (cracked/rusted, never air until Stage-3 collapse).
+    if (id === AIR && (s.stage === 1 || s.stage === 2) && isWallMountSupport(s.kind)) {
       const p = s.parts[i], [x, y, z] = s.cells[i];
-      if (p.b === 0 && p.level === s.def.size[1] - 1 && this.atCell(x, y + 1, z)?.wallMount) return p.block;
+      if (p.b === 0 && p.level === s.def.size[1] - 1 && this.atCell(x, y + 1, z)?.wallMount) {
+        return s.kind === 'steelwall' ? RUST : COBBLE_WALL;
+      }
     }
     return id;
   }

@@ -222,9 +222,12 @@ export function create(ctx) {
   function slitFrame(r, a, level) {
     if (!present(r, a, level - 1) && !present(r, a, level + 1)) return;
     const h = r.def.size[1];
+    const [wx, wz] = worldCol(r, a), col = wallColAt(wx, wz, r.y, h);
     const [fx, fz] = worldCol(r, a, 1), [bx, bz] = worldCol(r, a, -1);
     const frontBlocked = !!wallColAt(fx, fz, r.y, h), backBlocked = !!wallColAt(bx, bz, r.y, h);
-    for (const [b0, b1, blocked] of [[0.98, 1.09, frontBlocked], [-0.09, 0.02, backBlocked]]) {
+    // On a T-junction corner column, push the exposed slit frame cleanly outside the pillar casing to avoid z-fighting.
+    const pad = col?.corner ? (r.kind === 'steelwall' ? 0.12 : 0.1) : 0;
+    for (const [b0, b1, blocked] of [[0.98 + pad, 1.09 + pad, frontBlocked], [-0.09 - pad, 0.02 - pad, backBlocked]]) {
       if (blocked) continue;
       box(r, a - 0.1, a + 1.1, level - 0.1, level + 0.06, b0, b1, STEEL);
       box(r, a - 0.1, a + 1.1, level + 0.94, level + 1.1, b0, b1, STEEL);
@@ -256,18 +259,18 @@ export function create(ctx) {
     const topPresent = has(h - 1);
     // Stepped base plinth wrapping all 4 faces.
     if (has(0)) wbox(x, y, z, -0.18, 1.18, 0, steel ? 0.3 : 0.34, -0.18, 1.18, steel ? 0x353b41 : 0x4b4742);
-    // Vertical body casing and 4 heavy corner quoin/I-beam armor ribs.
-    let solidTop = 0;
-    for (let lvl = 0; lvl < h; lvl++) if (has(lvl)) solidTop = lvl + 1;
-    if (solidTop > 0) {
-      const pad = steel ? 0.11 : 0.09, rib = steel ? 0.18 : 0.14;
-      wbox(x, y, z, -pad, 1 + pad, 0.28, solidTop - 0.02, -pad, 1 + pad, steel ? STEEL : CONCRETE);
+    // Vertical body casing and 4 heavy corner quoin/I-beam armor ribs, drawn ONLY on solid voxel levels
+    // so an open firing slit (T-junction on a slit column) or blasted hole is never covered by opaque geometry.
+    const pad = steel ? 0.11 : 0.09, rib = steel ? 0.18 : 0.14;
+    for (let lvl = 0; lvl < h; lvl++) {
+      if (!has(lvl)) continue;
+      const y0 = lvl === 0 ? 0.28 : lvl, y1 = lvl === h - 1 ? h - 0.02 : lvl + 1;
+      wbox(x, y, z, -pad, 1 + pad, y0, y1, -pad, 1 + pad, steel ? STEEL : CONCRETE);
       for (const cx of [-rib, 1 - 0.04]) for (const cz of [-rib, 1 - 0.04]) {
-        wbox(x, y, z, cx, cx + rib + 0.04, 0, solidTop, cz, cz + rib + 0.04, steel ? 0x262b30 : STEEL);
+        wbox(x, y, z, cx, cx + rib + 0.04, lvl, lvl + 1, cz, cz + rib + 0.04, steel ? 0x262b30 : STEEL);
       }
-      if (steel && solidTop >= 2) {
-        wbox(x, y, z, -0.13, 1.13, 0.92, 1.08, -0.13, 1.13, STEEL_LIGHT);
-        if (solidTop >= 3) wbox(x, y, z, -0.13, 1.13, 1.92, 2.08, -0.13, 1.13, STEEL_LIGHT);
+      if (steel && (lvl === 1 || lvl === 2) && has(lvl - 1)) {
+        wbox(x, y, z, -0.13, 1.13, lvl - 0.08, lvl + 0.08, -0.13, 1.13, STEEL_LIGHT);
       }
     }
     if (!topPresent) return;

@@ -2,7 +2,7 @@
 // is laid out, and what a structure row is worth. The verdict itself is the server's predicate
 // (shared/invasion/build.js checkPlacement).
 import {
-  BUILD_CATALOG, HOLLOW, anchorForEnd, buildFootprint, buildShape, checkPlacement, inHollow, isGun, isWallKind,
+  BUILD_CATALOG, HOLLOW, anchorForEnd, buildFootprint, buildShape, checkPlacement, evaluateWallMount, inHollow, isGun, isWallKind,
   isWallMountSupport, isWallMountable, snapTurretToWall, snapWallPlacement, wallRunSpan,
 } from '../../../../shared/invasion/build.js';
 import { INVASION_RULES } from '../../../../shared/invasion/rules.js';
@@ -202,19 +202,22 @@ export function planRow({ kind, anchor, facing, count, supply, env, player, heig
 
 /**
  * Plan a 1-leg (straight) or 2-leg (L-shaped with exact flush corner vertex) wall chain from `startAnchor`
- * to `endCell`. Useful for click-drag perimeter building in top-down view or chained wall construction.
+ * to `endCell`. `turnSide` (+1 | -1 | null) optionally forces turning past the +across or -across outer
+ * end (used by planDrag so multi-segment drags never reverse over already-placed segments).
  */
-export function planWallChain(startAnchor, endCell, { kind, facing, supply, env, player, height = null, maxSegs = 12, includeStart = true }) {
+export function planWallChain(startAnchor, endCell, { kind, facing, supply, env, player, height = null, maxSegs = 12, includeStart = true, turnSide = null }) {
   const def = BUILD_CATALOG[kind];
   if (!def || !ACROSS[facing]) return { kind, facing, segs: [], ok: 0, cost: 0, reason: 'kind' };
   const w = def.size[0], [ax, az] = ACROSS[facing], [lx, lz] = ALONG[facing];
   const sDist = (endCell.x - startAnchor.x) * ax + (endCell.z - startAnchor.z) * az;
   const tDist = (endCell.x - startAnchor.x) * lx + (endCell.z - startAnchor.z) * lz;
-  const step1 = sDist >= 0 ? 1 : -1;
-  const kEnd = Math.round(sDist / w);
-  const leg1Steps = Math.min(maxSegs - (includeStart ? 1 : 0), Math.abs(kEnd));
+  const goRight = turnSide !== null ? turnSide > 0 : (Math.round(sDist / w) !== 0 ? Math.round(sDist / w) > 0 : sDist >= 0);
+  const step1 = goRight ? 1 : -1;
+  // When constrained to an outer drag end, only extend Leg 1 outward in `step1` (never backwards into existing segments).
+  const rawK = Math.round(sDist / w);
+  const outwardK = turnSide !== null ? (rawK * step1 > 0 ? Math.abs(rawK) : 0) : Math.abs(rawK);
+  const leg1Steps = Math.min(maxSegs - (includeStart ? 1 : 0), outwardK);
   const slots = [];
-  const startK = includeStart ? 0 : step1;
   for (let n = includeStart ? 0 : 1; n <= leg1Steps; n++) {
     const k = n === 0 ? 0 : step1 * n;
     slots.push({ x: startAnchor.x + ax * w * k, y: startAnchor.y, z: startAnchor.z + az * w * k, facing, underAim: n === 0 && includeStart });
@@ -226,7 +229,6 @@ export function planWallChain(startAnchor, endCell, { kind, facing, supply, env,
   const left = maxSegs - slots.length;
   if (left > 0 && isWallKind(kind) && Math.abs(tDist) >= w * 0.75) {
     const span = wallRunSpan(kind, endLeg1Cell, facing);
-    const goRight = kEnd !== 0 ? kEnd > 0 : sDist >= 0;
     const vx = goRight ? span.x1 + ax : span.x0 - ax;
     const vz = goRight ? span.z1 + az : span.z0 - az;
     const dir2 = tDist >= 0 ? 1 : -1;
@@ -245,7 +247,7 @@ export function planWallChain(startAnchor, endCell, { kind, facing, supply, env,
       });
     }
   }
-  if (!slots.length && !includeStart && startK) return { kind, facing, segs: [], ok: 0, cost: 0, reason: null };
+  if (!slots.length && !includeStart) return { kind, facing, segs: [], ok: 0, cost: 0, reason: null };
   return planSegments({ kind, anchor: startAnchor, facing, slots, supply, env, player, height, corner, turnFacing });
 }
 
@@ -262,16 +264,20 @@ export function startDrag(plan, anchor) {
 
 /**
  * The segments missing between the row and where the view points now, as a planRow result (no segments: nothing to add).
- * Pass `allowCorner: true` to seamlessly turn a 90-degree corner when dragging wall pieces off-axis.
+ * Pass `allowCorner: true` to seamlessly turn a 90-degree corner outward past the nearest free outer end of the dragged wall run.
  */
 export function planDrag(drag, aim, { supply, env, player, height = null, allowCorner = false }) {
   const [ax, az] = ACROSS[drag.facing], [lx, lz] = ALONG[drag.facing], w = BUILD_CATALOG[drag.kind].size[0];
-  const k = Math.round(((aim.x - drag.origin.x) * ax + (aim.z - drag.origin.z) * az) / w);
+  const sAlong = (aim.x - drag.origin.x) * ax + (aim.z - drag.origin.z) * az;
+  const k = Math.round(sAlong / w);
   const up = k > drag.high.k, count = Math.min(MAX_ROW, up ? k - drag.high.k : drag.low.k - k);
   const tDist = (aim.x - drag.origin.x) * lx + (aim.z - drag.origin.z) * lz;
   if (allowCorner && isWallKind(drag.kind) && Math.abs(tDist) >= w * 0.85) {
-    const pivot = k >= drag.high.k ? drag.high.cell : (k <= drag.low.k ? drag.low.cell : drag.high.cell);
-    return planWallChain(pivot, aim, { kind: drag.kind, facing: drag.facing, supply, env, player, height, maxSegs: MAX_ROW * 2, includeStart: false });
+    const midS = ((drag.low.k + drag.high.k) / 2) * w;
+    const useHigh = sAlong >= midS;
+    const pivot = useHigh ? drag.high.cell : drag.low.cell;
+    const turnSide = useHigh ? 1 : -1;
+    return planWallChain(pivot, aim, { kind: drag.kind, facing: drag.facing, supply, env, player, height, maxSegs: MAX_ROW * 2, includeStart: false, turnSide });
   }
   if (count <= 0) return { kind: drag.kind, facing: drag.facing, segs: [], ok: 0, cost: 0, reason: null };
   const plan = planRow({ kind: drag.kind, facing: drag.facing, anchor: up ? drag.high.cell : drag.low.cell, first: up ? 1 : -count, count, supply, env, player, height });
@@ -369,6 +375,40 @@ export function repairCostOf(row, rate = 1) {
 export function refundOf(row, rate = 1) {
   // Standard issue (row[14]) sells for nothing; a field module (row[13]) counts with the gun.
   return row[14] ? 0 : Math.floor((structureWorth(row[1], row[13] || 0) + (BUILD_CATALOG[row[1]]?.cost ?? 0) * (rate - 1)) * INVASION_RULES.sellRefund * (row[7] / row[8]));
+}
+
+/**
+ * Live wall-mounted turret rows that would lose support and be sold alongside `wallRow`
+ * (mirrors server StructureSystem.dependentsLosingSupport + policy.js sell).
+ */
+export function dependentMountsOf(wallRow, rows, solid = null) {
+  if (!wallRow || !isWallMountSupport(wallRow[1]) || !Array.isArray(rows)) return [];
+  const wallId = wallRow[0], wallTopY = wallRow[4] + BUILD_CATALOG[wallRow[1]].size[1] - 1;
+  const ownTops = new Set(), otherTops = new Map(), ownedAll = new Set();
+  for (const r of rows) {
+    if (r[9] >= 3) continue;
+    const shape = buildShape(r[1], { x: r[3], y: r[4], z: r[5] }, r[6]);
+    for (const c of shape) ownedAll.add(cellKey(c.x, c.y, c.z));
+    if (!isWallMountSupport(r[1]) || r[10] > 0) continue;
+    const topL = BUILD_CATALOG[r[1]].size[1] - 1;
+    for (const c of shape) {
+      if (c.b !== 0 || c.door || c.level !== topL) continue;
+      const key = cellKey(c.x, c.y, c.z);
+      if (r[0] === wallId) ownTops.add(key);
+      else otherTops.set(key, r[0]);
+    }
+  }
+  if (!ownTops.size) return [];
+  const supportWithout = (x, y, z) => otherTops.get(cellKey(x, y, z)) ?? null;
+  const terrainSolid = solid ? (x, y, z) => solid(x, y, z) && !ownedAll.has(cellKey(x, y, z)) : null;
+  const out = [];
+  for (const r of rows) {
+    if (r[0] === wallId || r[9] >= 3 || !isWallMountable(r[1]) || r[4] !== wallTopY + 1) continue;
+    const bottom = buildShape(r[1], { x: r[3], y: r[4], z: r[5] }, r[6]).filter(c => c.level === 0);
+    if (!bottom.some(c => ownTops.has(cellKey(c.x, c.y - 1, c.z)))) continue;
+    if (!evaluateWallMount(r[1], bottom, supportWithout, terrainSolid).ok) out.push(r);
+  }
+  return out;
 }
 
 /** The two field modules of the gun in `row` with what can be done about each, or null for anything else. */
