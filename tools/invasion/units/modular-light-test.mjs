@@ -170,7 +170,8 @@ const travelled = (u, ms) => { const x = u.x, z = u.z; run(ms); return Math.hypo
   away();
   policy.waves.wave = 2; policy.waves.phase = 'build'; run(1200);
   const driver = (game.addClient('h1', 'h1'), game.entities.get('h1'));
-  const tank = vehicles.vehicles.get('line1-tank');
+  const tank = [...vehicles.vehicles.values()].find(v => v.type === 'tank' && v.hp > 0 && !v.padInactive);
+  ok(tank, 'an active rear tank exists');
   Object.assign(tank, { x: 250.5, z: 70.5, yaw: EAST, speed: 0, hp: 1000 });
   place(driver, tank.x, tank.z + 2.6);
   ok(vehicles.enter(driver, tank.id), 'a soldier drives the tank');

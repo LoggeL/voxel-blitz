@@ -52,10 +52,24 @@ const DEFAULT_STYLES = {
   core: { color: '#ff6a1e', width: 2.2, len: 12, blast: 'frag' },
   stomp: { color: '#ff9a3a', width: 2.2, len: 10, blast: 'shell' },
   smoke: { color: '#b9c0c4', width: 2, len: 8, blast: 'pulse' },
-  // At aircraft: the seekers fly as models (seekers.js), the flak is long bright tracers and fused shells.
+  // At aircraft: the seekers fly as models (seekers.js); flak draws long, thick, pinned
+  // incendiary tracers from muzzle to sky plus flying GPU comets so pilots can spot the gun immediately.
   seeker: { color: '#ff8a3a', width: 2.6, len: 14, blast: 'rocket' },
-  flak: { color: '#ffc845', width: 2.4, len: 26, blast: 'seed' },
+  flak: { color: '#ff6e1a', width: 3.6, len: 220, life: 0.28, pinned: true, flashScale: 2.5, blast: 'seed' },
 };
+
+/** High-visibility flak flying tracer tuning (used with ctx.far GPU pools when present). */
+export const FLAK_TRACER = Object.freeze({
+  speed: 240,
+  tailSeconds: 0.11,
+  minWidth: 0.09,
+  muzzleFlashSize: 3.6,
+  muzzleFlashLife: 0.2,
+  burstFlashSize: 5.8,
+  burstFlashLife: 0.26,
+  burstCloudSize: 4.8,
+  burstCloudLife: 4.2,
+});
 
 const SPARK = 0xffc061;
 const SHARD = 0xe6ddca;
@@ -282,6 +296,7 @@ export function createFx(ctx, telegraphs) {
   const styles = new Map(Object.entries(DEFAULT_STYLES));
   const direction = new THREE.Vector3();
   const style = name => styles.get(name) ?? styles.get('default');
+  let flakSeq = 0;
   const fx = {
     style,
     registerStyle(name, spec) {
@@ -289,14 +304,44 @@ export function createFx(ctx, telegraphs) {
     },
     tracer(from, to, name = 'default', { flash = true } = {}) {
       const tracers = ctx.effects?.tracers;
-      if (!tracers) return;
       direction.set(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
       const length = direction.length();
       if (!(length > 0.01)) return;
       direction.multiplyScalar(1 / length);
       const s = style(name);
-      tracers.spawnTracer(from, direction, Math.min(length, s.len), { tracer: { color: s.color, width: s.width, len: s.len } }, null, 1, 0, false);
-      if (flash) tracers.spawnFlash(from, [direction.x, direction.y, direction.z], 0);
+      const flak = name === 'flak';
+      if (tracers) {
+        const tracerDef = { color: s.color, width: s.width, len: s.len, ...(s.life > 0 ? { life: s.life } : {}), ...(s.pinned ? { pinned: true } : {}) };
+        tracers.spawnTracer(from, direction, Math.min(length, s.len), { tracer: tracerDef }, null, 1, 0, !!s.pinned);
+        if (flash) tracers.spawnFlash(from, [direction.x, direction.y, direction.z], 0, s.flashScale ?? 1);
+      }
+      if (!flak) return;
+      // Air-readable flak layer: alternating crimson/amber flying comet + bright ground muzzle flare
+      // + subtle muzzle/mid-air smoke wisps so pilots can trace incoming AA fire straight back to its gun.
+      const seq = flakSeq++;
+      const far = ctx.far;
+      if (far) {
+        const flight = Math.max(0.08, length / FLAK_TRACER.speed);
+        const kind = seq % 2 === 0 && far.DEFENDER != null ? far.DEFENDER : far.CHOIR;
+        far.tracer(
+          kind,
+          from[0], from[1], from[2],
+          far.clock,
+          direction.x * FLAK_TRACER.speed, direction.y * FLAK_TRACER.speed, direction.z * FLAK_TRACER.speed,
+          flight,
+          0,
+          Math.min(FLAK_TRACER.tailSeconds, Math.max(0.06, flight * 0.45)),
+          FLAK_TRACER.minWidth,
+        );
+        if (flash) far.burst(far.FLASH, from[0], from[1], from[2], far.clock, FLAK_TRACER.muzzleFlashLife, FLAK_TRACER.muzzleFlashSize);
+      }
+      if (flash && seq % 2 === 0) {
+        fx.emit('smoke', from, { count: 2, dir: [direction.x, direction.y, direction.z], speed: 1.4, scale: 0.9 });
+      }
+      if (length > 24 && seq % 3 === 0) {
+        const mid = [from[0] + direction.x * length * 0.48, from[1] + direction.y * length * 0.48, from[2] + direction.z * length * 0.48];
+        fx.emit('smoke', mid, { count: 1, scale: 0.95, speed: 0.35, color0: [0.16, 0.14, 0.13], color1: [0.28, 0.25, 0.23] });
+      }
     },
     explosion(x, y, z, radius = 3, name = 'default') {
       const explosions = ctx.effects?.projectiles?.explosions;
@@ -390,8 +435,18 @@ export function create(ctx) {
     },
     boom([, x, y, z, radius, style]) {
       fx.explosion(x, y, z, radius, style);
-      // A fused shell in the sky leaves its dark puff hanging.
-      if (style === 'flak') { fx.emit('smoke', [x, y, z], { count: 5, scale: 1.5, speed: 0.5 }); return; }
+      // A fused flak shell in the sky leaves a crisp incendiary flash and a lingering dark flak cloud.
+      if (style === 'flak') {
+        const far = ctx.far;
+        if (far) {
+          far.burst(far.FLASH, x, y, z, far.clock, FLAK_TRACER.burstFlashLife, FLAK_TRACER.burstFlashSize);
+          far.burst(far.FLAK, x, y, z, far.clock, FLAK_TRACER.burstCloudLife, FLAK_TRACER.burstCloudSize,
+            (Math.random() - 0.5) * 1.4, (Math.random() - 0.3) * 0.9, (Math.random() - 0.5) * 1.4);
+        }
+        fx.emit('smoke', [x, y, z], { count: 7, scale: 1.7, speed: 0.9, spread: 1, color0: [0.06, 0.055, 0.055], color1: [0.18, 0.16, 0.15] });
+        fx.sparks(x, y, z, 8, { color: 0xffa030, speed: 7, size: 0.85, life: 0.34 });
+        return;
+      }
       kick(x, y, z, radius);
     },
     crater([, x, y, z, radius]) { kick(x, y, z, radius * 1.4); },

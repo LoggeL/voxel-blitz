@@ -1914,8 +1914,9 @@ export function deployModel({ cq, self, players = [], vehicles = [], nowMs = nul
   const view = deployViewFromSnapshot(cq, players, vehicles, decodeConquestPlayer);
   const front = invasionFront(cq);
   let options = deployOptions(view, { id: self.id, team, squad: info?.squad | 0 });
-  // Invasion: only the front line's vehicles are offered; hulls of other lines wait for their line.
-  if (front) options = options.filter(option => option.kind !== 'vehicle' || nearestLine(cq, option) === front.n);
+  // Invasion: light transport jeeps sit on every held line, so only offer the front line's jeep;
+  // stronger vehicles spawn once further back at rear lines and stay selectable with their line tag.
+  if (front) options = options.filter(option => option.kind !== 'vehicle' || option.type !== 'jeep' || nearestLine(cq, option) === front.n);
   const names = new Map((players || []).map(p => [String(p.id), p.name || String(p.id)]));
   const decorated = options.map(option => {
     let label, detail, takeoverNames = null;
@@ -1945,8 +1946,10 @@ export function deployModel({ cq, self, players = [], vehicles = [], nowMs = nul
       // Seats a friendly bot holds can be taken: the bot is put out on deploy.
       const hull = option.takeover ? (vehicles || []).find(v => String(v?.id) === option.id) : null;
       for (const seatId of option.takeover || []) (takeoverNames ||= {})[seatId] = String(names.get(seatOccupant(hull, seatId)) || 'BOT').toUpperCase();
-      detail = option.seats?.length ? `${option.seats.length} FREE SEAT${option.seats.length === 1 ? '' : 'S'}`
-        : option.takeover?.length ? `TAKE SEAT · ${takeoverNames[option.takeover[0]]}` : 'FULL';
+      const vLine = front ? nearestLine(cq, option) : 0;
+      const lineTag = vLine && vLine !== front.n ? `LINE ${vLine} · ` : '';
+      detail = `${lineTag}${option.seats?.length ? `${option.seats.length} FREE SEAT${option.seats.length === 1 ? '' : 'S'}`
+        : option.takeover?.length ? `TAKE SEAT · ${takeoverNames[option.takeover[0]]}` : 'FULL'}`;
     }
     const base = option.kind === 'hq' ? (front ? front.deploy?.[0] ?? front.post : cq.bases?.[team]) : null;
     return { ...option, label, detail, ...(line ? { letter: String(line.n) } : {}), x: option.x ?? base?.x ?? null, z: option.z ?? base?.z ?? null,

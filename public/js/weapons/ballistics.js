@@ -9,8 +9,8 @@ import { freeOldestIndex, hideInstance, uploadRange } from './instancing.js';
 import { FLASH_FRAMES, FLASH_GAIN, flashAtlasTexture } from '../guns/kit.js';
 
 const TAU = Math.PI * 2;
-const TRACER_POOL_SIZE = 96;
-const FLASH_POOL_SIZE = 24;
+const TRACER_POOL_SIZE = 160;
+const FLASH_POOL_SIZE = 32;
 const NEG_Z = new THREE.Vector3(0, 0, -1);
 const EMPTY_OPTIONS = Object.freeze({});
 const NO_BLOCK = () => 0;
@@ -607,7 +607,7 @@ export class TracerFX {
     tracer.t = 0;
     tracer.round = null;
     tracer.anchored = false;
-    tracer.pinned = !!pinned;
+    tracer.pinned = Boolean(pinned || definition?.tracer?.pinned);
     // Shots snapshot the rendered muzzle and aim toward the
     // eye-ray endpoint, so the streak starts at the visible barrel tip and converges
     // on the crosshair impact. A degenerate muzzle-on-target falls back to the eye ray.
@@ -628,7 +628,8 @@ export class TracerFX {
         tracer.anchored = true;
       }
     }
-    tracer.life = 0.055 + length * 0.0006;
+    const customLife = definition?.tracer?.life;
+    tracer.life = Number.isFinite(customLife) && customLife > 0 ? customLife : 0.055 + length * 0.0006;
     tracer.len = length;
     tracer.w = definition ? 0.028 * definition.tracer.width * chargeShotProfile(definition, charge).size : 0.03;
     tracer.color.set(definition ? definition.tracer.color : '#ffd27a');
@@ -659,7 +660,7 @@ export class TracerFX {
     uploadRange(this.tracerMesh.instanceColor, index + 1, index);
   }
 
-  spawnFlash(origin, rawDirection, muzzleOffset = 0.35) {
+  spawnFlash(origin, rawDirection, muzzleOffset = 0.35, scale = 1) {
     let index = -1;
     for (let i = 0; i < this.flashes.length; i++) {
       if (!this.flashes[i].active) {
@@ -676,14 +677,15 @@ export class TracerFX {
 
     const flash = this.flashes[index];
     const direction = directionInto(this._direction, rawDirection);
+    const mult = Number.isFinite(scale) && scale > 0 ? scale : 1;
     flash.active = true;
     flash.t = 0;
-    flash.life = 0.045;
+    flash.life = 0.045 * Math.min(2.6, Math.max(1, mult * 0.75));
     flash.x = origin[0] + direction.x * muzzleOffset;
     flash.y = origin[1] + direction.y * muzzleOffset;
     flash.z = origin[2] + direction.z * muzzleOffset;
     // A spiky star covers less area than the old soft disc, so it runs a little larger.
-    flash.size = 0.55 + Math.random() * 0.35;
+    flash.size = (0.55 + Math.random() * 0.35) * mult;
     this._matrix.makeScale(flash.size, flash.size, flash.size).setPosition(flash.x, flash.y, flash.z);
     this.flashMesh.setMatrixAt(index, this._matrix);
     this.flashState.setXYZ(index, Math.random() * TAU, Math.floor(Math.random() * FLASH_FRAMES), 1);

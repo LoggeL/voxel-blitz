@@ -11,7 +11,9 @@ import * as THREE from '../vendor/three.module.js';
 import { vehicleWeaponMeta, vehicleStatus } from '../../../shared/conquest-contract.js';
 import { VEHICLE_WEAPONS, vehicleDef, vehicleMaxHp } from '../../../shared/vehicle-defs.js';
 import { vehicleOccupiedSeats } from '../../../shared/vehicle-seats.js';
-import { AIR, FLUID_BLOCKS } from '../../../shared/world/blocks.js';
+import { AIR, FLUID_BLOCKS, isSolidBlock } from '../../../shared/world/blocks.js';
+import { solidFrom } from '../../../shared/world/voxel-shapes.js';
+import { raycastVoxels } from '../../../shared/raycast.js';
 import { TILE_PAINTERS, TILE_PX, faceTile } from '../engine/atlas.js';
 import { DUST_TINTS } from '../fx/presets.js';
 import { canonicalMountKey, isAircraftType, rowMaxHp } from './voxel-model/anchors.js';
@@ -48,6 +50,8 @@ const TRACERS = Object.freeze({
   hmg: Object.freeze({ tracer: Object.freeze({ len: 34, width: 1.8, color: '#ff8a3a' }) }),
   doorMinigun: Object.freeze({ tracer: Object.freeze({ len: 30, width: 1.5, color: '#ffb05a' }) }),
   planeCannon: Object.freeze({ tracer: Object.freeze({ len: 42, width: 2.1, color: '#ffd27a' }) }),
+  // Mobile AA 35 mm flak: long, crisp, pinned incendiary origin streak so air pilots spot the AA gun immediately.
+  flak35: Object.freeze({ tracer: Object.freeze({ len: 180, width: 3.6, color: '#ff6a1c', life: 0.28, pinned: true }) }),
   // Titanfall (docs/titanfall.md §7.3): splitter bolts, the railgun beam, predator rounds.
   splitter: Object.freeze({ tracer: Object.freeze({ len: 30, width: 2.4, color: '#6fd2ff' }) }),
   railgun: Object.freeze({ tracer: Object.freeze({ len: 120, width: 4.2, color: '#9fe8ff' }) }),
@@ -74,7 +78,7 @@ function podFlare(fx, trail) {
 }
 /** Muzzle flash scale per vehicle weapon. */
 const MUZZLE_SCALE = Object.freeze({
-  tankAP: 2.4, tankHE: 2.4, coaxMG: 0.55, hmg: 0.75, helicopterRocket: 1.1, chinCannon: 0.9, flak35: 1.15,
+  tankAP: 2.4, tankHE: 2.4, coaxMG: 0.55, hmg: 0.75, helicopterRocket: 1.1, chinCannon: 0.9, flak35: 1.85,
   doorMinigun: 0.6, planeCannon: 0.85, aaMissile: 1.2, jetBomb: 0, guidedMissile: 1.3, towMissile: 1.4, mortarHE: 0.9,
   artyRocket: 1.7, artyCluster: 2.3,
   splitter: 1.1, t203: 1.6, railgun: 2.2, leadwall: 2.0, predatorClose: 1.0, predatorLong: 1.1, titanMelee: 0,
@@ -447,6 +451,7 @@ export class VehicleFx {
     this.sfx = sfx;
     this.shake = cameraShake;
     this.getBlock = typeof getBlock === 'function' ? getBlock : () => AIR;
+    this.solidAt = solidFrom(this.getBlock, isSolidBlock);
     this.tracers = tracers;
     this.muzzleLights = muzzleLights;
     const root = scene || fx?.group?.parent || null;
@@ -614,10 +619,24 @@ export class VehicleFx {
     if (weapon === 'chinCannon' || weapon === 'flak35') {
       // The AA's twin 35 mm / heli chin cannon: crisp muzzle puff, sparks, recoil kick and flash.
       const flak = weapon === 'flak35';
-      this.fx?.emit('smoke', origin, { count: flak ? 4 : 2, dir, speed: flak ? 1.8 : 1.5, scale: flak ? 0.58 : 0.42, velocity: inherit });
-      this.fx?.emit('spark', origin, { count: flak ? 4 : 3, dir, speed: 1.6, spread: 0.35, velocity: inherit });
+      if (flak && !self) {
+        const dLen = Math.hypot(dir[0], dir[1], dir[2]);
+        const maxLen = TRACERS.flak35.tracer.len;
+        let end = null;
+        if (dLen > 1e-6) {
+          const dx = dir[0] / dLen, dy = dir[1] / dLen, dz = dir[2] / dLen;
+          const hit = raycastVoxels(this.solidAt, origin[0], origin[1], origin[2], dx, dy, dz, maxLen);
+          if (hit) end = [origin[0] + dx * hit.t, origin[1] + dy * hit.t, origin[2] + dz * hit.t];
+        }
+        if (!end || Math.hypot(end[0] - origin[0], end[1] - origin[1], end[2] - origin[2]) >= 0.1) {
+          this._tracer(origin, dir, end, 'flak35');
+        }
+        this.tracers?.spawnFlash?.(origin, dir, 0.2, 2.4);
+      }
+      this.fx?.emit('smoke', origin, { count: flak ? 6 : 2, dir, speed: flak ? 2.1 : 1.5, scale: flak ? 0.85 : 0.42, velocity: inherit });
+      this.fx?.emit('spark', origin, { count: flak ? 6 : 3, dir, speed: flak ? 2.2 : 1.6, spread: 0.35, velocity: inherit });
       this.view?.kick(ev.vehicleId, ev.mount, rig?.recoilTravel != null ? 1 : (flak ? 0.42 : 0.25), { side: finite(ev.side) });
-      this._flashLight(origin, flak ? 0.42 : 0.28);
+      this._flashLight(origin, flak ? 0.65 : 0.28);
       if (flak) this.sfx?.fieldCue?.('flak_shot', origin, { self });
       else this.sfx?.vehicleAutocannon?.(origin, { self });
       if (self) this.shake?.add(flak ? 0.05 : 0.04);
@@ -768,12 +787,12 @@ export class VehicleFx {
   }
 
   _tracer(origin, dir, end, weapon) {
-    const length = end ? Math.hypot(end[0] - origin[0], end[1] - origin[1], end[2] - origin[2]) : 120;
     const look = TRACERS[weapon] || TRACERS.hmg;
+    const length = end ? Math.hypot(end[0] - origin[0], end[1] - origin[1], end[2] - origin[2]) : Math.max(120, look.tracer.len);
     this._count('tracer');
     if (this.tracers?.spawnTracer) {
       this._v.set(dir[0], dir[1], dir[2]).normalize();
-      this.tracers.spawnTracer(origin, this._v, Math.max(0.5, Math.min(length, look.tracer.len * 3)), look, null, 1, 0, false);
+      this.tracers.spawnTracer(origin, this._v, Math.max(0.1, Math.min(length, look.tracer.pinned ? look.tracer.len : look.tracer.len * 3)), look, null, 1, 0, !!look.tracer.pinned);
     } else {
       // Without a TracerFX (capture pages): a streaked tracer puff.
       this.fx?.emit('tracerPuff', origin, { count: 1, dir, speed: 1, velocity: [dir[0] * 160, dir[1] * 160, dir[2] * 160] });
@@ -868,10 +887,11 @@ export class VehicleFx {
     }
     if (bomb) this._flashLight(pos, 1.6);
     if (ev.vehicleWeapon === 'flak35' && !(below && !below.fluid)) {
-      // Flak airburst: a hanging black puff with a crisp hot core and sparks.
-      this.fx?.emit('smoke', pos, { count: 8, dir: [0, 0.2, 0], speed: 1.5, scale: 1.3, spread: 1, color0: [0.06, 0.06, 0.06], color1: [0.16, 0.15, 0.14] });
-      this.fx?.emit('fire', pos, { count: 2, dir: [0, 0, 0], speed: 0.4, scale: 0.72, life: 0.14, spread: Math.PI });
-      this.fx?.emit('spark', pos, { count: 7, dir: [0, 1, 0], speed: 3.4, spread: 1 });
+      // Flak airburst: a dark hanging flak cloud with a bright incendiary flash core and sparks.
+      this._flashLight(pos, 0.75);
+      this.fx?.emit('smoke', pos, { count: 14, dir: [0, 0.2, 0], speed: 1.8, scale: 2.2, spread: 1.15, color0: [0.05, 0.05, 0.05], color1: [0.16, 0.15, 0.14] });
+      this.fx?.emit('fire', pos, { count: 4, dir: [0, 0, 0], speed: 0.6, scale: 1.4, life: 0.24, spread: Math.PI });
+      this.fx?.emit('spark', pos, { count: 12, dir: [0, 1, 0], speed: 4.5, spread: 1.2 });
     }
     this.shake?.addExplosion(pos, radius, this.camera);
     return true;
