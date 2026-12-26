@@ -4,8 +4,8 @@ const note = (does, ...good) => Object.freeze({ does, good: Object.freeze(good) 
 
 export const BUILD_NOTES = Object.freeze({
   sandbags: note('Hip-high cover you can shoot over', 'COVER'),
-  wall: note('Stops them on foot, with a slit to shoot through', 'COVER'),
-  steelwall: note('Higher and far tougher than a wall, with a slit', 'COVER'),
+  wall: note('Snaps into corners and holds turrets on top', 'COVER'),
+  steelwall: note('Heavy armoured wall, merges corners and holds turrets', 'COVER'),
   gate: note('Opens for your side, stays shut when machines are near', 'COVER'),
   wire: note('Slows everything on foot. Heavies flatten it', 'SWARMS'),
   traps: note('Holds hulls and rams. Small ones walk through', 'HEAVIES'),

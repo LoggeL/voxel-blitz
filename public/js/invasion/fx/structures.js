@@ -8,7 +8,7 @@
  * 'breach' [line, side, x, y, z]. Flying stones and falling walls are ./masonry.js. Turrets,
  * mines and crates are drawn by ./defences.js. All decor is instanced: a handful of draw calls.
  */
-import { BUILD_CATALOG, BUILD_FACINGS, BUILD_SLITS, buildShape } from '../../../../shared/invasion/build.js';
+import { BUILD_CATALOG, BUILD_FACINGS, BUILD_SLITS, buildShape, computeWallJoints, isWallMountable } from '../../../../shared/invasion/build.js';
 import { CHUNKS, createMasonry } from './masonry.js';
 import { byLoad } from '../../engine/load-level.js';
 import { uploadInstances } from '../../weapons/instancing.js';
@@ -93,6 +93,8 @@ export function create(ctx) {
   /** False until the first snapshot is in: what stood there already did not just go down. */
   let settled = false;
   let dirty = false, checkIn = 0, rowsSeen = null, sparkIn = 0;
+  let joints = { columns: new Map(), corners: [] };
+  let mountedTops = new Set(), mountedSig = '';
 
   const matrix = new THREE.Matrix4(), position = new THREE.Vector3(), scale = new THREE.Vector3();
   const rotation = new THREE.Quaternion(), euler = new THREE.Euler();
@@ -114,6 +116,21 @@ export function create(ctx) {
   function present(r, a, level, b = 0) {
     const s = a + 0;
     return !!ctx.getBlock(Math.floor(r.ox + r.ax * s + r.lx * b), r.y + level, Math.floor(r.oz + r.az * s + r.lz * b));
+  }
+
+  /** World integer (x, z) of local main-row column `a` (can be -1 or w for neighbouring columns). */
+  const worldCol = (r, a, b = 0) => [Math.floor(r.ox + r.ax * a + r.lx * b), Math.floor(r.oz + r.az * a + r.lz * b)];
+
+  /** Wall column topology record at world (wx, wz) overlapping vertical span [y, y + h), or null. */
+  function wallColAt(wx, wz, y, h) {
+    const col = joints.columns.get(`${wx},${wz}`);
+    return col && Math.max(col.y, y) < Math.min(col.topY, y + h) ? col : null;
+  }
+
+  /** Axis-aligned world box relative to column origin (cx, cy, cz), used for unified corner pillars ("Eckpunkte"). */
+  function wbox(cx, cy, cz, x0, x1, h0, h1, z0, z1, tint, mesh = boxes) {
+    put(mesh, cx + (x0 + x1) / 2, cy + (h0 + h1) / 2, cz + (z0 + z1) / 2,
+      x1 - x0, h1 - h0, z1 - z0, tint, 0, 0, 0);
   }
 
   /** A new piece goes down: dust along its foot, a few sparks where it is steel. */
@@ -204,7 +221,11 @@ export function create(ctx) {
 
   function slitFrame(r, a, level) {
     if (!present(r, a, level - 1) && !present(r, a, level + 1)) return;
-    for (const [b0, b1] of [[0.98, 1.09], [-0.09, 0.02]]) {
+    const h = r.def.size[1];
+    const [fx, fz] = worldCol(r, a, 1), [bx, bz] = worldCol(r, a, -1);
+    const frontBlocked = !!wallColAt(fx, fz, r.y, h), backBlocked = !!wallColAt(bx, bz, r.y, h);
+    for (const [b0, b1, blocked] of [[0.98, 1.09, frontBlocked], [-0.09, 0.02, backBlocked]]) {
+      if (blocked) continue;
       box(r, a - 0.1, a + 1.1, level - 0.1, level + 0.06, b0, b1, STEEL);
       box(r, a - 0.1, a + 1.1, level + 0.94, level + 1.1, b0, b1, STEEL);
       box(r, a - 0.1, a + 0.07, level + 0.06, level + 0.94, b0, b1, STEEL);
@@ -212,30 +233,141 @@ export function create(ctx) {
     }
   }
 
+  /** Fortified corner/junction pillar ("Eckpunkt") unifying intersecting walls with zero seam or z-fighting. */
+  function drawCornerPillar(col) {
+    const { x, y, z, h, kind, mask } = col;
+    const has = lvl => !!ctx.getBlock(x, y + lvl, z);
+    if (!has(0) && !has(h - 1)) return;
+    const turretAbove = mountedTops.has(`${x},${y + h - 1},${z}`);
+    if (kind === 'sandbags') {
+      if (!has(0)) return;
+      const tones = CHUNK_COLORS.sandbags;
+      for (const [row, hh] of [[0, 0], [1, 0.31], [0, 0.62]]) {
+        for (const [ox, oz] of [[0.2, 0.2], [0.8, 0.2], [0.2, 0.8], [0.8, 0.8]]) {
+          const sx = row ? 0.56 : 0.44, sz = row ? 0.44 : 0.56;
+          put(bags, x + ox, y + hh + 0.17, z + oz, sx, 0.34, sz,
+            tones[Math.floor(noise(x * 3 + ox * 5, Math.floor(hh * 7), z * 3 + oz * 5) * 3)], 0);
+        }
+      }
+      put(bags, x + 0.5, y + 0.95, z + 0.5, 0.82, 0.3, 0.82, tones[0], 0);
+      return;
+    }
+    const steel = kind === 'steelwall' || kind === 'gate';
+    const topPresent = has(h - 1);
+    // Stepped base plinth wrapping all 4 faces.
+    if (has(0)) wbox(x, y, z, -0.18, 1.18, 0, steel ? 0.3 : 0.34, -0.18, 1.18, steel ? 0x353b41 : 0x4b4742);
+    // Vertical body casing and 4 heavy corner quoin/I-beam armor ribs.
+    let solidTop = 0;
+    for (let lvl = 0; lvl < h; lvl++) if (has(lvl)) solidTop = lvl + 1;
+    if (solidTop > 0) {
+      const pad = steel ? 0.11 : 0.09, rib = steel ? 0.18 : 0.14;
+      wbox(x, y, z, -pad, 1 + pad, 0.28, solidTop - 0.02, -pad, 1 + pad, steel ? STEEL : CONCRETE);
+      for (const cx of [-rib, 1 - 0.04]) for (const cz of [-rib, 1 - 0.04]) {
+        wbox(x, y, z, cx, cx + rib + 0.04, 0, solidTop, cz, cz + rib + 0.04, steel ? 0x262b30 : STEEL);
+      }
+      if (steel && solidTop >= 2) {
+        wbox(x, y, z, -0.13, 1.13, 0.92, 1.08, -0.13, 1.13, STEEL_LIGHT);
+        if (solidTop >= 3) wbox(x, y, z, -0.13, 1.13, 1.92, 2.08, -0.13, 1.13, STEEL_LIGHT);
+      }
+    }
+    if (!topPresent) return;
+    // Hazard collar on exposed outer faces of the corner pillar.
+    const band0 = steel ? 3.2 : 2.66, band1 = steel ? 3.8 : 2.88;
+    const faceBand = (dirBit, x0, x1, z0, z1, alongZ) => {
+      if (mask & dirBit) return;
+      const n = 4;
+      for (let i = 0; i < n; i++) {
+        const tint = i & 1 ? BLACK : YELLOW;
+        if (alongZ) wbox(x, y, z, x0, x1, band0, band1, i / n, (i + 1) / n, tint);
+        else wbox(x, y, z, i / n, (i + 1) / n, band0, band1, z0, z1, tint);
+      }
+    };
+    const face = steel ? 0.12 : 0.1;
+    faceBand(1, 1 + face, 1 + face + 0.03, 0, 1, true);
+    faceBand(2, -face - 0.03, -face, 0, 1, true);
+    faceBand(4, 0, 1, 1 + face, 1 + face + 0.03, false);
+    faceBand(8, 0, 1, -face - 0.03, -face, false);
+    // Continuous 4-way corner coping cap slab.
+    const capPad = steel ? 0.21 : 0.19, capH = steel ? 0.18 : 0.22;
+    wbox(x, y, z, -capPad, 1 + capPad, h, h + capH, -capPad, 1 + capPad, steel ? STEEL : CAP);
+    // Low corner bollards / crenellations give corners a fortified silhouette (omitted when a turret sits on top).
+    if (!turretAbove) {
+      const top = h + capH;
+      for (const ox of [-0.14, 0.86]) for (const oz of [-0.14, 0.86]) {
+        wbox(x, y, z, ox, ox + 0.28, top, top + 0.18, oz, oz + 0.28, steel ? STEEL_LIGHT : 0x6f6c66);
+      }
+      if (steel) wbox(x, y, z, 0.36, 0.64, top, top + 0.14, 0.36, 0.64, AMBER, lamps);
+    }
+  }
+
   const draw = {
     wall(r) {
+      const h = r.def.size[1];
+      const [lx, lz] = worldCol(r, -1), [rx, rz] = worldCol(r, 4);
+      const leftCol = wallColAt(lx, lz, r.y, h), rightCol = wallColAt(rx, rz, r.y, h);
+      const leftMerged = !!leftCol, rightMerged = !!rightCol;
       for (let a = 0; a < 4; a++) {
-        if (present(r, a, 0)) box(r, a, a + 1, 0, 0.24, 1, 1.13, 0x4b4742);
-        if (!present(r, a, 2)) continue;
-        box(r, a + 0.015, a + 0.985, 3, 3.17, -0.14, 1.14, CAP);
-        stripes(r, a, a + 1, 2.66, 2.88, 1);
+        const [wx, wz] = worldCol(r, a), col = wallColAt(wx, wz, r.y, h);
+        const corner = !!col?.corner;
+        const [fx, fz] = worldCol(r, a, 1), frontJoin = !!wallColAt(fx, fz, r.y, h);
+        if (!corner && !frontJoin && present(r, a, 0)) box(r, a, a + 1, 0, 0.24, 1, 1.13, 0x4b4742);
+        if (!present(r, a, 2) || corner) continue;
+        // Seamless continuous coping across merged wall segments; crisp cap return on free ends.
+        const a0 = a === 0 && !leftMerged ? -0.05 : a;
+        const a1 = a === 3 && !rightMerged ? 4.05 : a + 1;
+        box(r, a0, a1, 3, 3.17, -0.14, 1.14, CAP);
+        if (!frontJoin) stripes(r, a, a + 1, 2.66, 2.88, 1);
       }
-      for (const a of [0, 3]) {
-        if (present(r, a, 0) && present(r, a, 1)) box(r, a === 0 ? -0.02 : 3.82, a === 0 ? 0.18 : 4.02, 0, 2.6, 1, 1.1, CONCRETE);
+      for (const [a, nbCol, endBox, seamBox] of [
+        [0, leftCol, [-0.06, 0.18], [0, 0.07]],
+        [3, rightCol, [3.82, 4.06], [3.93, 4]],
+      ]) {
+        const [wx, wz] = worldCol(r, a), col = wallColAt(wx, wz, r.y, h);
+        if (col?.corner) continue;
+        if (present(r, a, 0) && present(r, a, 1)) {
+          if (nbCol) { if (!nbCol.corner) box(r, seamBox[0], seamBox[1], 0, 2.98, 1, 1.07, 0x5d6268); }
+          else box(r, endBox[0], endBox[1], 0, 2.98, -0.04, 1.12, CONCRETE);
+        }
       }
       if (present(r, 0, 1, -1)) box(r, 0, 1, 1.95, 2.13, -1.06, 0.06, CAP, 0, 0.5);
       else if (present(r, 0, 0, -1)) box(r, 0.1, 0.9, 1, 1.18, -0.95, -0.2, CONCRETE, 0, 0.3);
       slitFrame(r, 2, 1);
     },
     steelwall(r) {
-      for (let a = 0; a < 4; a++) for (let level = 0; level < 4; level++) {
-        if (!present(r, a, level)) continue;
-        if (level === 3) { stripes(r, a, a + 1, 3.2, 3.8, 1); box(r, a, a + 1, 4, 4.1, -0.08, 1.12, STEEL); continue; }
-        box(r, a, a + 1, level + 0.93, level + 1.05, 1, 1.09, STEEL);
-        for (const u of [0.18, 0.82]) box(r, a + u - 0.04, a + u + 0.04, level + 0.46, level + 0.54, 1, 1.06, STEEL_LIGHT);
+      const h = r.def.size[1];
+      const [lx, lz] = worldCol(r, -1), [rx, rz] = worldCol(r, 4);
+      const leftCol = wallColAt(lx, lz, r.y, h), rightCol = wallColAt(rx, rz, r.y, h);
+      const leftMerged = !!leftCol, rightMerged = !!rightCol;
+      for (let a = 0; a < 4; a++) {
+        const [wx, wz] = worldCol(r, a), col = wallColAt(wx, wz, r.y, h);
+        const corner = !!col?.corner;
+        const [fx, fz] = worldCol(r, a, 1), frontJoin = !!wallColAt(fx, fz, r.y, h);
+        for (let level = 0; level < 4; level++) {
+          if (!present(r, a, level) || corner) continue;
+          if (level === 3) {
+            const a0 = a === 0 && !leftMerged ? -0.05 : a;
+            const a1 = a === 3 && !rightMerged ? 4.05 : a + 1;
+            if (!frontJoin) stripes(r, a, a + 1, 3.2, 3.8, 1);
+            box(r, a0, a1, 4, 4.12, -0.08, 1.12, STEEL);
+            continue;
+          }
+          if (!frontJoin) {
+            box(r, a, a + 1, level + 0.93, level + 1.05, 1, 1.09, STEEL);
+            for (const u of [0.18, 0.82]) box(r, a + u - 0.04, a + u + 0.04, level + 0.46, level + 0.54, 1, 1.06, STEEL_LIGHT);
+          }
+        }
       }
-      for (const a of [0.02, 1.98, 3.8]) for (let level = 0; level < 4; level++) {
-        if (present(r, Math.min(3, Math.floor(a + 0.1)), level)) box(r, a, a + 0.18, level, level + 1, 1, 1.17, STEEL);
+      const ribs = [
+        [0, leftMerged ? [0, 0.09] : [-0.04, 0.18]],
+        [2, [1.92, 2.08]],
+        [3, rightMerged ? [3.91, 4] : [3.82, 4.04]],
+      ];
+      for (const [colIdx, [r0, r1]] of ribs) {
+        const [wx, wz] = worldCol(r, colIdx), col = wallColAt(wx, wz, r.y, h);
+        if (col?.corner) continue;
+        for (let level = 0; level < 4; level++) {
+          if (present(r, colIdx, level)) box(r, r0, r1, level, level + 1, 1, 1.15, STEEL);
+        }
       }
       for (const a of [0, 3]) if (present(r, a, 1, -1)) box(r, a + 0.35, a + 0.65, 1.15, 3.35, -0.85, -0.6, STEEL, 0, -0.38);
       slitFrame(r, 1, 1);
@@ -277,8 +409,11 @@ export function create(ctx) {
     },
     sandbags(r) {
       const tones = CHUNK_COLORS.sandbags, sag = r.stage === 2 ? 0.75 : 1, mesh = r.band ? farBags : bags;
+      const [lx, lz] = worldCol(r, -1), [rx, rz] = worldCol(r, 4);
+      const leftMerged = !!wallColAt(lx, lz, r.y, 1), rightMerged = !!wallColAt(rx, rz, r.y, 1);
       for (let a = 0; a < 4; a++) {
-        if (!present(r, a, 0)) continue;
+        const [wx, wz] = worldCol(r, a), col = wallColAt(wx, wz, r.y, 1);
+        if (!present(r, a, 0) || col?.corner) continue;
         const bag = (u, h, b, roll) => box(r, a + u - 0.3, a + u + 0.3, h, h + 0.33 * sag, b - 0.24, b + 0.24,
           tones[Math.floor(noise(r.x + a * 7, Math.floor(h * 9), r.z + Math.floor(u * 5)) * 3)], 0, roll, mesh);
         for (const [row, h] of [[0, 0], [1, 0.31], [0, 0.62]]) {
@@ -286,6 +421,9 @@ export function create(ctx) {
         }
         if (r.stage < 2 || noise(r.x, a, r.z) > 0.5) { bag(0.27, 0.93, 0.5, 0.06); bag(0.77, 0.93, 0.5, -0.07); }
       }
+      // Bridge sandbag courses cleanly across merged straight seams.
+      if (leftMerged && present(r, 0, 0)) box(r, -0.22, 0.22, 0.31 * sag, 0.64 * sag, 0.24, 0.76, tones[1], 0, 0.04, mesh);
+      if (rightMerged && present(r, 3, 0)) box(r, 3.78, 4.22, 0.31 * sag, 0.64 * sag, 0.24, 0.76, tones[0], 0, -0.04, mesh);
     },
     wire(r) {
       if (r.stage > 2) return;
@@ -348,12 +486,18 @@ export function create(ctx) {
 
   function rebuild() {
     boxes.count = bags.count = coils.count = lamps.count = farBags.count = farCoils.count = 0;
+    joints = computeWallJoints([...records.values()]);
     for (const r of records.values()) {
       r.band = bandOf(r);
       if (r.buildUntil > 0 && r.kind === 'wire') continue;
       if (r.band === 2 && r.kind !== 'wire') continue;
       draw[r.kind](r);
       if (wornOf(r) > 0 && (r.kind === 'wall' || r.kind === 'steelwall' || r.kind === 'gate')) damageDressing(r);
+    }
+    const eye = ctx.camera?.position, edge = dressRange() + 12;
+    for (const col of joints.corners) {
+      if (eye && Math.hypot(col.x - eye.x, col.z - eye.z) > edge) continue;
+      drawCornerPillar(col);
     }
     for (const mesh of [bags, coils, lamps, farBags, farCoils]) send(mesh);
     baseBoxes = boxes.count;
@@ -436,8 +580,15 @@ export function create(ctx) {
       const rows = state?.structures;
       if (!Array.isArray(rows) || rows === rowsSeen) return;
       rowsSeen = rows;
-      const live = new Set();
+      const live = new Set(), nextMounted = new Set();
+      let mountKey = '';
       for (const row of rows) {
+        if (isWallMountable(row[1]) && row[9] < 3) {
+          mountKey += `${row[0]}:${row[3]},${row[4]},${row[5]};`;
+          for (const c of buildShape(row[1], { x: row[3], y: row[4], z: row[5] }, row[6])) {
+            if (c.level === 0) nextMounted.add(`${c.x},${c.y - 1},${c.z}`);
+          }
+        }
         if (!OWN.has(row[1])) continue;
         live.add(row[0]);
         let r = records.get(row[0]);
@@ -454,6 +605,7 @@ export function create(ctx) {
         r.hp = row[7]; r.maxHp = row[8]; r.stage = row[9]; r.buildUntil = until; r.open = open; r.mend = row[12] || 0;
         if (wornOf(r) !== worn) dirty = true;
       }
+      if (mountKey !== mountedSig) { mountedSig = mountKey; mountedTops = nextMounted; dirty = true; }
       for (const [id, r] of records) {
         if (live.has(id)) continue;
         records.delete(id);

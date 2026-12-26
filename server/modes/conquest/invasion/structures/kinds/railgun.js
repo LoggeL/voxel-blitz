@@ -6,7 +6,7 @@ import { provoke, turretKind } from './mgturret.js';
 
 export const RAIL_SPEC = Object.freeze({
   weapon: 'railgun', cls: 'at', range: 140, minRange: 6, pivotY: 3.7, muzzle: 4.3,
-  pitch: Object.freeze([-0.5, 0.95]), turn: 1.5, aligned: 0.06,
+  pitch: Object.freeze([-0.75, 0.95]), turn: 1.5, aligned: 0.06,
   spread: 0, burst: 1, burstGapMs: 0, intervalMs: 5200, chargeMs: 1300, speed: 0,
   weakFirst: true, splash: null, bossWeight: 0.22,
   weight: Object.freeze({ light: 14, medium: 4, heavy: 0.5, siege: 0.3 }),

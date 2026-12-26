@@ -27,7 +27,7 @@ import { STATE_WIDTH, createDefenceBatch } from './defence-batch.js';
 import { disposeModGeometry, modGeometry } from './defence-mods.js';
 import { createAssembly } from './assembly.js';
 import { TOWER_MODS, towerMod } from '../../../../shared/invasion/tower-mods.js';
-import { BUILD_CATALOG, buildFootprint } from '../../../../shared/invasion/build.js';
+import { BUILD_CATALOG, buildFootprint, buildShape, isWallMountSupport, isWallMountable } from '../../../../shared/invasion/build.js';
 import { unitIdFor } from '../../../../shared/invasion/wire.js';
 
 const FACING_YAW = [-Math.PI / 2, Math.PI, Math.PI / 2, 0];
@@ -566,6 +566,31 @@ float defHash( vec3 p ) {
   return { material, uniforms };
 }
 
+/** Cantilevered armored turret platform + steel corbel struts for turrets mounted directly on top of a wall. */
+function wallMountParts(span) {
+  const deck = span + 0.34, half = deck / 2;
+  const parts = [
+    box(P.steel, deck, 0.24, deck, { at: [0, -0.06, 0], bevel: 0.06 }),
+    box(P.gun, deck + 0.06, 0.08, deck + 0.06, { at: [0, -0.18, 0], bevel: 0.02 }),
+  ];
+  for (const s of [-1, 1]) {
+    parts.push(
+      box(P.yellow, deck - 0.14, 0.07, 0.06, { at: [0, -0.04, s * (half + 0.015)], bevel: 0.015 }),
+      box(P.yellow, 0.06, 0.07, deck - 0.14, { at: [s * (half + 0.015), -0.04, 0], bevel: 0.015 }),
+    );
+  }
+  // Angled heavy steel corbel struts bracing from the deck corners into the solid upper wall parapet (above firing slits).
+  const dropY = -0.82, wallInset = 0.42;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    parts.push(
+      tube(P.steel, [sx * (half - 0.18), -0.16, sz * (half - 0.18)], [sx * wallInset, dropY, sz * wallInset], 0.1),
+      box(P.gun, 0.24, 0.28, 0.24, { at: [sx * wallInset, dropY, sz * wallInset], bevel: 0.03 }),
+      cyl(P.gun, 0.11, 0.14, { at: [sx * (half - 0.18), 0.1, sz * (half - 0.18)], seg: 10 }),
+    );
+  }
+  return merge(parts);
+}
+
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const BUILDERS = { mgturret: mgParts, atturret: atParts, ammo: crateParts, mines: mineParts, tesla: teslaParts, flame: flameParts, mortar: mortarParts, railgun: railgunParts };
 
@@ -579,10 +604,17 @@ export function create(ctx) {
   ctx.root?.add(group);
   ctx.app?.worldview?.dynamicShadows?.addCasterRoot(group);
   const geometries = new Map();
+  const mountGeometries = new Map();
   const partsOf = kind => {
     let parts = geometries.get(kind);
     if (!parts) geometries.set(kind, parts = BUILDERS[kind]());
     return parts;
+  };
+  const mountGeoFor = kind => {
+    const span = BUILD_CATALOG[kind]?.size[0] ?? 2;
+    let geo = mountGeometries.get(span);
+    if (!geo) mountGeometries.set(span, geo = wallMountParts(span));
+    return geo;
   };
   const views = new Map();
   const wrecks = [];
@@ -615,7 +647,7 @@ export function create(ctx) {
   const shared = createMaterial(), batch = createDefenceBatch(group, shared);
   const led = batch.lamp;
 
-  function createView(id, kind, x, y, z, facing) {
+  function createView(id, kind, x, y, z, facing, onWall = false) {
     const cells = buildFootprint(kind, { x, y, z }, facing);
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (const [cx, , cz] of cells) { x0 = Math.min(x0, cx); x1 = Math.max(x1, cx + 1); z0 = Math.min(z0, cz); z1 = Math.max(z1, cz + 1); }
@@ -630,9 +662,13 @@ export function create(ctx) {
       return node;
     };
     const facingYaw = FACING_YAW[facing] ?? 0;
-    const view = { id, kind, root, uniforms, nodes, hp: 1, maxHp: 1, stage: 0, gone: 0, age: primed ? 0 : 10,
+    const view = { id, kind, root, uniforms, nodes, hp: 1, maxHp: 1, stage: 0, gone: 0, age: primed ? 0 : 10, onWall, mountNode: null,
       seed: (x * 13 + z * 7) % 17, smokeAt: 0, sparkAt: 0, flash: 0, facingYaw,
       yaw: facingYaw, pitch: 0, target: 0, recoil: 0, lastShot: -10, leds: [], mines: null, ring: null, used: -10, slot: 0, extras: [], boot: 0 };
+    if (onWall && isWallMountable(kind)) {
+      const mount = view.mountNode = mesh(mountGeoFor(kind), root);
+      mount.rotation.y = facingYaw;
+    }
     if (TURRETS[kind]) {
       const spec = TURRETS[kind];
       const base = view.base = mesh(parts.base, root);
@@ -769,9 +805,10 @@ export function create(ctx) {
       head.position.copy(p);
       moved.add(head);
       if (view.kind === 'railgun') for (const m of [view.orb, view.halo, ...view.rings]) { m.visible = false; m.material.dispose(); }
-      // The base goes with the tower, what hangs on the head flies with it.
-      for (const node of [...view.leds, view.base, ...view.extras.filter(n => n.parent === view.base)]) batch.release(node);
-      wrecks.push({ head, nodes: [...view.nodes, ...view.extras].filter(n => n.parent), age: 0, vx: Math.sin(view.seed) * 2.5, vy: 6.5, vz: Math.cos(view.seed) * 2.5, floor: p.y - 2.4 });
+      // The base and wall-mount platform go with the tower, what hangs on the head flies with it.
+      for (const node of [...view.leds, view.base, ...(view.mountNode ? [view.mountNode] : []), ...view.extras.filter(n => n.parent === view.base)]) batch.release(node);
+      const floor = ctx.groundAt ? ctx.groundAt(p.x, p.y, p.z) : p.y - 2.4;
+      wrecks.push({ head, nodes: [...view.nodes, ...view.extras].filter(n => n.parent), age: 0, vx: Math.sin(view.seed) * 2.5, vy: 6.5, vz: Math.cos(view.seed) * 2.5, floor });
       views.delete(view.id);
       view.root.removeFromParent();
       view.jetMaterial?.dispose();
@@ -781,6 +818,18 @@ export function create(ctx) {
   }
 
   function syncRows(list) {
+    const wallTops = new Set();
+    for (const row of list) {
+      if (!isWallMountSupport(row[1]) || row[9] >= 3) continue;
+      const topLevel = BUILD_CATALOG[row[1]].size[1] - 1;
+      for (const c of buildShape(row[1], { x: row[3], y: row[4], z: row[5] }, row[6])) {
+        if (c.b === 0 && c.level === topLevel) wallTops.add(`${c.x},${c.y},${c.z}`);
+      }
+    }
+    const isOnWall = (kind, x, y, z, facing) => {
+      if (!isWallMountable(kind) || !wallTops.size) return false;
+      return buildShape(kind, { x, y, z }, facing).some(c => c.level === 0 && wallTops.has(`${c.x},${c.y - 1},${c.z}`));
+    };
     const seen = new Set();
     for (const row of list) {
       const [id, kind, , x, y, z, facing, hp, maxHp, stage] = row;
@@ -788,15 +837,24 @@ export function create(ctx) {
       seen.add(id);
       let view = views.get(id);
       const until = row[10] || 0, slot = row[13] || 0;
+      const mounted = isOnWall(kind, x, y, z, facing);
       if (!view) {
-        view = createView(id, kind, x, y, z, facing);
+        view = createView(id, kind, x, y, z, facing, mounted);
         // Whoever joins later finds finished towers standing; one still under construction goes on going up.
         if (primed || until) {
           assembly.begin(view, { until, buildMs: BUILD_CATALOG[kind].buildMs });
           if (view.ring || view.mines) touchDown(view);
         }
         if (TOWER_MODS[kind]) setModule(view, slot, primed);
-      } else if (TOWER_MODS[kind]) setModule(view, slot, true);
+      } else {
+        if (mounted && !view.mountNode && isWallMountable(kind)) {
+          view.onWall = true;
+          const mount = view.mountNode = batch.part(mountGeoFor(kind), view.root, view.uniforms);
+          mount.rotation.y = view.facingYaw;
+          view.nodes.push(mount);
+        }
+        if (TOWER_MODS[kind]) setModule(view, slot, true);
+      }
       if (hp < view.hp && view.maxHp === maxHp) view.flash = 1;
       view.hp = hp; view.maxHp = maxHp; view.stage = stage; view.gone = 0;
       if (view.mines && view.age > 1) {
@@ -1196,6 +1254,8 @@ export function create(ctx) {
 
   return {
     warm(target) {
+      batch.shape(mountGeoFor('mgturret'));
+      batch.shape(mountGeoFor('atturret'));
       for (const kind of Object.keys(BUILDERS)) {
         const view = createView(`sample-${kind}`, kind, 0, 0, 0, 0);
         if (TOWER_MODS[kind]) for (const slot of [1, 2]) setModule(view, slot, false);
@@ -1311,6 +1371,8 @@ export function create(ctx) {
       jetGeometry.dispose(); orbGeometry.dispose(); lobGeometry.dispose(); lobMaterial.dispose();
       for (const parts of geometries.values()) for (const g of Object.values(parts)) g.dispose();
       geometries.clear();
+      for (const g of mountGeometries.values()) g.dispose();
+      mountGeometries.clear();
       shellGeometry.dispose(); ringGeometry.dispose(); shellMaterial.dispose();
       ctx.app?.worldview?.dynamicShadows?.removeCasterRoot(group);
       group.parent?.remove(group);

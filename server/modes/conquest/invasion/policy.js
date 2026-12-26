@@ -659,7 +659,14 @@ export class InvasionPolicy extends ConquestPolicy {
         const s = this.structures.get(action.id);
         if (!s) return { ok: false, reason: 'structure' };
         if (!this._inReach(player, s)) return { ok: false, reason: 'reach' };
-        const refund = this.structures.refundFor(s);
+        // Selling a supporting wall cleanly sells & refunds any mounted turrets that lose support.
+        const deps = this.structures.dependentsLosingSupport(s);
+        let refund = this.structures.refundFor(s);
+        for (const dep of deps) {
+          if (!this.structures.get(dep.id)) continue;
+          refund += this.structures.refundFor(dep);
+          this.structures.remove(dep.id);
+        }
         if (!this.structures.remove(s.id)) return { ok: false, reason: 'structure' };
         this.economy.add(refund);
         if (s.standard) this.fieldworks.onSold(s);
@@ -700,12 +707,13 @@ export class InvasionPolicy extends ConquestPolicy {
         player.invasionGod = action.arg !== '0';
         return { ok: true, reason: null };
       }
-      // build:<kind>_<x>_<z>_<facing>: a finished, free structure on the ground there, outside any build zone.
+      // build:<kind>_<x>_<z>_<facing> or build:<kind>_<x>_<y>_<z>_<facing>: a finished, free structure, outside any build zone.
       case 'build': {
         const [kind, ...rest] = String(action.arg ?? '').split('_');
-        const [x, z, facing] = rest.map(Number);
-        if (![x, z, facing].every(Number.isInteger)) return { ok: false, reason: 'arg' };
-        const placed = this.structures.place(kind, { x, y: this.units.api.groundY(x + 0.5, z + 0.5), z }, facing, player, { free: true, instant: true });
+        const nums = rest.map(Number);
+        if ((nums.length !== 3 && nums.length !== 4) || !nums.every(Number.isInteger)) return { ok: false, reason: 'arg' };
+        const [x, y, z, facing] = nums.length === 4 ? nums : [nums[0], this.units.api.groundY(nums[0] + 0.5, nums[1] + 0.5), nums[1], nums[2]];
+        const placed = this.structures.place(kind, { x, y, z }, facing, player, { free: true, instant: true });
         return { ok: placed.ok, reason: placed.reason };
       }
       // rocket:<x>_<z>_<height>_<yaw deg>: the soldier's rocket, started there (yaw 0 flies along +x, 90 along +z).

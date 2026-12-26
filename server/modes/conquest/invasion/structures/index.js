@@ -1,7 +1,7 @@
 // Defender structures of an Invasion match: placement, health in stages,
 // cell ownership for hits and navigation, construction and collapse. What a kind
 // looks like and does lives in structures/kinds/<kind>.js; sync() writes it into the world.
-import { BUILD_CATALOG, BUILD_FACINGS, buildPrice, checkPlacement, isGun } from '../../../../../shared/invasion/build.js';
+import { BUILD_CATALOG, BUILD_FACINGS, buildPrice, checkPlacement, evaluateWallMount, isGun, isWallKind, isWallMountSupport } from '../../../../../shared/invasion/build.js';
 import { structureWorth, towerMod } from '../../../../../shared/invasion/tower-mods.js';
 import { INVASION_RULES } from '../../../../../shared/invasion/rules.js';
 import { AIR } from '../../../../../shared/world/blocks.js';
@@ -137,7 +137,13 @@ export class StructureSystem {
       if (i >= s.placed || s.gone.has(i)) return AIR;
       if (s.data.open && s.parts[i].door) return AIR;
     }
-    return s.module.look ? s.module.look(s, i, s.stage) : s.parts[i].block;
+    const id = s.module.look ? s.module.look(s, i, s.stage) : s.parts[i].block;
+    // Keep parapet blocks directly under a live mounted turret intact at Stage 1 so cosmetic chipping never opens an air gap.
+    if (id === AIR && s.stage === 1 && isWallMountSupport(s.kind)) {
+      const p = s.parts[i], [x, y, z] = s.cells[i];
+      if (p.b === 0 && p.level === s.def.size[1] - 1 && this.atCell(x, y + 1, z)?.wallMount) return p.block;
+    }
+    return id;
   }
 
   /** Write the current look of `s` into the world. Cells with a body in them wait for a later call. */
@@ -182,6 +188,106 @@ export class StructureSystem {
     return out;
   }
 
+  /** Return the id of a load-bearing wall top at (x, y, z) able to support a mounted turret, or null. */
+  _wallSupportAt(x, y, z, { allowRuined = false, excludeId = null } = {}) {
+    const s = this.atCell(x, y, z);
+    if (!s || s.id === excludeId || !isWallMountSupport(s.kind) || s.building || s.stage >= 3) return null;
+    if (y !== s.y + s.def.size[1] - 1) return null;
+    const idx = s.cells.findIndex(c => c[0] === x && c[1] === y && c[2] === z);
+    if (idx < 0 || s.parts[idx].b !== 0 || s.parts[idx].door) return null;
+    if (this.engine.solidAt(x, y, z)) return s.id;
+    if (allowRuined && s.stage === 2 && this.engine.solidAt(x, y - 1, z)) return s.id;
+    return null;
+  }
+
+  /** Is (x, y, z) occupied solely by an existing wall's rear buttress (b < 0)? */
+  _buttressAt(x, y, z) {
+    const s = this.atCell(x, y, z);
+    if (!s || !isWallKind(s.kind)) return false;
+    const idx = s.cells.findIndex(c => c[0] === x && c[1] === y && c[2] === z);
+    return idx >= 0 && s.parts[idx].b < 0;
+  }
+
+  /** Cleanly trim rear buttress columns of adjacent walls that yield to a newly joining wall's main body. */
+  _trimButtressesFor(cells) {
+    const victims = new Map();
+    for (const [x, y, z] of cells) {
+      const s = this.atCell(x, y, z);
+      if (!s || !isWallKind(s.kind)) continue;
+      const idx = s.cells.findIndex(c => c[0] === x && c[1] === y && c[2] === z);
+      if (idx < 0 || s.parts[idx].b >= 0) continue;
+      let cols = victims.get(s);
+      if (!cols) victims.set(s, cols = new Set());
+      cols.add(columnKey(x, z));
+    }
+    if (!victims.size) return;
+    for (const [s, cols] of victims) {
+      const nextCells = [], nextParts = [], nextSolid = [], nextGone = new Set();
+      for (let i = 0; i < s.cells.length; i++) {
+        const c = s.cells[i], p = s.parts[i], col = columnKey(c[0], c[2]);
+        if (p.b < 0 && cols.has(col)) {
+          this.cells.delete(cellKey(c[0], c[1], c[2]));
+          this.setBlock(c[0], c[1], c[2], AIR);
+          if (this.columns.get(col) === s) this.columns.delete(col);
+          if (s.building && p.level < 0) s.building.foundation = Math.max(0, s.building.foundation - 1);
+          continue;
+        }
+        const ni = nextCells.length;
+        nextCells.push(c);
+        nextParts.push(p);
+        nextSolid.push(s.solid[i]);
+        if (s.gone.has(i)) nextGone.add(ni);
+      }
+      s.cells = nextCells;
+      s.parts = nextParts;
+      s.solid = Uint8Array.from(nextSolid);
+      s.gone = nextGone;
+      if (s.cells.length) {
+        const xs = s.cells.map(c => c[0]), zs = s.cells.map(c => c[2]);
+        s.bounds = { x0: Math.min(...xs), x1: Math.max(...xs) + 1, z0: Math.min(...zs), z1: Math.max(...zs) + 1 };
+      }
+    }
+    this.version++;
+    this.revision++;
+  }
+
+  /** Does wall-mounted structure `s` still have valid wall support underneath it (ignoring `excludeId` if given)? */
+  _hasWallSupport(s, excludeId = null) {
+    if (!s?.wallMount) return true;
+    const bottom = [];
+    for (let i = 0; i < s.cells.length; i++) {
+      if (s.parts[i].level === 0) bottom.push({ x: s.cells[i][0], y: s.cells[i][1], z: s.cells[i][2] });
+    }
+    const mount = evaluateWallMount(
+      s.kind, bottom,
+      (x, y, z) => this._wallSupportAt(x, y, z, { allowRuined: true, excludeId }),
+      (x, y, z) => this.engine.solidAt(x, y, z) && !this.atCell(x, y, z),
+    );
+    if (excludeId === null && mount.ok) s.supports = new Set(mount.supports);
+    return mount.ok;
+  }
+
+  /** Live wall-mounted turrets that would lose support if `wall` were removed. */
+  dependentsLosingSupport(wall) {
+    if (!wall || !isWallMountSupport(wall.kind)) return [];
+    const out = [];
+    for (const s of this.items.values()) {
+      if (s.wallMount && !this._hasWallSupport(s, wall.id)) out.push(s);
+    }
+    return out;
+  }
+
+  /** Collapse any wall-mounted turrets left without valid support after a supporting wall fell or was removed. */
+  _collapseUnsupportedMounts(source = null) {
+    const doomed = [];
+    for (const s of this.items.values()) {
+      if (s.wallMount && !this._hasWallSupport(s)) doomed.push(s);
+    }
+    for (const dep of doomed) {
+      if (this.items.has(dep.id)) this._collapse(dep, source);
+    }
+  }
+
   /**
    * Put a structure of `kind` with its anchor cell at `cell` {x, y, z}.
    * opts: { free } skips the price and the build zone (map presets, tests);
@@ -198,6 +304,8 @@ export class StructureSystem {
       block: (x, y, z) => this.engine.world.getBlock(x, y, z),
       solid: (x, y, z) => this.engine.solidAt(x, y, z),
       zones, occupied: (x, y, z) => this.cells.has(cellKey(x, y, z)),
+      wallSupport: (x, y, z) => this._wallSupportAt(x, y, z),
+      buttress: (x, y, z) => this._buttressAt(x, y, z),
       bodies: this._bodies(), reserved, entries: free ? [] : line.def.spawns,
       ...(free ? {} : { supply: this.policy.economy.supply, price, count: k => this.countOn(k, line.n),
         ...(terms?.towers ? { towers: { left: terms.towers - this.gunsOn(line.n) } } : {}) }),
@@ -206,6 +314,7 @@ export class StructureSystem {
     // Hulls too: turret and crate build hooks write their voxels at once, past sync().
     if (!free && def.block !== null && check.cells.some(([x, y, z]) => this.bodyIn(x, y, z))) return { ok: false, reason: 'body', structure: null };
     if (!free && !this.policy.economy.spend(price)) return { ok: false, reason: 'supply', structure: null };
+    if (def.run === 'wall') this._trimButtressesFor(check.cells);
     const now = this.engine.now, building = !instant && this.policy.waves.phase === 'assault';
     const xs = check.cells.map(c => c[0]), zs = check.cells.map(c => c[2]);
     const foundation = check.parts.filter(p => p.level < 0).length;
@@ -214,6 +323,8 @@ export class StructureSystem {
       hp: building ? Math.ceil(def.hp * BUILD_START) : def.hp, maxHp: def.hp, stage: 0,
       cells: check.cells, parts: check.parts, def, data: {}, by: by ? String(by.id ?? by) : null,
       bounds: { x0: Math.min(...xs), x1: Math.max(...xs) + 1, z0: Math.min(...zs), z1: Math.max(...zs) + 1 },
+      wallMount: !!check.wallMount,
+      supports: check.supports ? new Set(check.supports) : null,
       // While building, only the first `placed` cells (bottom up) stand; stages start counting once it is finished.
       building: building ? { from: now, until: now + (def.buildMs ?? 4000) * (terms?.price?.[kind] < 1 ? terms.buildPace ?? 1 : 1), foundation } : null,
       placed: building ? foundation : Infinity,
@@ -226,8 +337,8 @@ export class StructureSystem {
     this.items.set(s.id, s);
     this.upkeep.onPlaced(s.cells);
     for (const [x, y, z] of s.cells) this.cells.set(cellKey(x, y, z), s.id);
-    if (def.blocksNav) {
-      // A floor laid under the way through a frame is walked over.
+    if (def.blocksNav && !s.wallMount) {
+      // A floor laid under the way through a frame is walked over. Wall-mounted turrets sit overhead and leave ground blocking to the wall.
       s.cells.forEach(([x, , z], i) => { if (!s.parts[i].floor) this.columns.set(columnKey(x, z), s); });
       this.version++;
     }
@@ -366,9 +477,10 @@ export class StructureSystem {
     return this.items.has(s.id);
   }
 
-  /** Has `s` lost the ground under it? True when almost none of its columns still stands on anything. */
+  /** Has `s` lost the ground (or supporting wall) under it? True when almost none of its columns still stands on anything. */
   _floating(s) {
     if (!s.def.blocksNav || s.building) return false;
+    if (s.wallMount) return !this._hasWallSupport(s);
     const feet = new Map();
     for (const [x, y, z] of s.cells) {
       const key = columnKey(x, z), at = feet.get(key);
@@ -408,7 +520,7 @@ export class StructureSystem {
   _unindex(s) {
     this.items.delete(s.id);
     for (const [x, y, z] of s.cells) this.cells.delete(cellKey(x, y, z));
-    if (s.def.blocksNav) {
+    if (s.def.blocksNav && !s.wallMount) {
       for (const [x, , z] of s.cells) {
         const key = columnKey(x, z);
         if (this.columns.get(key) !== s) continue;
@@ -416,7 +528,7 @@ export class StructureSystem {
         // Another blocking structure in this column (below or above) keeps blocking it.
         for (const o of this.items.values()) {
           const b = o.bounds;
-          if (o.def.blocksNav && x >= b.x0 && x < b.x1 && z >= b.z0 && z < b.z1 && o.cells.some((c, i) => c[0] === x && c[2] === z && !o.parts[i].floor)) { this.columns.set(key, o); break; }
+          if (o.def.blocksNav && !o.wallMount && x >= b.x0 && x < b.x1 && z >= b.z0 && z < b.z1 && o.cells.some((c, i) => c[0] === x && c[2] === z && !o.parts[i].floor)) { this.columns.set(key, o); break; }
         }
       }
       this.version++;
@@ -430,6 +542,7 @@ export class StructureSystem {
     if (!s) return false;
     this._unindex(s);
     s.module.remove?.(s, this.ctx);
+    if (isWallMountSupport(s.kind)) this._collapseUnsupportedMounts(null);
     return true;
   }
 
@@ -441,9 +554,12 @@ export class StructureSystem {
     // It falls onto whoever stands there before the rubble is laid out.
     this.policy.destruction?.wallFall(s, source);
     s.module.stage?.(s, 3, this.ctx);
+    // A collapsed wall-mounted turret clears cleanly to air so no floating plinth blocks remain.
+    if (s.wallMount) for (const [x, y, z] of s.cells) this.setBlock(x, y, z, AIR);
     this.policy.fx.push(['wall', s.id, 3, s.x, s.y, s.z]);
     if (s.def.breach) this.policy.fx.push(['breach', s.line, this._side(s), s.x, s.y, s.z]);
     this.policy.onStructureLost?.(s, source);
+    if (isWallMountSupport(s.kind)) this._collapseUnsupportedMounts(source);
   }
 
   _side(s) {
