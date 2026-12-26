@@ -1,4 +1,5 @@
 import { sfx } from '../audio/sfx.js';
+import { sliderToGain } from '../audio/volume-curve.js';
 import { QUARRY_MATERIALS, quarryDemoEvents, quarryShotEvents } from './audio-quarry.js';
 import { ANNOUNCER_CUES } from '../../../shared/announcer.js';
 import { BUILTIN_SAMPLE_MANIFEST } from '../audio/samples.js';
@@ -25,7 +26,8 @@ for (const [control, suffix, factor] of [[volume, '%', 100], [distance, ' m', 1]
     document.getElementById(`${control.id}-value`).value = `${Math.round(Number(control.value) * factor)}${suffix}`;
     if (control === volume) {
       sfx.setMasterVolume(Number(volume.value));
-      for (const audio of document.querySelectorAll('audio')) audio.volume = Number(volume.value);
+      const gain = sliderToGain(Number(volume.value));
+      for (const audio of document.querySelectorAll('audio')) audio.volume = gain;
     }
   });
 }
@@ -180,7 +182,7 @@ function card(container, title, description, slot, buttons) {
   const caption = document.createElement('figcaption'); caption.textContent = 'Reading sample waveform…';
   figure.append(canvas, caption); article.append(figure);
   const audio = document.createElement('audio'); audio.controls = true; audio.preload = 'none';
-  audio.volume = Number(volume.value); audio.src = url;
+  audio.volume = sliderToGain(Number(volume.value)); audio.src = url;
   audio.setAttribute('aria-label', `${title}: isolated sample`);
   audio.addEventListener('play', () => {
     for (const other of document.querySelectorAll('audio')) if (other !== audio) other.pause();

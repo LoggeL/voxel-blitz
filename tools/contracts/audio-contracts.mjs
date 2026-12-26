@@ -1,5 +1,12 @@
 import { WEAPON_IDS } from '../../shared/combatmath.js';
 import { GLASS, STONE, METAL } from '../../shared/world/blocks.js';
+import {
+  DEFAULT_MUSIC_VOLUME,
+  MASTER_OUTPUT_TRIM,
+  masterOutputGain,
+  sliderToGain,
+} from '../../public/js/audio/volume-curve.js';
+import { MENU_GAIN } from '../../public/js/audio/music.js';
 
 export async function runAudioContracts(ok, installGlobals) {
   // Audio: install the recording context before module evaluation so every
@@ -274,20 +281,25 @@ export async function runAudioContracts(ok, installGlobals) {
       'per-frame vehicle drone refreshes are skipped while suspended, not queued ahead of real cues');
       const master = audio.nodes.find((node) => node.kind === 'gain');
       const limiter = master?.connections[0];
-      const headroom = limiter?.connections[0];
+      const masterGain = limiter?.connections[0];
+      const headroom = masterGain?.connections[0];
       const safety = headroom?.connections[0];
+      const musicBus = sfx.objectiveAudio().engine.musicDestination;
       ok(master?.gain.value === 1
         && limiter?.kind === 'compressor'
+        && masterGain?.kind === 'gain'
+        && Math.abs(masterGain.gain.value - MASTER_OUTPUT_TRIM) < 1e-9
+        && musicBus?.kind === 'gain' && musicBus.connections.includes(headroom)
         && headroom?.kind === 'gain' && headroom.gain.value === 0.5
         && safety?.kind === 'waveshaper' && safety.connections.includes(audio.destination)
         && safety === sfx.objectiveAudio().engine.masterOutput
         && !limiter.connections.includes(audio.destination),
-      'the clamped master gain feeds the limiter and final soft ceiling without a bypass');
+      'the unity SFX bus feeds the limiter, calibrated post-limiter master gain, and final soft ceiling without a bypass');
 
       sfx.setMasterVolume(-4);
-      ok(master.gain.value === 0
-        && master.gain.events.some((event) => event[0] === 'set' && event[1] === 0),
-      'live master volume clamps low and updates the existing graph');
+      ok(masterGain.gain.value === 0
+        && masterGain.gain.events.some((event) => event[0] === 'set' && event[1] === 0),
+      'live master volume clamps low and updates the existing post-limiter gain node');
       sfx.setMasterVolume(0.35);
 
       const startedBy = (fn) => {
@@ -561,25 +573,27 @@ export async function runAudioContracts(ok, installGlobals) {
       const menuSource = audio.nodes.findLast((node) =>
         node.kind === 'buffer-source' && node.loop === true);
       const menuGain = menuSource?.connections[0];
+      const defaultMusicTarget = MENU_GAIN * sliderToGain(DEFAULT_MUSIC_VOLUME / 100);
       ok(menuStarted === true
           && menuSource?.starts.length === 1
           && menuGain?.kind === 'gain'
-          && menuGain.connections.includes(limiter)
+          && menuGain.connections.includes(musicBus)
           && !menuGain.connections.includes(master)
+          && !menuGain.connections.includes(limiter)
           && menuGain.gain.events.some((event) =>
-            event[0] === 'linear' && event[1] === 0.128),
-      'menu music loops through the limiter at its independent default volume');
+            event[0] === 'linear' && Math.abs(event[1] - defaultMusicTarget) < 1e-9),
+      'menu music loops through the independent music bus at its perceptually calibrated default volume');
       const musicStartCount = audio.starts.length;
       sfx.setMenuMusicVolume(0.25);
       sfx.setMasterVolume(0);
-      ok(menuGain.gain.value === 0.04 && master.gain.value === 0,
-        'music changes live while muting sound effects leaves music gain intact');
+      ok(Math.abs(menuGain.gain.value - MENU_GAIN * sliderToGain(0.25)) < 1e-9 && masterGain.gain.value === 0,
+        'music changes live along the perceptual curve while muting sound effects leaves music gain intact');
       sfx.setMasterVolume(0.35);
       sfx.setMenuMusicVolume(0);
       ok(menuGain.gain.value === 0, 'zero music volume is silent');
       sfx.setMenuMusicVolume(1);
       await sfx.startMenuMusic();
-      ok(menuGain.gain.value === 0.16 && audio.starts.length === musicStartCount,
+      ok(Math.abs(menuGain.gain.value - MENU_GAIN) < 1e-9 && audio.starts.length === musicStartCount,
         'unmuting and repeated starts retain exactly one menu source');
       ok(sfx.stopMenuMusic(0.55) === true
           && menuSource.stops.length === 1
@@ -590,7 +604,7 @@ export async function runAudioContracts(ok, installGlobals) {
       ok(menuSource.disconnected && menuGain.disconnected
           && audio.nodes.filter(node => node.kind === 'buffer-source'
             && node.loop && !node.disconnected
-            && node.connections[0]?.connections.includes(limiter)).length === 1,
+            && node.connections[0]?.connections.includes(musicBus)).length === 1,
         'reopening a menu retires its old fade before starting a new loop');
 
       // Pulling a support out of Depot starts a warning at the loose wood.
@@ -616,9 +630,10 @@ export async function runAudioContracts(ok, installGlobals) {
       'audio dispose closes once and removes every exact registered callback');
       await sfx.init();
       const replacementAudio = FakeAudioContext.instances[1];
+      const replacementMasterGain = sfx.objectiveAudio().engine.masterGain;
       ok(FakeAudioContext.instances.length === 2
           && replacementAudio.state === 'running'
-          && replacementAudio.nodes.find((node) => node.kind === 'gain')?.gain.value === 0.35,
+          && Math.abs(replacementMasterGain.gain.value - masterOutputGain(0.35)) < 1e-9,
       'audio dispose permits clean re-init with the persisted clamped master volume');
       await sfx.dispose();
       ok(replacementAudio.listenerCount() === 0

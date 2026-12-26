@@ -1,5 +1,6 @@
 import { DISPLAY_OPTIONS, displaySettings, setDisplaySetting } from './display-settings.js';
 import { mountMusicControl } from './music-control.js';
+import { DEFAULT_MASTER_VOLUME } from '../audio/volume-curve.js';
 import { KeyboardSettings } from './keyboard-settings.js';
 import { bindingLabel, subscribeKeybindings } from '../keybindings.js';
 import { ConnectionSettings } from './connection-settings.js';
@@ -70,7 +71,7 @@ export class SettingsController {
         MOUSE_SENSITIVITY.min,
         MOUSE_SENSITIVITY.max,
       ),
-      volume: loadPrefNum('vb-volume', 0.80, 0, 1),
+      volume: loadPrefNum('vb-volume', DEFAULT_MASTER_VOLUME, 0, 1),
       fov: loadPrefNum('vb-fov', 75, 65, 100),
       adsMode: readChoicePref(INPUT_PREF_KEYS.adsMode, ADS_MODES, ''),
       pointerMode: readChoicePref(INPUT_PREF_KEYS.pointerMode, POINTER_MODES, 'auto'),
@@ -568,9 +569,10 @@ export class SettingsController {
       sensSlider.setAttribute('aria-valuenow', String(sensitivity));
       sensSlider.setAttribute('aria-valuetext', `${formatMouseSensitivity(sensitivity)} sensitivity`);
 
-      volVal.textContent = `${Math.round(volume * 100)}%`;
+      const volPct = Math.round(volume * 100);
+      volVal.textContent = volPct === 0 ? 'MUTED' : `${volPct}%`;
       volSlider.setAttribute('aria-valuenow', String(volume));
-      volSlider.setAttribute('aria-valuetext', `${Math.round(volume * 100)} percent`);
+      volSlider.setAttribute('aria-valuetext', volPct === 0 ? 'Muted' : `${volPct} percent`);
 
       fovVal.textContent = `${fov}°`;
       fovSlider.setAttribute('aria-valuenow', String(fov));
@@ -648,10 +650,11 @@ export class SettingsController {
     dom.sensSlider.setAttribute('aria-valuenow', String(config.sensitivity));
     dom.sensSlider.setAttribute('aria-valuetext', `${formatMouseSensitivity(config.sensitivity)} sensitivity`);
 
+    const volPct = Math.round(config.volume * 100);
     dom.volSlider.value = String(config.volume);
-    dom.volVal.textContent = `${Math.round(config.volume * 100)}%`;
+    dom.volVal.textContent = volPct === 0 ? 'MUTED' : `${volPct}%`;
     dom.volSlider.setAttribute('aria-valuenow', String(config.volume));
-    dom.volSlider.setAttribute('aria-valuetext', `${Math.round(config.volume * 100)} percent`);
+    dom.volSlider.setAttribute('aria-valuetext', volPct === 0 ? 'Muted' : `${volPct} percent`);
 
     dom.fovSlider.value = String(config.fov);
     dom.fovVal.textContent = `${config.fov}°`;

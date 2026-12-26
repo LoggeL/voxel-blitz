@@ -86,10 +86,13 @@ try {
   assert.equal(ctx.nodes.filter(node => ['noise', 'oscillator'].includes(node.kind)).length, 0,
     'occupied aircraft with an idle engine starts no sources');
   const master = ctx.nodes.find(node => node.kind === 'gain');
-  assert.equal(master.gain.value, 0, 'the shared master is muted throughout the test');
+  assert.equal(master.gain.value, 1, 'the summing bus stays at unity ahead of the limiter');
   const limiter = master.connections[0];
   assert.equal(limiter.kind, 'compressor');
-  assert.deepEqual(limiter.connections, [ctx.destination]);
+  const masterGain = limiter.connections[0];
+  assert.equal(masterGain.kind, 'gain');
+  assert.equal(masterGain.gain.value, 0, 'the post-limiter master gain is muted throughout the test');
+  assert.deepEqual(masterGain.connections, [ctx.destination]);
   sfx.setListener({ pos: [0, 2, 0], fwd: [0, 0, -1] });
   assert.equal(ctx.listener.positionY.value, 2, 'aircraft use the existing world listener');
 

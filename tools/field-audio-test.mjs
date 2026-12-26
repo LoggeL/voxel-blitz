@@ -64,8 +64,10 @@ const bank = await sfx.loadConquestBank(CONQUEST_SAMPLE_MANIFEST, async () => ({
 assert.ok(bank.loaded > 0 && bank.failed === 0, 'bank stub decoded');
 sfx.stopVehicleLoops();
 sfx.setListener({ pos: [0, 2, 0], fwd: [0, 0, -1] });
-const bus = sfx.conquestAudio().engine.bus;
-assert.equal(bus.gain.value, 0, 'the master bus follows the volume setting');
+const engine = sfx.conquestAudio().engine;
+const bus = engine.bus;
+assert.equal(bus.gain.value, 1, 'the summing bus stays at unity ahead of the limiter');
+assert.equal(engine.masterGain.gain.value, 0, 'the post-limiter master gain follows the volume setting');
 
 const reaches = (node, target, seen = new Set()) => node === target
   || (!!node?.connections && !seen.has(node) && (seen.add(node), node.connections.some(next => reaches(next, target, seen))));

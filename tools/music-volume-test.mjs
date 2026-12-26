@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { MusicVolumePreference, MUSIC_VOLUME_KEY } from '../public/js/audio/music-volume.js';
+import { DEFAULT_MUSIC_VOLUME, MusicVolumePreference, MUSIC_VOLUME_KEY } from '../public/js/audio/music-volume.js';
 
 const storage = (initial = {}) => {
   const items = new Map(Object.entries(initial));
@@ -11,8 +11,8 @@ for (const legacy of ['0', 'false']) {
   assert.equal(new MusicVolumePreference(saved).value, 0, 'legacy mute survives migration');
   assert.equal(saved.getItem(MUSIC_VOLUME_KEY), '0');
 }
-assert.equal(new MusicVolumePreference(storage({ 'vb-menu-music': '1' })).value, 80);
-assert.equal(new MusicVolumePreference(storage()).value, 80);
+assert.equal(new MusicVolumePreference(storage({ 'vb-menu-music': '1' })).value, DEFAULT_MUSIC_VOLUME);
+assert.equal(new MusicVolumePreference(storage()).value, DEFAULT_MUSIC_VOLUME);
 assert.equal(new MusicVolumePreference(storage({ [MUSIC_VOLUME_KEY]: '43', 'vb-menu-music': '0' })).value, 43,
   'a saved percentage takes precedence over the legacy flag');
 assert.equal(new MusicVolumePreference(storage({ [MUSIC_VOLUME_KEY]: 'corrupt', 'vb-menu-music': '0' })).value, 0);
@@ -42,7 +42,7 @@ const unavailable = new MusicVolumePreference({
   getItem() { throw new Error('storage unavailable'); },
   setItem() { throw new Error('storage unavailable'); },
 });
-assert.equal(unavailable.value, 80);
+assert.equal(unavailable.value, DEFAULT_MUSIC_VOLUME);
 unavailable.set(23);
 assert.equal(unavailable.value, 23, 'music remains adjustable when persistence is unavailable');
 console.log('Music volume: migration, persistence, bounds, shared changes and unavailable storage passed.');

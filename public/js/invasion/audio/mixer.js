@@ -14,6 +14,8 @@ export const CAPS = Object.freeze({
   weapon: 10, impact: 4, boom: 4, step: 8, boss: 4, death: 6, unit: 6, structure: 5, whistle: 4, alert: 5,
 });
 export const MAX_VOICES = 32;
+/** Submix headroom (-2.2 dB) so dense Invasion waves don't pin the master limiter over player shots. */
+export const INVASION_SUBMIX_GAIN = 0.78;
 export const MIN_AUDIBLE = 0.004;
 export const SPEED_OF_SOUND = 343;
 const MAX_TRAVEL_S = 1.2;
@@ -199,7 +201,7 @@ export class Mixer {
     this._clear();
     this.engine = engine; this.ctx = ctx; this.master = engine.bus; this.noise = engine.noiseBuffer;
     this.bus = ctx.createGain();
-    this.bus.gain.value = 1;
+    this.bus.gain.value = INVASION_SUBMIX_GAIN;
     this.bus.connect(engine.bus);
     this.bank?.load(ctx);
     this.generation++;

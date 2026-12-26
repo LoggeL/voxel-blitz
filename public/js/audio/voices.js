@@ -218,6 +218,20 @@ export class VoicePool {
     }
   }
 
+  /** Reapply one category channel's perceptual gain to active wet room sends without spending ray budget. */
+  updateChannelLevel(id) {
+    const ctx = this._engine.ctx;
+    if (!ctx || ctx.state === 'closed') return;
+    const level = this._engine.channelLevel?.(id) ?? 1;
+    for (const entry of this._voices) {
+      if (entry.closed || entry.channel !== id || !entry.environment?.sample) continue;
+      entry.environment.update(entry.environment.sample, {
+        self: entry.environmentSelf, kind: entry.acousticKind,
+        underwater: this._engine.listenerUnderwater, level,
+      });
+    }
+  }
+
   _updateAcousticVoice(entry, initial = false, force = false) {
     const ctx = this._engine.ctx;
     const refreshInterval = entry.acousticDeferred ? 1 / 60 : 0.08;

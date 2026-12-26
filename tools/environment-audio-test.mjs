@@ -24,10 +24,11 @@ async function browserChecks() {
   function rig(terrain) {
     const ctx = new OfflineAudioContext(2, 48000 * 2.5, 48000);
     const engine = new AudioEngine();
-    const { bus, limiter } = buildMasterGraph(ctx, 0.9);
+    const { bus, limiter, masterGain } = buildMasterGraph(ctx, 0.9);
     engine._ctx = ctx;
     engine._bus = bus;
     engine._masterLimiter = limiter;
+    engine._masterGain = masterGain;
     engine.setWorld(terrain);
     engine.setListener({ pos: [1.5, 2.5, 5.5], fwd: [1, 0, 0] });
     ctx.listener.positionX.value = 1.5;

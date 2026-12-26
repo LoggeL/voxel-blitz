@@ -1,11 +1,12 @@
 import { CAREER_CATALOG } from '../../../shared/career.js';
 import { shortVoice } from './short-voice.js';
 import { assetUrl } from '../boot/asset-url.js';
+import { sliderToGain } from './volume-curve.js';
 
 export const COSMETIC_AUDIO_CHANNELS = Object.freeze({
-  kill: Object.freeze({ key: 'vb-cosmetic-kill-volume', volume: 0.5, seconds: 0.5 }),
-  death: Object.freeze({ key: 'vb-cosmetic-death-volume', volume: 0.35, seconds: 1.1 }),
-  victory: Object.freeze({ key: 'vb-cosmetic-victory-volume', volume: 0.5, seconds: 4.5 }),
+  kill: Object.freeze({ key: 'vb-cosmetic-kill-volume', volume: 0.7, seconds: 0.5 }),
+  death: Object.freeze({ key: 'vb-cosmetic-death-volume', volume: 0.6, seconds: 1.1 }),
+  victory: Object.freeze({ key: 'vb-cosmetic-victory-volume', volume: 0.7, seconds: 4.5 }),
 });
 
 export function cosmeticSoundUrl(id, cue) {
@@ -104,7 +105,7 @@ export class CosmeticAudio {
     let layers;
     const voice = shortVoice(ctx, this.engine.bus, buffer, {
       at: ctx.currentTime + delay, duration: Math.min(buffer.duration, config.seconds),
-      level: volume * 0.65 * cosmeticTrim(id, cue), attack: 0.004, release: 0.04,
+      level: sliderToGain(volume) * 0.65 * cosmeticTrim(id, cue), attack: 0.004, release: 0.04,
       onEnd: () => {
         layers?.forEach(node => node.disconnect());
         if (this.voices.get(cue) === voice) this.voices.delete(cue);

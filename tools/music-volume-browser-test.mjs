@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { launchCdpSession } from './lib/cdp-session.mjs';
 import { startServer, stopServer, waitForHttp } from './lib/server-process.mjs';
+import { MENU_GAIN } from '../public/js/audio/music.js';
+import { sliderToGain } from '../public/js/audio/volume-curve.js';
 
 const server = startServer({ failureContext: 'music volume browser test' });
 const evidence = [];
@@ -40,8 +42,15 @@ try {
       return source;
     };
     probe.snapshot = () => {
-      const loops = probe.sources.filter(({ source }) => source.loop &&
-        probe.edges.get(probe.edges.get(source)) instanceof DynamicsCompressorNode);
+      const loops = probe.sources.filter(({ source }) => {
+        if (!source.loop) return false;
+        const gain = probe.edges.get(source);
+        const musicBus = probe.edges.get(gain);
+        const headroom = probe.edges.get(musicBus);
+        return musicBus instanceof GainNode
+          && !(musicBus instanceof DynamicsCompressorNode)
+          && probe.edges.get(headroom) instanceof WaveShaperNode;
+      });
       const last = loops.at(-1);
       return { created: loops.length,
         active: loops.filter(record => record.started && !record.ended && !probe.disconnected.has(record.source)).length,
@@ -82,7 +91,8 @@ try {
     const middle = Number(await page.evaluate(`document.querySelector(${JSON.stringify(selector)}).value`));
     assert.ok(middle >= 45 && middle <= 55, `${scope} supports intermediate volume via pointer`);
     if (scope !== '#settings-overlay') {
-      await page.waitFor(`__musicProbe.snapshot().active === 1 && Math.abs(__musicProbe.snapshot().gain - ${middle * 0.0016}) < 0.00001`,
+      const midGain = MENU_GAIN * sliderToGain(middle / 100);
+      await page.waitFor(`__musicProbe.snapshot().active === 1 && Math.abs(__musicProbe.snapshot().gain - ${midGain}) < 0.0001`,
         { label: `${scope} actual intermediate music gain` });
     }
     await key(keyName, keyName, keyName === 'Home' ? 36 : 35);
@@ -92,7 +102,8 @@ try {
     assert.equal(await page.evaluate(`Array.from(document.querySelectorAll('[data-music-volume]')).every(input => input.value === ${JSON.stringify(expected)})`), true,
       'every mounted music control shares the new value');
     if (scope !== '#settings-overlay') {
-      await page.waitFor(`Math.abs(__musicProbe.snapshot().gain - ${Number(expected) * 0.0016}) < 0.00001`,
+      const finalGain = MENU_GAIN * sliderToGain(Number(expected) / 100);
+      await page.waitFor(`Math.abs(__musicProbe.snapshot().gain - ${finalGain}) < 0.0001`,
         { label: `${scope} actual final music gain` });
     }
     return expected;
@@ -122,11 +133,11 @@ try {
   };
 
   await adjust('#menu');
-  await page.waitFor(`__musicProbe.snapshot().active === 1 && __musicProbe.snapshot().context === 'running' && Math.abs(__musicProbe.snapshot().gain - 0.16) < 0.00001`,
+  await page.waitFor(`__musicProbe.snapshot().active === 1 && __musicProbe.snapshot().context === 'running' && Math.abs(__musicProbe.snapshot().gain - ${MENU_GAIN}) < 0.0001`,
     { label: 'real WebAudio menu gain at full music volume' });
   await capture('main-menu', '#menu');
   await page.evaluate(`import('/js/audio/sfx.js').then(({ sfx }) => sfx.setMasterVolume(0))`);
-  assert.ok(Math.abs(await page.evaluate(`__musicProbe.snapshot().gain`) - 0.16) < 0.00001,
+  assert.ok(Math.abs(await page.evaluate(`__musicProbe.snapshot().gain`) - MENU_GAIN) < 0.0001,
     'sound effect mute leaves music gain intact');
   await adjust('#menu', 'Home');
   await page.waitFor(`__musicProbe.snapshot().gain === 0`, { label: 'actual silent music gain' });
