@@ -61,10 +61,11 @@ function pickAim(u, api) {
   const d = u.data;
   const enemies = api.enemiesNear(u.x, u.y, u.z, C.maxRange + 15);
   const targets = enemies.filter(t => inRange(u, t));
+  const goal = api.objective(), activeZone = (goal.radius ?? 12) + 85;
   const works = api.structuresNear(u.x, u.z, C.maxRange)
-    .filter(s => s.stage < 3 && s.cells?.length)
+    .filter(s => s.stage < 3 && s.cells?.length && !(s.standard && s.line && s.line < goal.line))
     .map(s => ({ s, at: structureAim(api, s) }))
-    .filter(w => inRange(u, w.at));
+    .filter(w => inRange(u, w.at) && (!!(w.s.data?.turret || w.s.data?.gun) || flat(w.at, goal) <= activeZone));
   if (works.length && (!targets.length || (d.salvos ?? 0) % C.wallEvery === C.wallEvery - 1)) {
     const guns = works.filter(w => String(w.s.kind).includes('turret'));
     const pool = guns.length ? guns : works.sort((a, b) => flat(u, a.at) - flat(u, b.at)).slice(0, 6);
@@ -77,7 +78,6 @@ function pickAim(u, api) {
     if (score > bestScore) { bestScore = score; best = t; }
   }
   if (best) return { id: best.id, x: best.x, y: best.y, z: best.z };
-  const goal = api.objective();
   // With nobody and nothing to shell on the way, it walks up to its standoff before it opens on the post.
   return inRange(u, goal) && flat(u, goal) <= C.standoff + 6 ? { id: null, x: goal.x, y: goal.y, z: goal.z } : null;
 }

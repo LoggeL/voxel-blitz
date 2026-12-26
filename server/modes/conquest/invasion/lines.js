@@ -97,18 +97,23 @@ export class Lines {
     this.reclaiming = false;
   }
 
-  /** Navigation region: the front post, its spawns and everything the Choir can stand on in between. */
-  region(dimensions) {
-    const line = this.frontLine()?.def;
+  /** Navigation region: the goal line's post, its spawns, any active back/boss entry, and live units. */
+  region(dimensions, lineN = this.front) {
+    const line = (this.get(lineN) ?? this.frontLine())?.def;
     if (!line) return { x0: 0, z0: 0, x1: dimensions.sx, z1: dimensions.sz };
     let x0 = line.post.x - 60, x1 = line.post.x + 60;
     for (const rect of line.spawns ?? []) { x0 = Math.min(x0, rect.x - 16); x1 = Math.max(x1, rect.x + (rect.w ?? 0) + 16); }
     // Stragglers of the line that just fell stand further east.
-    const prior = this.get(this.front - 1)?.def;
+    const prior = this.get(line.n - 1)?.def;
     if (prior) for (const rect of prior.spawns ?? []) x1 = Math.max(x1, rect.x + (rect.w ?? 0) + 16);
+    // Keep any active boss/back entry covered across mid-wave front transitions.
+    const back = this.policy.units?.nav?.entry;
+    if (back) { x0 = Math.min(x0, back.x - 16); x1 = Math.max(x1, back.x + (back.w ?? 0) + 16); }
     // A slow unit (CATHEDRAL, ORGANIST) can be two lines behind the front: outside the field it would stick on the terrain.
     // Field guns never ask the way.
-    for (const u of this.policy.units?.units?.values() ?? []) if (u.alive && !u.def.static) x1 = Math.max(x1, u.x + 16);
+    for (const u of this.policy.units?.units?.values() ?? []) {
+      if (u.alive && !u.def.static) { x0 = Math.min(x0, u.x - 16); x1 = Math.max(x1, u.x + 16); }
+    }
     return { x0: Math.max(0, x0), z0: 0, x1: Math.min(dimensions.sx, x1), z1: dimensions.sz };
   }
 

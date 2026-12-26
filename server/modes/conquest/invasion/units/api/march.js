@@ -10,35 +10,71 @@ export function installMarch(kit) {
   const { system, engine, api, solidAt, structures, clearanceOf, wetAt, settle, topAt, step, headingFor, speedFactor, bars, hostiles, scanHeadroom } = kit;
 
   /**
+   * True when the body can rise from (x0, y0, z0) to `high` and glide horizontally to (x1, y1, z1)
+   * without clipping a blocking structure or solid wall — while ignoring disconnected roofs/bridges/canopies above.
+   */
+  function climbClear(x0, y0, z0, x1, y1, z1, clear) {
+    const high = Math.max(y0, y1) + 0.3, hy = Math.floor(high);
+    const sx0 = Math.floor(x0), sz0 = Math.floor(z0);
+    for (let y = Math.floor(y0 + 0.01) + clear; y < hy + clear; y++) {
+      if (solidAt(sx0, y, sz0)) return false;
+    }
+    const dx = x1 - x0, dz = z1 - z0, dist = Math.hypot(dx, dz) || 1;
+    for (let t = 0.3; t <= dist; t += 0.35) {
+      const px = x0 + dx / dist * t, pz = z0 + dz / dist * t;
+      if (structures().blockingAt(px, pz)) return false;
+      const cx = Math.floor(px), cz = Math.floor(pz);
+      for (let k = 0; k < clear; k++) if (solidAt(cx, hy + k, cz)) return false;
+    }
+    return true;
+  }
+
+  /**
    * A body that has not got anywhere for 3 s while marching is wedged (a ledge the field
-   * cut a corner over, a crater): it scrambles to a cheaper spot nearby, at most 3 m up,
+   * cut a corner over, a crater, rubble): it scrambles to a cheaper spot nearby, at most 3 m up,
    * never across a structure or into water. True when the scramble started.
    */
-  function scramble(u, dt) {
-    const s = u.data._wedge ??= { x: u.x, z: u.z, t: 0 };
-    if ((u.x - s.x) ** 2 + (u.z - s.z) ** 2 > 2.25) { s.x = u.x; s.z = u.z; s.t = 0; return false; }
+  function scramble(u, dt, field = system.nav.field(u.def.nav)) {
+    const here = field ? field.index(u.x, u.z) : -1;
+    const ownCost = here < 0 ? Infinity : field.cost[here];
+    const s = u.data._wedge ??= { x: u.x, z: u.z, t: 0, tries: 0, best: ownCost };
+    const madeProgress = ownCost < s.best - 8 || (u.x - s.x) ** 2 + (u.z - s.z) ** 2 > 6.25;
+    if (madeProgress) { s.x = u.x; s.z = u.z; s.t = 0; s.tries = 0; s.best = ownCost; return false; }
+    if (ownCost < s.best) s.best = ownCost;
     if ((s.t += dt) < 3) return false;
     s.t = 1.5;
-    const field = system.nav.field(u.def.nav);
+    s.tries++;
     if (!field) return false;
-    const here = field.index(u.x, u.z);
-    let bestCost = here < 0 ? Infinity : field.cost[here], best = null;
+    let bestCost = ownCost, best = null;
     const clear = clearanceOf(u), base = Math.floor(u.y + 0.01);
-    for (let r = 1.5; r <= 4.5 + u.def.radius && !best; r += 1) {
+    const maxR = (ownCost >= 1e8 || s.tries >= 2 ? 6.5 : 4.5) + u.def.radius;
+    for (let r = 1.5; r <= maxR && !best; r += 1) {
       for (let k = 0; k < 12; k++) {
         const dx = Math.cos(k / 6 * Math.PI), dz = Math.sin(k / 6 * Math.PI);
         const x = u.x + dx * r, z = u.z + dz * r, id = field.index(x, z);
         if (id < 0 || !(field.cost[id] < bestCost)) continue;
         const floor = findFloor(solidAt, Math.floor(x), Math.floor(z), base, 3, 6, clear);
         if (floor < 0 || wetAt(x, floor, z)) continue;
-        let open = true;
-        for (let t = 0.3; t <= r && open; t += 0.3) {
-          const px = u.x + dx * t, pz = u.z + dz * t;
-          if (structures().blockingAt(px, pz) || topAt(px, pz, u.y + 3.2 + scanHeadroom) > u.y + 3.2) open = false;
-        }
-        if (!open) continue;
+        if (!climbClear(u.x, u.y, u.z, x, floor, z, clear)) continue;
         bestCost = field.cost[id];
         best = [x, floor, z];
+      }
+    }
+    // Second try in a tight pocket where every nearby reachable cell is lateral (slightly higher cost):
+    // hop sideways onto open ground so the unit can go around the obstacle instead of freezing forever.
+    if (!best && s.tries >= 2 && ownCost < 1e8) {
+      let sideCost = ownCost + 25;
+      for (let r = 2.5; r <= maxR && !best; r += 1) {
+        for (let k = 0; k < 12; k++) {
+          const dx = Math.cos(k / 6 * Math.PI), dz = Math.sin(k / 6 * Math.PI);
+          const x = u.x + dx * r, z = u.z + dz * r, id = field.index(x, z);
+          if (id < 0 || !(field.cost[id] < sideCost)) continue;
+          const floor = findFloor(solidAt, Math.floor(x), Math.floor(z), base, 3, 6, clear);
+          if (floor < 0 || wetAt(x, floor, z)) continue;
+          if (!climbClear(u.x, u.y, u.z, x, floor, z, clear)) continue;
+          sideCost = field.cost[id];
+          best = [x, floor, z];
+        }
       }
     }
     if (!best) return false;
@@ -63,8 +99,8 @@ export function installMarch(kit) {
    * (the next 2 m cell flips between its eight neighbours), low-passed, and left alone while it is within a few
    * degrees. Returns the share of its speed it makes while it is still coming round.
    */
-  function steer(u, dt, tx, tz) {
-    const field = system.nav.field(u.def.nav), reach = 6 + u.def.radius * 2;
+  function steer(u, dt, tx, tz, field = system.nav.field(u.def.nav)) {
+    const reach = 6 + u.def.radius * 2;
     let px = tx, pz = tz;
     for (let k = 0; field && k < 12 && Math.hypot(px - u.x, pz - u.z) < reach; k++) {
       const i = field.index(px, pz), n = i < 0 ? null : field.next(px, field.height[i], pz);
@@ -91,10 +127,31 @@ export function installMarch(kit) {
     if (d < 0.3) return null;
     // The share of the push that lies across the way.
     const k = (squad.px * -dz + squad.pz * dx) / d, x = u.x + dx / d * 2 - dz / d * 2 * k, z = u.z + dz / d * 2 + dx / d * 2 * k;
-    const id = Math.abs(k) < 0.1 ? -1 : field.index(x, z);
+    const id = Math.abs(k) < 0.1 ? -1 : field.index(x, z), here = field.index(u.x, u.z);
     if (id < 0 || !(field.cost[id] < 1e8) || Math.abs(field.height[id] - u.y) > 1.2 || structures().blockingAt(x, z)) return null;
+    // Never shove a squad member laterally into a deep pit/crater or water off a narrow lane or bridge.
+    if (here >= 0 && field.cost[here] < 1e8 && field.cost[id] > field.cost[here] + 25) return null;
+    if (!field.cls.wade && wetAt(x, field.height[id], z)) return null;
     side.x = x; side.z = z;
     return side;
+  }
+
+  /** Pick a safe lateral sidestep direction (+1 or -1), preferring lower flow-field cost and avoiding drops/water. */
+  function detourSide(u, field, dx, dz, d) {
+    const fallback = (u.n + Math.floor(engine.now / 2500)) & 1 ? 1 : -1;
+    if (!field) return fallback;
+    const reach = Math.max(2, u.def.radius + 1.2);
+    const lx = u.x - dz / d * reach, lz = u.z + dx / d * reach;
+    const rx = u.x + dz / d * reach, rz = u.z - dx / d * reach;
+    const li = field.index(lx, lz), ri = field.index(rx, rz);
+    const ok = (id, x, z) => id >= 0 && field.cost[id] < 1e8 && Math.abs(field.height[id] - u.y) <= field.cls.stepUp + 1 && (field.cls.wade || !wetAt(x, field.height[id], z));
+    const lOk = ok(li, lx, lz), rOk = ok(ri, rx, rz);
+    if (!lOk && !rOk) return 0;
+    if (lOk && !rOk) return 1;
+    if (rOk && !lOk) return -1;
+    if (field.cost[li] < field.cost[ri] - 2) return 1;
+    if (field.cost[ri] < field.cost[li] - 2) return -1;
+    return fallback;
   }
 
   /**
@@ -122,16 +179,16 @@ export function installMarch(kit) {
     /** The light work this unit was sent to tear down, or null. */
     wreckTarget: u => (u.data.wreck && engine.now < u.data.wreck.until ? structures().get(u.data.wreck.id) : null),
 
-    advance(u, dt, { speed = u.def.speed, stopRange = null } = {}) {
+    advance(u, dt, { speed = u.def.speed, stopRange = null, field: customField = null, goal: customGoal = null } = {}) {
       if (u.motion) return { status: 'moving', structure: null };
-      if (u.data.wreck) {
+      if (!customField && !customGoal && u.data.wreck) {
         const wrecking = wreckStep(u, dt, speed);
         if (wrecking) return wrecking;
       }
       speed *= speedFactor(u);
-      const goal = api.objective();
-      const stop = stopRange ?? goal.radius * 0.5;
-      const squad = u.squad;
+      const goal = customGoal ?? api.objective();
+      const stop = stopRange ?? (goal.radius ?? 12) * 0.5;
+      const squad = customField || customGoal ? null : u.squad;
       if (squad?.hold || (Math.hypot(u.x - goal.x, u.z - goal.z) <= stop && Math.abs(u.y - goal.y) < 8)) {
         const x0 = u.x, z0 = u.z;
         step(u, dt, 0, 0, speed);
@@ -139,7 +196,12 @@ export function installMarch(kit) {
         return { status: 'arrived', structure: null };
       }
       let tx = goal.x, tz = goal.z;
-      const field = system.nav.field(u.def.nav), next = field?.next(u.x, u.y, u.z);
+      const field = customField ?? system.nav.field(u.def.nav);
+      if (!customField) {
+        const idx = field ? field.index(u.x, u.z) : -1;
+        if (!field || idx < 0 || field.cost[idx] >= 1e9) system.nav.ensureCovers(u.x, u.z, u.def.nav);
+      }
+      const next = field?.next(u.x, u.y, u.z);
       if (next && !next.arrived) {
         tx = next.x; tz = next.z;
         if (squad && (squad.px || squad.pz)) {
@@ -160,21 +222,21 @@ export function installMarch(kit) {
           return { status: 'blocked', structure: s };
         }
       }
-      if (u.def.nav !== 'giant' && speed > 1 && scramble(u, dt)) return { status: 'moving', structure: null };
-      if (u.def.turnRate) speed *= steer(u, dt, tx, tz);
+      if (u.def.nav !== 'giant' && speed > 1 && scramble(u, dt, field)) return { status: 'moving', structure: null };
+      if (u.def.turnRate) speed *= steer(u, dt, tx, tz, field);
       else api.face(u, tx, tz, 8, dt);
       const x0 = u.x, z0 = u.z;
       let moved = step(u, dt, dx, dz, speed);
       // A few centimetres of slide along a ledge is not headway.
       if (!moved || (u.x - x0) * dx + (u.z - z0) * dz < 0.2 * Math.min(speed * dt, d) * d) {
-        // Wedged: sidestep for a moment, giants break what is in the way.
+        // Wedged: sidestep toward the safer/lower-cost side (never off a narrow bridge/ramp), giants break what is in the way.
         u.data._stuck = (u.data._stuck ?? 0) + dt;
         if (u.def.nav === 'giant' && u.data._stuck > 0.5) {
           u.data._stuck = 0;
           api.breakTerrain(u.x + dx / d * (r + 1), u.y + 1.5, u.z + dz / d * (r + 1), 2.5);
         } else if (u.data._stuck > 0.6) {
-          const side = (u.n + Math.floor(engine.now / 2500)) & 1 ? 1 : -1;
-          moved = step(u, dt, -dz * side, dx * side, speed);
+          const pick = detourSide(u, field, dx, dz, d);
+          if (pick) moved = step(u, dt, -dz * pick, dx * pick, speed);
         }
       } else u.data._stuck = 0;
       return { status: moved ? 'moving' : 'blocked', structure: null };

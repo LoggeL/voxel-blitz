@@ -43,7 +43,8 @@ export class UnitSystem {
       solid: Object.assign((x, y, z) => this.engine.solidAt(x, y, z), { columns: () => this.engine.solidAt.columns?.() ?? null }),
       blockAt: (x, y, z) => this.engine.world.getBlock(x, y, z),
       structures: () => policy.structures ?? null,
-      cover: cls => this._walkedFrom(cls),
+      size: () => this.engine.world?.dimensions ?? null,
+      cover: (cls, goal) => this._walkedFrom(cls, goal),
     });
     // Read the map's columns now, with the room, and not in the first wave.
     this.engine.solidAt?.columns?.();
@@ -55,15 +56,19 @@ export class UnitSystem {
 
   get now() { return this.engine.now; }
   get aliveCount() { return this.units.size; }
-  /** Where the front's flow field of a nav class is asked from: the ways in, and the units of that class. */
-  _walkedFrom(cls) {
-    const points = [], line = this.policy.lines?.frontLine?.()?.def, back = this.nav.entry;
+  /** Where a flow field of a nav class is asked from: the goal line's ways in, any back entry, and live units of that class. */
+  _walkedFrom(cls, goal = null) {
+    const points = [];
+    const line = (goal?.line ? this.policy.lines?.get?.(goal.line)?.def : null) ?? this.policy.lines?.frontLine?.()?.def;
+    const back = this.nav.entry;
     for (const { x, z, w = 0, d = 0 } of line?.spawns ?? []) {
       for (const i of [0, 0.5, 1]) for (const j of [0, 0.5, 1]) points.push({ x: x + w * i, z: z + d * j });
     }
     // Without a way in there is nothing to end at.
     if (!points.length) return null;
-    if (back && (cls === 'giant' || cls === 'heavy')) points.push({ x: back.x + (back.w ?? 0) / 2, z: back.z + (back.d ?? 0) / 2 });
+    // Cover `back` for heavy/giant (bossEntry), and for every class when a shut fabricator routes all units through backEntry.
+    // Minions spawned by bosses far behind the front are also covered via live-unit points and ensureCovers().
+    if (back && (this.nav.entryAll || cls === 'giant' || cls === 'heavy')) points.push({ x: back.x + (back.w ?? 0) / 2, z: back.z + (back.d ?? 0) / 2 });
     for (const u of this.units.values()) if (u.alive && u.def.nav === cls && !u.def.static) points.push(u);
     return points;
   }
@@ -94,6 +99,7 @@ export class UnitSystem {
     this.errors = 0;
     this.lastError = null;
     this.nav.reset();
+    this.stragglers.reset();
     this.squads.reset();
   }
 

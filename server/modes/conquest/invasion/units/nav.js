@@ -365,7 +365,21 @@ export class FlowField {
     }
     if (best < 0) {
       // No way on from where the body stands in the cell: the cell's own column has one.
-      if (own < UNREACHED && this.height[id] <= feet + this.cls.stepUp) return Math.hypot(ox + 0.5 - x, oz + 0.5 - z) > 0.3 ? { x: ox + 0.5, z: oz + 0.5, cost: bestCost } : null;
+      if (own < UNREACHED && this.height[id] <= feet + this.cls.stepUp) {
+        if (Math.hypot(ox + 0.5 - x, oz + 0.5 - z) > 0.3) return { x: ox + 0.5, z: oz + 0.5, cost: bestCost };
+        // Already at the cell centre (e.g. facing a rubble heap the field climbed via SCRAMBLE_UP,
+        // or a pinched corner): still point at the cheapest lower-cost neighbour so advance() and
+        // scramble() stay on the path instead of walking blindly toward the goal.
+        for (const [dx, dz] of NEIGHBOURS) {
+          const ni = i + dx, nj = j + dz;
+          if (ni < 0 || nj < 0 || ni >= this.w || nj >= this.d) continue;
+          const nid = nj * this.w + ni, c = this.cost[nid];
+          if (c < bestCost && this.height[nid] <= feet + SCRAMBLE_UP + 1) { bestCost = c; best = nid; }
+        }
+        if (best < 0) return null;
+        const [cx, cz] = this.centre(best);
+        return { x: cx + 0.5, z: cz + 0.5, cost: bestCost };
+      }
       if (own < UNREACHED) {
         // The cell's own column is up on a ledge: back to the cheapest cell on the body's level.
         let back = -1, least = Infinity;
@@ -388,8 +402,16 @@ export class FlowField {
         if (c < bestCost) { bestCost = c; best = nj * this.w + ni; }
       }
       if (best < 0) {
-        if (!this.done) this.short = true;
-        return null;
+        if (!this.done) { this.short = true; return null; }
+        // The field is finished and the body landed in a deeper crater/pocket: widen the search to rescue it.
+        for (let dj = -5; dj <= 5; dj++) for (let di = -5; di <= 5; di++) {
+          if (Math.abs(di) <= 2 && Math.abs(dj) <= 2) continue;
+          const ni = i + di, nj = j + dj;
+          if (ni < 0 || nj < 0 || ni >= this.w || nj >= this.d) continue;
+          const c = this.cost[nj * this.w + ni];
+          if (c < bestCost) { bestCost = c; best = nj * this.w + ni; }
+        }
+        if (best < 0) return null;
       }
     }
     const [cx, cz] = this.centre(best);
@@ -418,8 +440,14 @@ export class NavSystem {
     this.fields = new Map();   // cls -> { ready, building, key }
     this.region = null;
     this.goal = null;
-    /** A further way in the heavy classes have to be led from (the back of the map: director.js), or null. */
+    /** Pre-built fields for an upcoming goal (during a line fallback window) so switching never leaves units blind. */
+    this.nextFields = new Map();
+    this.nextRegion = null;
+    this.nextGoal = null;
+    /** A further way in the Choir may be led from (the back of the map / shut side: director.js), or null. */
     this.entry = null;
+    /** True when all nav classes (not just heavy/giant) spawn at `entry` (shut-fabricator backEntry). */
+    this.entryAll = false;
     this.epoch = 0;
     this.serial = 0;
     this.terrainAt = 0;
@@ -427,19 +455,94 @@ export class NavSystem {
     this.rebuilds = 0;
   }
 
-  /** Point every field at a new goal; fields for the old goal are dropped. */
+  _sameGoal(a, b) {
+    return !!a && !!b && a.line === b.line && a.x === b.x && a.z === b.z;
+  }
+
+  _coversRegion(outer, inner) {
+    return !!outer && !!inner && outer.x0 <= inner.x0 && outer.z0 <= inner.z0 && outer.x1 >= inner.x1 && outer.z1 >= inner.z1;
+  }
+
+  /** Pre-build fields for an upcoming goal while the current goal's fields continue serving. */
+  prepare(region, goal) {
+    if (!goal || !region) return;
+    if (!this._sameGoal(this.nextGoal, goal)) {
+      this.nextGoal = goal;
+      this.nextRegion = { ...region };
+      this.nextFields.clear();
+      return;
+    }
+    if (!this._coversRegion(this.nextRegion, region)) {
+      this.nextRegion = {
+        x0: Math.min(this.nextRegion.x0, region.x0), z0: Math.min(this.nextRegion.z0, region.z0),
+        x1: Math.max(this.nextRegion.x1, region.x1), z1: Math.max(this.nextRegion.z1, region.z1),
+      };
+      this.nextFields.clear();
+    }
+  }
+
+  /** Point every field at a new goal; promotes any pre-built fields for that goal instead of leaving units blind. */
   configure(region, goal) {
     this.region = region;
     this.goal = goal;
     this.epoch++;
-    this.fields.clear();
+    const key = this._key(), structVer = this.deps.structures()?.version ?? 0;
+    if (this._sameGoal(this.nextGoal, goal) && this.nextFields.size) {
+      const fits = this._coversRegion(this.nextRegion, region);
+      const promoted = new Map();
+      for (const [cls, e] of this.nextFields) {
+        if (!e.ready && !e.building) continue;
+        const ok = fits && e.structVer === structVer && !e.stale;
+        promoted.set(cls, {
+          ready: e.ready,
+          // Keep an in-flight prebuild going when `ready` isn't finished yet (it can refresh after it lands).
+          building: ok || !e.ready ? e.building : null,
+          key: ok ? key : null,
+          serial: ++this.serial,
+          stale: !ok,
+          urgent: false,
+        });
+      }
+      this.fields = promoted;
+    } else {
+      this.fields.clear();
+    }
+    this.nextGoal = null;
+    this.nextRegion = null;
+    this.nextFields.clear();
   }
 
-  markDirty() { this.epoch++; }
+  markDirty() {
+    this.epoch++;
+    for (const e of this.nextFields.values()) e.stale = true;
+  }
+
+  /** Ensure `region` and class `cls` cover a live unit at `(x, z)` so no unit stays stranded OOB or past a short limit. */
+  ensureCovers(x, z, cls = null) {
+    if (!this.region || !this.goal || !Number.isFinite(x) || !Number.isFinite(z)) return;
+    const size = this.deps.size?.(), sx = size?.sx ?? Infinity;
+    if ((x < this.region.x0 + 2 && this.region.x0 > 0) || (x > this.region.x1 - 2 && this.region.x1 < sx)) {
+      this.region = {
+        x0: Math.max(0, Math.min(this.region.x0, Math.floor(x) - 32)),
+        z0: this.region.z0,
+        x1: Math.min(sx, Math.max(this.region.x1, Math.ceil(x) + 32)),
+        z1: this.region.z1,
+      };
+      this.markDirty();
+    }
+    if (!cls || !NAV_CLASSES[cls]) return;
+    const e = this.fields.get(cls);
+    if (!e) return;
+    const key = this._key(), f = e.ready;
+    if (!f) { e.urgent = true; return; }
+    const id = f.index(x, z);
+    if (id < 0) { e.urgent = true; return; }
+    if (f.cost[id] >= UNREACHED && (!f.done || e.stale || e.key !== key)) e.urgent = true;
+  }
 
   field(cls) {
     let entry = this.fields.get(cls);
-    if (!entry) this.fields.set(cls, entry = { ready: null, building: null, key: null, serial: 0, stale: false });
+    if (!entry) this.fields.set(cls, entry = { ready: null, building: null, key: null, serial: 0, stale: false, urgent: false });
     return entry.ready;
   }
 
@@ -455,6 +558,7 @@ export class NavSystem {
     for (const entry of this.fields.values()) if (!entry.stale) open++;
     if (!journal?.length || !size || journal[0] > since + 1) {
       for (const entry of this.fields.values()) entry.stale = true;
+      for (const entry of this.nextFields.values()) entry.stale = true;
       return;
     }
     const { sx, sz } = size, layer = sx * sz;
@@ -470,6 +574,14 @@ export class NavSystem {
         entry.stale = true;
         open--;
       }
+      for (const entry of this.nextFields.values()) {
+        if (entry.stale) continue;
+        const field = entry.ready ?? entry.building, id = field ? field.index(x, z) : -1;
+        if (id < 0) continue;
+        const h = field.height[id], { clear, stepUp } = field.cls;
+        if (h >= 0 ? y < h - 1 - stepUp || y > h + clear + stepUp : !field.done && !field.beside(id)) continue;
+        entry.stale = true;
+      }
     }
   }
 
@@ -481,32 +593,69 @@ export class NavSystem {
       this.terrainAt = now + this.terrainMs;
     }
     const key = this._key();
-    // A class without any field comes first, then the field under construction, then the stalest.
-    let entry = null, cls = null, best = Infinity;
+    // Priority: classes with no field yet, then classes with a stranded/OOB unit (`urgent`),
+    // then short-field expansions, then in-flight builds, then the stalest class.
+    let entry = null, cls = null, best = Infinity, extendShort = false;
     for (const [name, e] of this.fields) {
       if (!NAV_CLASSES[name]) continue;
-      // Someone stands beyond a field's end: take it to the end of the region, as it is.
-      if (e.ready?.short && !e.ready.done) {
-        e.ready.limit = Infinity;
-        e.ready.step(this.refreshBudget);
-        return;
-      }
-      if (!e.building && e.key === key && !e.stale) continue;
-      const rank = !e.ready ? (e.building ? -2e9 : -1e9) : e.building ? -1 : e.serial;
-      if (rank < best) { best = rank; entry = e; cls = name; }
+      const needRebuild = !!e.building || e.key !== key || e.stale;
+      const needShort = !needRebuild && !!e.ready?.short && !e.ready.done;
+      if (!needRebuild && !needShort) { e.urgent = false; continue; }
+      const rank = !e.ready ? (e.building ? -2e9 : -1e9)
+        : e.urgent ? (e.building ? -6e8 : -5e8)
+        : needShort ? -2
+        : e.building ? -1
+        : e.serial;
+      if (rank < best) { best = rank; entry = e; cls = name; extendShort = needShort; }
     }
-    if (!entry) return;
+    if (!entry) {
+      this._stepPrepared();
+      return;
+    }
+    // During a fallback hold, every active class already has a serving field for the fallen post:
+    // prioritize building any missing field for the upcoming front so switching has zero blind gap.
+    if (entry.ready && !entry.urgent && this.nextGoal && this._stepPrepared(true)) return;
+    if (extendShort) {
+      entry.ready.limit = Infinity;
+      if (entry.ready.step(entry.urgent ? this.budget : this.refreshBudget)) entry.urgent = false;
+      return;
+    }
     if (!entry.building) {
-      entry.building = new FlowField(this.deps, cls, this.region, this.goal, this.deps.cover?.(cls));
+      entry.building = new FlowField(this.deps, cls, this.region, this.goal, this.deps.cover?.(cls, this.goal));
       entry.key = key;
       entry.stale = false;
       this.rebuilds++;
       entry.serial = ++this.serial;
     }
-    if (entry.building.step(entry.ready ? this.refreshBudget : this.budget)) {
+    if (entry.building.step(!entry.ready || entry.urgent ? this.budget : this.refreshBudget)) {
       entry.ready = entry.building;
       entry.building = null;
+      entry.urgent = false;
     }
+  }
+
+  /** Pre-build one active class for `nextGoal`. With `missingOnly`, only advances classes that have no `ready` next-field yet. */
+  _stepPrepared(missingOnly = false) {
+    if (!this.nextGoal || !this.nextRegion) return false;
+    const structVer = this.deps.structures()?.version ?? 0;
+    for (const name of this.fields.keys()) {
+      if (!NAV_CLASSES[name]) continue;
+      let e = this.nextFields.get(name);
+      if (!e) this.nextFields.set(name, e = { ready: null, building: null, structVer: -1, stale: false });
+      if (missingOnly && e.ready) continue;
+      if (!e.building && e.ready && e.structVer === structVer && !e.stale) continue;
+      if (!e.building) {
+        e.building = new FlowField(this.deps, name, this.nextRegion, this.nextGoal, this.deps.cover?.(name, this.nextGoal));
+        e.structVer = structVer;
+        e.stale = false;
+      }
+      if (e.building.step(e.ready ? this.refreshBudget : Math.max(this.refreshBudget, this.budget >> 1))) {
+        e.ready = e.building;
+        e.building = null;
+      }
+      return true;
+    }
+    return false;
   }
 
   /** True when every requested field exists and none is being rebuilt. */
