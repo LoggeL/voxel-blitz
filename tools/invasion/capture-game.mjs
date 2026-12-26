@@ -219,7 +219,18 @@ function createRunner(page, options) {
     const deadline = Date.now() + 60_000;
     while (Date.now() < deadline) {
       if ((await stats()).alive) return;
-      await page.evaluate(`(() => { const b = document.querySelector('.cq-deploy-button'); if (b && b.offsetParent !== null) b.click(); })()`);
+      // Check the actual hit target before auto-deploy can hide a blocked button.
+      const point = await page.evaluate(`(() => {
+        const b = document.querySelector('.cq-deploy-button');
+        if (!b || b.disabled || !b.offsetWidth) return null;
+        b.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+        const r = b.getBoundingClientRect();
+        const x = r.left + r.width / 2, y = r.top + r.height / 2;
+        const hit = document.elementFromPoint(x, y);
+        if (!b.contains(hit)) throw new Error('DEPLOY blocked by ' + (hit?.className || hit?.tagName || 'viewport'));
+        return { x, y };
+      })()`);
+      if (point) await clickAt(point);
       await sleepDraining(900);
     }
     throw new Error('the soldier did not deploy within 60 s');

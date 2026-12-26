@@ -899,7 +899,8 @@ html:not(.vb-touch-mode) .cq-spawn-seats:has(> :nth-child(5)) .cq-spawn-seat:not
   /* Beside the map, as high as it, with DEPLOY under them. */
   .cq-deploy[data-belt="true"] .cq-deploy-spawns { position: absolute; top: 0; right: 0; bottom: 64px; width: 396px; max-height: none; }
   .cq-deploy[data-belt="true"] .cq-spawn-grid { grid-template-columns: 1fr 1fr; }
-  .cq-deploy[data-belt="true"] .cq-deploy-foot { grid-row: 2; grid-column: 1; }
+  /* The positioned map column spans this cell, including the space reserved for DEPLOY. */
+  .cq-deploy[data-belt="true"] .cq-deploy-foot { grid-row: 2; grid-column: 1; z-index: 1; }
   .cq-deploy[data-belt="true"] .cq-deploy-button { width: 396px; }
   .cq-deploy[data-belt="true"] .cq-deploy-kits[data-tab="vehicles"] .cq-kit-info { min-height: 15px; margin-right: 0; padding-top: 4px; }
 }
