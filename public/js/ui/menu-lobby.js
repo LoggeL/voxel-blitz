@@ -464,7 +464,8 @@ export class MenuLobbyController {
       actionsRow,
       'lobby-waiting-hint',
     );
-    waitingHint.textContent = 'WAITING FOR HOST TO LAUNCH MATCH';
+    waitingHint.setAttribute('role', 'status');
+    waitingHint.setAttribute('aria-atomic', 'true');
     waitingHint.style.display = 'none';
 
     // Copy and launch messages live in the always-visible action bar.
@@ -585,7 +586,12 @@ export class MenuLobbyController {
       && (gameMode !== 'duel' || totalHumans === 2);
 
     dom.roster.update(state);
-    const selfReady = !!humans.find(member => String(member.id) === String(state.selfId))?.ready;
+    const self = humans.find(member => String(member.id) === String(state.selfId));
+    const selfReady = !!self?.ready;
+    const needsReady = !!self && !selfReady && state.phase !== 'live';
+    const last = needsReady && totalHumans > 1 && readyHumans === totalHumans - 1;
+    dom.readyBtn.classList.toggle('needs-ready', needsReady);
+    dom.readyBtn.classList.toggle('last-to-ready', last);
     dom.readyBtn.classList.toggle('is-ready', selfReady);
     dom.readyBtn.setAttribute('aria-pressed', String(selfReady));
     dom.readyBtn.textContent = selfReady ? 'CANCEL READY' : 'MARK READY';
@@ -606,11 +612,16 @@ export class MenuLobbyController {
         dom.startBtn.setAttribute('aria-disabled', allHumansReady ? 'false' : 'true');
         dom.startBtn.title = allHumansReady ? 'Launch Match' : 'All human players must be ready';
       }
-      if (dom.waitingHint) dom.waitingHint.style.display = 'none';
     } else {
       if (dom.startBtn) dom.startBtn.style.display = 'none';
-      if (dom.waitingHint) dom.waitingHint.style.display = 'block';
     }
+    // Keep the reminder separate from copy, launch and connection feedback.
+    const hint = needsReady ? (last ? 'WAITING ON YOU' : 'YOU’RE NOT READY')
+      : isHost ? '' : allHumansReady ? 'WAITING FOR HOST' : `${readyHumans}/${totalHumans} READY`;
+    dom.waitingHint.classList.toggle('needs-ready', needsReady);
+    dom.waitingHint.classList.toggle('last-to-ready', last);
+    dom.waitingHint.style.display = hint ? 'block' : 'none';
+    if (dom.waitingHint.textContent !== hint) dom.waitingHint.textContent = hint;
   }
 
   /** Esc is easy to hit by accident, so the first press only asks. */

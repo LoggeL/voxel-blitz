@@ -35,8 +35,13 @@ try {
   assert.deepEqual(await guest.page.evaluate(`[...document.querySelectorAll('.vb-bot-difficulty-label')].map(node=>node.textContent)`), ['Hard','Normal','Easy']);
   await page.evaluate(`document.getElementById('lobby-ready-btn').click()`);
   await page.waitFor(`document.getElementById('lobby-ready-btn').getAttribute('aria-pressed')==='true'`);
+  await guest.page.waitFor(`document.querySelector('#lobby-ready-btn.last-to-ready') &&
+    document.getElementById('lobby-waiting-hint').textContent === 'WAITING ON YOU'`);
+  assert.equal(await page.evaluate(`!!document.querySelector('#lobby-ready-btn.needs-ready')`), false);
   await set('[data-bot-id="bot-2"]', 'hard');
   await page.waitFor(`document.getElementById('lobby-ready-btn').getAttribute('aria-pressed')==='false'`);
+  await guest.page.waitFor(`document.querySelector('#lobby-ready-btn.needs-ready:not(.last-to-ready)')`);
+  assert.equal(await page.evaluate(`!!document.querySelector('#lobby-ready-btn.needs-ready')`), true);
   await set('#map-select', 'canyon');
   await page.waitFor(`window.rosters.at(-1).map === 'canyon'`);
   assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('.vb-bot-difficulty')].map(node=>node.value)`), ['hard','normal','hard']);
@@ -54,6 +59,8 @@ try {
   await page.evaluate(`document.getElementById('lobby-ready-btn').click()`);
   await guest.page.evaluate(`document.getElementById('lobby-ready-btn').click()`);
   await page.waitFor(`!document.getElementById('lobby-start-btn').disabled`);
+  await guest.page.waitFor(`!document.querySelector('#lobby-ready-btn.needs-ready') &&
+    document.getElementById('lobby-waiting-hint').textContent === 'WAITING FOR HOST'`);
   await page.evaluate(`document.getElementById('lobby-start-btn').click()`);
   await page.waitFor(`window.__vb?.stats?.running`,{timeoutMs:30000});
   const started = await page.evaluate(`window.rosters.findLast(frame=>frame.phase==='live').members.filter(row=>row.bot).map(row=>row.difficulty)`);

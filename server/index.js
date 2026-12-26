@@ -13,6 +13,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { staticHandler, setBuildInfo } from './static.js';
 import { buildInfo } from './version.js';
 import { LobbyManager } from './lobby.js';
+import { updateGate } from './update-gate.js';
 import { ServerDiagnostics } from './diagnostics.js';
 import { createMapState, getMapDimensions } from '../shared/worlddata.js';
 import { MAP_IDS } from '../shared/modes.js';
@@ -334,11 +335,17 @@ async function main() {
   server.keepAliveTimeout = 65_000;
   server.headersTimeout = 66_000;
 
+  const updates = updateGate(process.env.VB_UPDATE_SOCKET,
+    () => shuttingDown || manager.rooms.size > 0 || wss.clients.size > 0);
   const wss = new WebSocketServer({
     server,
     maxPayload: MAX_MESSAGE_BYTES,
     perMessageDeflate: COMPRESSION,
     verifyClient: (info, accept) => {
+      if (updates.draining()) {
+        accept(false, 503, 'Server updating, retry shortly');
+        return;
+      }
       // Browser sockets share account cookies, so only our own page may open
       // them. Headless protocol clients without an Origin remain supported.
       const origin = info.req.headers.origin;
@@ -793,6 +800,7 @@ async function main() {
   const shutdown = async (sig) => {
     if (shuttingDown) return;
     shuttingDown = true;
+    updates.close();
     clearTimeout(secondaryWarmTimer);
     clearTimeout(postListenWarmTimer);
     console.log(`\n[voxel-blitz] ${sig} received, shutting down`);

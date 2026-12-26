@@ -175,6 +175,30 @@
 #lobby #lobby-status { display: block; order: 1; flex: 1 1 0; min-width: 0; min-height: 0; margin: 0; font: 600 12px/1.4 'Helvetica Neue',Arial,sans-serif; letter-spacing: .08em; overflow-wrap: anywhere; }
 #lobby .vb-lobby-waiting-hint { order: 2; flex: 0 1 auto; margin: 0; }
 #lobby .vb-lobby-actions .vb-btn-ready { order: 3; }
+/* The next action stays amber until the server confirms the player's choice. */
+#lobby .vb-lobby-actions .vb-btn-ready.needs-ready {
+  position: relative; overflow: hidden; color: #171103; border-color: #ffe294;
+  background: linear-gradient(115deg,#ffd763,#ffa717); box-shadow: inset 0 -4px 0 #7a4a0055;
+}
+#lobby .vb-lobby-actions .vb-btn-ready.is-ready { color: #a4e88a; background: #102719; border-color: #68ad51; box-shadow: none; }
+#lobby .vb-lobby-waiting-hint.needs-ready {
+  color: #ffd05f; padding: 0; border: 0; background: none;
+  font: 800 13px/1.2 'Helvetica Neue',Arial,sans-serif; letter-spacing: .06em;
+}
+#lobby .vb-lobby-waiting-hint.last-to-ready { color: #ff9774; }
+#lobby .vb-lobby-actions .vb-btn-ready.last-to-ready { background: linear-gradient(115deg,#ffdf72,#ff822d); }
+@media (prefers-reduced-motion: no-preference) {
+  #lobby .vb-btn-ready.needs-ready::after {
+    content: ''; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(110deg, transparent 30%, #fff9 50%, transparent 70%);
+    animation: vb-ready-sweep 4s ease-in-out infinite;
+  }
+  #lobby .vb-btn-ready.last-to-ready::after { animation-duration: 2s; }
+  @keyframes vb-ready-sweep {
+    0% { transform: translateX(-100%); }
+    40%,100% { transform: translateX(100%); }
+  }
+}
 #lobby .vb-lobby-actions .vb-btn-start { order: 4; width: 28%; min-width: 220px; box-shadow: inset 0 2px 0 #ffffff6e, inset 0 -4px 0 #7a4a0066; }
 
 @media (max-width: 1200px) {
