@@ -375,9 +375,24 @@ export class UnitSystem {
     return rows;
   }
 
+  /** Serialize one boss/bar/miniboss unit for the HUD snapshot. */
+  _bossEntry(u, withId = false) {
+    const snap = {
+      ...(withId ? { id: u.n, type: u.type, ...(u.data?.bossTag ? { tag: u.data.bossTag } : {}) } : {}),
+      name: u.def.name, hp: Math.ceil(u.hp), maxHp: u.maxHp,
+      parts: u.def.bar ? this._barParts(u) : u.hpZones.map((zone, i) => ({ id: zone.id, alive: !((u.parts >> i) & 1), hp: round2(this.api.partHealth(u, zone.id)) })),
+    };
+    const cores = this._cores(u);
+    if (cores.length) snap.cores = cores;
+    // What it is doing that has a clock (behaviors/_phases.js): { id, ms, of, share? }.
+    const phase = this._call(u, 'phase', u, this.api);
+    if (phase) snap.phase = phase;
+    return snap;
+  }
+
   /**
-   * `match.conquest.invasion.boss`: the strongest living boss or miniboss, or null. With two of them on the field the
-   * panel stays with one until the soldiers have turned to the other (`BOSS_TURN_MS`).
+   * `match.conquest.invasion.boss`: the strongest living boss or miniboss, or null. Kept for backward compatibility;
+   * the multi-boss HUD reads `match.conquest.invasion.bosses` (`bossesSnapshot`) so bars never swap or flicker.
    */
   bossSnapshot() {
     let boss = null, fought = null;
@@ -390,15 +405,21 @@ export class UnitSystem {
     if (!boss) { this._bossShown = null; return null; }
     const shown = this._bossShown;
     if (!shown?.alive || (fought && this.now - hitAt(shown) > BOSS_TURN_MS)) this._bossShown = fought ?? boss;
-    boss = this._bossShown;
-    const snap = { name: boss.def.name, hp: Math.ceil(boss.hp), maxHp: boss.maxHp,
-      parts: boss.def.bar ? this._barParts(boss) : boss.hpZones.map((zone, i) => ({ id: zone.id, alive: !((boss.parts >> i) & 1), hp: round2(this.api.partHealth(boss, zone.id)) })) };
-    const cores = this._cores(boss);
-    if (cores.length) snap.cores = cores;
-    // What it is doing that has a clock (behaviors/_phases.js): { id, ms, of, share? }.
-    const phase = this._call(boss, 'phase', boss, this.api);
-    if (phase) snap.phase = phase;
-    return snap;
+    return this._bossEntry(this._bossShown, false);
+  }
+
+  /**
+   * `match.conquest.invasion.bosses`: every living boss, battleship, airship or miniboss in deterministic spawn order
+   * (`id` ascending) so simultaneous boss bars stay rock-solid and never jump between slots.
+   */
+  bossesSnapshot() {
+    const active = [];
+    for (const u of this.units.values()) {
+      if (!u.def.boss && !u.def.bar && u.type !== INVASION_RULES.director.miniboss) continue;
+      active.push(u);
+    }
+    active.sort((a, b) => a.n - b.n);
+    return active.map(u => this._bossEntry(u, true));
   }
 
   /** The chips of a unit with more parts than the panel has room for: one a group (`bar` of its definition). */

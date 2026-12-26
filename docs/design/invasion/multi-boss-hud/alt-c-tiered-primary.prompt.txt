@@ -1,0 +1,14 @@
+In-game screenshot of a first-person voxel shooter, 16:10, stormy dusk battlefield of voxel trenches and fortifications. Ahead marches a giant walking cathedral titan while TWO hovering armoured battleships hang broadside in the sky, one cutting a concrete wall in half with a blinding orange thermal laser. Player holds an assault rifle at lower right.
+
+Minimalist frameless quiet-HUD style: condensed bold sans-serif capitals with dark shadow directly on the world, no opaque boxes.
+
+Top centre:
+1. Topmost row: five small diamonds joined by a line (diamond 1 cyan), then "WAVE 12 / 12", then orange "94".
+2. Directly below it, ALTERNATIVE C (Tiered Primary + Compact Wing Pair):
+   - First boss line (full width 400px bar): "CATHEDRAL" on left, 8-segment orange bar (72%), "HEART ARMORED · 2 LEFT" on right.
+   - Second boss line immediately below, split into TWO compact side-by-side bars aligned cleanly to the same total span:
+     - Left half: "REQUIEM I" + bright amber "EYE OPEN" over a 190px segmented crimson-orange bar (58%) with three tiny gun pips.
+     - Right half: "REQUIEM II" + "3 GUNS" over a 190px segmented orange bar (95%) with three tiny gun pips.
+3. Bottom left: round minimap. Bottom centre: green "4,850" and white support icons. Bottom right: ammo "30 / 6" and slim green health line "100".
+
+Very readable hierarchy separating the primary ground titan from the accompanying battleship squadron while keeping vertical space tight and central crosshair completely clear. Crisp spelling, no watermark.

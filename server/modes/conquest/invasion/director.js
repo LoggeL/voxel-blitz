@@ -30,8 +30,8 @@ export const POD_RULES = Object.freeze({
   /** No pod is called this close to a soldier. */
   clearance: 14,
 });
-/** The last wave leaves less air between its pushes (pacing.js ENCORE_PACE, 0..1). */
-const FINALE_PACE = 0.55;
+/** The last wave leaves slightly less air between its pushes (pacing.js ENCORE_PACE, 0..1) without overcrowding the boss fights. */
+const FINALE_PACE = 0.32;
 /** Units of a shut side come in from the back centre: at most this far east of the front post. */
 const BACK_REACH = 215;
 

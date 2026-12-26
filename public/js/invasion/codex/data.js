@@ -198,8 +198,8 @@ const COPY = {
   },
   requiem: {
     role: 'Battleship',
-    blurb: 'Leaves the fleet in the last wave and lies broadside over the field. Three guns shell your mortar pits and whoever stands still, an eye burns a line across the trench, and it drops more infantry whenever you catch your breath.',
-    tip: 'Shoot out its three guns and it falls. Fire into the eye while it is open: that blinds the whole ship for eight seconds. Left alone it comes closer, into the reach of your turrets.',
+    blurb: 'A vanguard descends in Wave 9 and a two-ship battle squadron joins the CATHEDRAL in the finale. Three twin guns shell defenses, its keel eye fires a thermal laser that carves straight through walls and terrain, and it drops infantry whenever the field clears.',
+    tip: 'Shoot out its three guns and it falls. Fire into the eye while it is open to blind it for eight seconds before the beam slices your walls apart.',
     zones: { gunA: 'Main gun', gunB: 'Main gun', gunC: 'Main gun', flakP: 'Flak', flakS: 'Flak', eye: 'Eye' },
   },
   gravitor: {

@@ -241,11 +241,10 @@ export const WAVE_PLANS = Object.freeze([
     push(0.16, 'north+south', { stilt: 1, templar: 1, acolyte: 3, zealot: 2, hound: 2, tithe: 0.4 }, { moth: 1 }),
   ]),
   wave('CATHEDRAL', 'finale', [
-    push(0.18, 'north+center+south', { acolyte: 3, zealot: 3, mite: 6, scythe: 3, warden: 3, hound: 2, candle: 0.2, rosary: 1 }, { moth: 1 }),
-    push(0.2, 'north+south', { stilt: 1.4, sexton: 1.4, deacon: 3, moth: 3 }, { moth: 2 }),
-    push(0.22, 'center', { ark: 1, templar: 2, cantor: 2, bellringer: 2, acolyte: 3, carillon: 1 }, { cathedral: 1, moth: 1 }),
-    push(0.21, 'north+south', { seraph: 1.4, plowshare: 1.4, hound: 4, scythe: 3 }, { abbot: 1, moth: 2 }),
-    push(0.19, 'north+center+south', { organist: 1, mite: 10, acolyte: 4, moth: 3, candle: 0.2, carillon: 1 }, { moth: 1 }),
+    push(0.22, 'north+south', { acolyte: 3, zealot: 3, mite: 6, scythe: 3, warden: 3, hound: 2, candle: 0.2, rosary: 1 }, { moth: 1 }),
+    push(0.24, 'north+south', { stilt: 1.3, sexton: 1.3, deacon: 3, moth: 3, carillon: 1 }, { moth: 2 }),
+    push(0.28, 'center', { ark: 1, templar: 1.8, cantor: 2, bellringer: 2, acolyte: 3, carillon: 1 }, { cathedral: 1, moth: 1 }),
+    push(0.26, 'north+center+south', { seraph: 1.3, plowshare: 1.2, organist: 1, mite: 8, acolyte: 4, hound: 3, candle: 0.2 }, { moth: 2 }),
   ]),
 ]);
 

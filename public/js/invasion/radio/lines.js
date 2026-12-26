@@ -403,11 +403,15 @@ export const LINES = Object.freeze({
   'sight.requiem': heavy([
     'One of the big ones just turned around. REQUIEM. Three main guns, take them off it.',
     'Battleship, coming down out of the fleet. Rockets on the three turrets under its keel.',
-    'I hoped they would leave that one up there. REQUIEM, broadside. Find its guns.',
+    'I hoped they would leave that one up there. REQUIEM, broadside. Watch that laser eye.',
+  ]),
+  'flagship.more': line('danger', 84, 5000, [
+    'Another REQUIEM dropping out of the storm. Two battleships over the front. Split your fire.',
+    'Second battleship incoming on the flank. Keep track of both eyes and break their guns.',
   ]),
   'flagship.eye': line('danger', 72, 2500, [
-    'The eye is open. Shoot into it, or get off that line.',
-    'It is opening the eye. Everything you have, right into it.',
+    'The eye is open. That laser cuts right through concrete. Shoot into it or move.',
+    'It is opening the eye. Walls will not hold that beam. Everything into the eye.',
   ]),
   'flagship.blind': line('good', 74, 4000, [
     'It is blind. Eight seconds. Use every one of them.',

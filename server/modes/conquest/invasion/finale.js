@@ -97,8 +97,8 @@ export function createFinale(policy) {
     if (info?.silent || run || pending || (!boss && u.type !== FLAGSHIP.unit)) return;
     if (policy.phase !== 'live' || policy.waves.phase !== 'assault' || policy.waves.wave !== INVASION_RULES.waves) return;
     if (boss) felled = policy.waves.wave;
-    // Whichever of the two falls last ends it.
-    if (felled !== policy.waves.wave || (boss && (flagship()?.pending || flagship()?.sinking))) return;
+    // Whichever of the CATHEDRAL and the REQUIEM battleship squadron falls last ends it.
+    if (felled !== policy.waves.wave || flagship()?.pending || flagship()?.sinking) return;
     // The run starts on the next tick: whoever the last blast kills as well dies the ordinary way.
     pending = { x: u.x, y: u.y, z: u.z };
   };

@@ -14,9 +14,9 @@ import { isPosed } from '../../../../shared/invasion/extras/bestiary.js';
 const RED = '#ff4b4b', DARK = '#1a0606', ASCENDED = '#fff1c4', HALO = '#ffb13d', FORGE = '#ff8a2a', WRECK = '#b9b2a8';
 export const RADAR_RANKS = Object.freeze(['wreck', 'forge', 'light', 'medium', 'heavy', 'boss']);
 
-/** 'light' | 'medium' | 'heavy' | 'boss' of a unit definition; the miniboss counts as a boss. */
+/** 'light' | 'medium' | 'heavy' | 'boss' of a unit definition; minibosses and boss-bar ships count as bosses. */
 export function radarRank(def) {
-  if (def.boss || def.id === INVASION_RULES.director.miniboss) return 'boss';
+  if (def.boss || def.bar || def.id === INVASION_RULES.director.miniboss) return 'boss';
   return def.cost >= INVASION_RULES.director.heavyCost ? 'heavy' : def.armor === 'medium' ? 'medium' : 'light';
 }
 

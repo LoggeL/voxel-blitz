@@ -58,18 +58,40 @@ body.has-build.has-build.has-build-card.has-build-card .vb-conquest-hud[data-inv
 .inv-lines-info[data-phase="defeat"] .inv-count { color: var(--inv-red); }
 @keyframes inv-blink { 50% { opacity: 0.55; } }
 
-/* ----------------------------------------------------------- boss line */
-/* The bar stands under the strip whatever is written beside it. */
-.inv-boss { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; width: min(760px, var(--hud-w) - 16px); white-space: nowrap; }
-.inv-boss-name { justify-self: end; font-size: 17px; line-height: 1; letter-spacing: 1.6px; }
-.inv-boss-bar { position: relative; width: min(400px, 36vw); height: 8px; background: #0b0f15a6; box-shadow: 0 0 0 1px #0006; }
-.inv-boss-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--inv-orange); transition: width 250ms linear; }
+/* ----------------------------------------------------------- boss lines (multi-boss Alt A) */
+/* Frameless stacked slim rails under the wave strip (docs/design/invasion/multi-boss-hud/alt-a-stacked-slim.jpg). */
+.inv-boss { display: flex; flex-direction: column; align-items: center; gap: 5px; width: min(760px, var(--hud-w) - 16px); }
+.inv-boss-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; width: 100%; white-space: nowrap; }
+.inv-boss-meta { justify-self: end; display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+.inv-boss-pips { display: inline-flex; align-items: center; gap: 3px; }
+.inv-boss-pips:empty { display: none; }
+.inv-boss-pip { display: block; width: 6px; height: 6px; background: var(--inv-amber); box-shadow: 0 0 0 1px #000a, 0 0 4px #ffb02066; transition: opacity 200ms ease, background 200ms ease; }
+.inv-boss-pip[data-alive="false"] { background: #1a212b; box-shadow: 0 0 0 1px #0009; opacity: 0.4; }
+.inv-boss-name { font-size: 17px; line-height: 1; letter-spacing: 1.6px; }
+.inv-boss-short { display: none; }
+.inv-boss-bar { position: relative; width: min(400px, 36vw); height: 8px; background: #0b0f15b0; box-shadow: 0 0 0 1px #0007; }
+.inv-boss-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--inv-orange); transition: width 220ms linear, background 200ms ease; }
+.inv-boss-row[data-urgent="true"] .inv-boss-bar i { background: linear-gradient(90deg, #ff3a1e, #ff7a2e); box-shadow: 0 0 10px #ff3a1e88; }
 .inv-boss-bar::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(12.5% - 3px), #0b0f15 calc(12.5% - 3px) 12.5%); }
 .inv-boss-word { position: relative; justify-self: start; font-size: 13px; line-height: 1; font-weight: 700; letter-spacing: 1.2px; color: #d5dce1; }
 .inv-boss-word:empty { display: none; }
 .inv-boss-word[data-open="true"] { color: var(--inv-amber); }
 /* How long what it is doing still lasts. */
-.inv-boss-word::after { content: ''; position: absolute; left: 0; bottom: -5px; width: 100%; height: 2px; background: currentColor; transform: scaleX(var(--left, 0)); transform-origin: left; transition: transform 120ms linear; }
+.inv-boss-word::after { content: ''; position: absolute; left: 0; bottom: -4px; width: 100%; height: 2px; background: currentColor; transform: scaleX(var(--left, 0)); transform-origin: left; transition: transform 120ms linear; }
+
+/* Simultaneous 2-3 bosses: slim vertical rhythm so all bars stay well clear of the crosshair. */
+.inv-boss[data-multi="true"] { gap: 4px; }
+.inv-boss[data-multi="true"] .inv-boss-row { gap: 10px; }
+.inv-boss[data-multi="true"] .inv-boss-name { font-size: 15px; letter-spacing: 1.4px; }
+.inv-boss[data-multi="true"] .inv-boss-bar { width: min(360px, 33vw); height: 7px; }
+.inv-boss[data-multi="true"] .inv-boss-word { font-size: 12px; letter-spacing: 1px; }
+
+/* 4+ simultaneous bosses (Encore chaos): compact 2-column grid keeps vertical height bounded. */
+.inv-boss[data-dense="true"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 18px; width: min(760px, var(--hud-w) - 24px); }
+.inv-boss[data-dense="true"] .inv-boss-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; gap: 3px 8px; }
+.inv-boss[data-dense="true"] .inv-boss-meta { justify-self: start; }
+.inv-boss[data-dense="true"] .inv-boss-word { grid-column: 2; grid-row: 1; justify-self: end; font-size: 11px; }
+.inv-boss[data-dense="true"] .inv-boss-bar { grid-column: 1 / -1; grid-row: 2; width: 100%; height: 6px; }
 
 /* --------------------------------------- between the waves: what is next */
 .inv-front { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 3px 9px; font-size: 14px; font-weight: 700; letter-spacing: 1.6px; white-space: nowrap; }

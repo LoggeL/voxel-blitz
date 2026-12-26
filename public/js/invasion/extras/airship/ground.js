@@ -247,13 +247,14 @@ void main() {
 }`;
 
 export class Beams {
-  constructor(parent) {
+  constructor(parent, max = 2) {
+    this.max = max;
     this.geometry = new THREE.CylinderGeometry(1, 0.2, 1, 26, 1, true).translate(0, 0.5, 0).rotateX(Math.PI / 2);
-    this.tone = new THREE.InstancedBufferAttribute(new Float32Array(8), 4).setUsage(THREE.DynamicDrawUsage);
+    this.tone = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage);
     this.geometry.setAttribute('iTone', this.tone);
     this.material = new THREE.ShaderMaterial({ vertexShader: BEAM_VERTEX, fragmentShader: BEAM_FRAGMENT, transparent: true, depthWrite: false,
       side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.AdditiveBlending });
-    this.mesh = new THREE.InstancedMesh(this.geometry, this.material, 2);
+    this.mesh = new THREE.InstancedMesh(this.geometry, this.material, max);
     this.mesh.count = 0;
     this.mesh.visible = false;
     this.mesh.frustumCulled = false;
@@ -265,6 +266,7 @@ export class Beams {
 
   begin() { this.mesh.count = 0; }
   add(from, to, radius, tone, alpha) {
+    if (this.mesh.count >= this.max) return;
     const i = this.mesh.count++, d = this.d.set(to[0] - from[0], to[1] - from[1], to[2] - from[2]), length = d.length() || 1;
     this.q.setFromUnitVectors(this.z, d.multiplyScalar(1 / length));
     this.mesh.setMatrixAt(i, this.m.compose(this.p.set(...from), this.q, this.s.set(radius, radius, length)));
