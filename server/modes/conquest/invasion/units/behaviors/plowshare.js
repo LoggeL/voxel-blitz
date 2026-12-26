@@ -76,13 +76,16 @@ function settle(u, api, dt) {
 
 /** A wall worth charging and the spot to charge it from, or null. */
 function planCharge(u, api) {
-  const goal = api.objective();
+  const goal = api.objective(), activeZone = (goal.radius ?? 12) + 85;
   const gd = Math.hypot(goal.x - u.x, goal.z - u.z) || 1, gx = (goal.x - u.x) / gd, gz = (goal.z - u.z) / gd;
-  const walls = api.structuresNear(u.x, u.z, PLOW.scan).filter(blocking)
+  const walls = api.structuresNear(u.x, u.z, PLOW.scan)
+    .filter(s => blocking(s) && !(s.standard && s.line && s.line < goal.line))
     .map(s => ({ s, x: (s.bounds.x0 + s.bounds.x1) / 2, z: (s.bounds.z0 + s.bounds.z1) / 2 }));
-  // Only walls between it and the post: once through, it does not turn round to ram them from behind.
-  const near = walls.filter(w => (w.x - u.x) * gx + (w.z - u.z) * gz > -3 && Math.hypot(w.x - goal.x, w.z - goal.z) < gd)
-    .sort((a, b) => Math.hypot(a.x - u.x, a.z - u.z) - Math.hypot(b.x - u.x, b.z - u.z)).slice(0, 4);
+  // Only walls between it and the post inside the active front zone: skip abandoned fallen-sector barriers unless physically blocking advance().
+  const near = walls.filter(w => {
+    const dGoal = Math.hypot(w.x - goal.x, w.z - goal.z);
+    return (w.x - u.x) * gx + (w.z - u.z) * gz > -3 && dGoal < gd && dGoal <= activeZone;
+  }).sort((a, b) => Math.hypot(a.x - u.x, a.z - u.z) - Math.hypot(b.x - u.x, b.z - u.z)).slice(0, 4);
   for (const w of near) {
     const { along, across } = BUILD_FACINGS[w.s.facing];
     const sign = (w.x - u.x) * along[0] + (w.z - u.z) * along[1] < 0 ? -1 : 1;

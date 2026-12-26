@@ -79,9 +79,15 @@ function scan(u, api) {
   // Aircraft in the air are not for the salvo: they get seekers, or nothing until it is his turn.
   for (const t of api.enemiesNear(u.x, u.y, u.z, C.sight)) if (!airborne(t)) add(t);
   const soldiers = found.filter(c => c.t.kind === 'soldier').sort((a, b) => a.dist - b.dist);
+  const goal = api.objective(), activeZone = (goal.radius ?? 12) + 85;
   for (const s of api.structuresNear(u.x, u.z, C.sight)) {
     if (s.stage >= 3 || !C.weight[s.kind] || !s.cells?.length) continue;
+    const gun = !!(s.data?.turret || s.data?.gun);
+    // Don't stall far behind the active front shelling abandoned barriers from fallen sectors;
+    // live turrets stay valid targets and anything physically blocking the route is handled by advance().
+    if (!gun && s.standard && s.line && s.line < goal.line) continue;
     const t = structureTarget(s);
+    if (!gun && flat(t, goal) > activeZone) continue;
     if (flat(u, t) <= C.sight) add(t);
   }
   found.sort((a, b) => a.score - b.score);

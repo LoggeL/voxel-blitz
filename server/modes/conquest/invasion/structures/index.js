@@ -198,7 +198,7 @@ export class StructureSystem {
     const idx = s.cells.findIndex(c => c[0] === x && c[1] === y && c[2] === z);
     if (idx < 0 || s.parts[idx].b !== 0 || s.parts[idx].door) return null;
     if (this.engine.solidAt(x, y, z)) return s.id;
-    if (allowRuined && s.stage === 2 && this.engine.solidAt(x, y - 1, z)) return s.id;
+    if (allowRuined && s.stage === 2 && !s.gone.has(idx) && this.engine.solidAt(x, y - 1, z)) return s.id;
     return null;
   }
 
@@ -279,7 +279,9 @@ export class StructureSystem {
     return out;
   }
 
-  /** Collapse any wall-mounted turrets left without valid support after a supporting wall fell or was removed. */
+  /** Collapse any wall-mounted turrets left without valid support after a supporting wall fell or was carved/removed. */
+  collapseUnsupportedMounts(source = null) { this._collapseUnsupportedMounts(source); }
+
   _collapseUnsupportedMounts(source = null) {
     const doomed = [];
     for (const s of this.items.values()) {

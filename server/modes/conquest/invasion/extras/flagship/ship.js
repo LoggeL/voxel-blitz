@@ -248,6 +248,7 @@ export function createShip(policy, { rand, slot = 0, hpFactor = 1, tag = '' }) {
       policy.structures.scan(s);
       policy.structures.damage(s.id, E.cutStructureDamage * k(), u, { x: bx, z: bz });
     }
+    if (touchedStructures.size) policy.structures.collapseUnsupportedMounts?.(u);
 
     // Scorch the newly carved ground trench floor so the laser gash reads cleanly on the battlefield.
     for (const [vx, vz] of cutCols.values()) {

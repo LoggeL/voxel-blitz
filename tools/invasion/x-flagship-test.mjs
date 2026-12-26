@@ -84,9 +84,10 @@ const post = policy.lines.frontLine().def.post;
   const cutX = Math.floor(post.x) + 12, cutZ0 = Math.floor(post.z) - 22, cutZ1 = Math.floor(post.z) + 22;
   const wallY = Math.round(api.groundY(cutX + 0.5, post.z - 8));
   const cWall = policy.structures.place('wall', { x: cutX, y: wallY, z: Math.floor(post.z) - 8 }, 0, null, { free: true, instant: true });
+  const cMount = policy.structures.place('mgturret', { x: cutX, y: wallY + 3, z: Math.floor(post.z) - 8 }, 0, null, { free: true, instant: true });
   const sWallY = Math.round(api.groundY(cutX + 0.5, post.z + 10));
   const sWall = policy.structures.place('steelwall', { x: cutX, y: sWallY, z: Math.floor(post.z) + 10 }, 0, null, { free: true, instant: true });
-  ok(cWall.ok && sWall.ok, 'concrete wall and steel wall placed across the laser path');
+  ok(cWall.ok && cMount.ok && cMount.structure.wallMount && sWall.ok, 'concrete wall with mounted MG turret and steel wall placed across the laser path');
   // Also erect a hard concrete & metal map pillar right in the laser sweep to verify hard-material slicing.
   const pillarZ = Math.floor(post.z) + 2, pillarBase = Math.floor(api.groundY(cutX + 0.5, pillarZ + 0.5));
   for (let dy = 0; dy < 4; dy++) {
@@ -94,6 +95,7 @@ const post = policy.lines.frontLine().def.post;
     world.setBlock(cutX, pillarBase + dy, pillarZ + 1, STONE);
   }
   const cWallCellsBefore = cWall.structure.cells.map(([x, y, z]) => [x, y, z]);
+  const cMountCellsBefore = cMount.structure.cells.map(([x, y, z]) => [x, y, z]);
   const sWallCellsBefore = sWall.structure.cells.map(([x, y, z]) => [x, y, z]);
   const groundBeforeZ = Math.floor(post.z) - 16;
   const terrainTopBefore = Math.floor(api.groundY(cutX + 0.5, groundBeforeZ + 0.5)) - 1;
@@ -115,6 +117,9 @@ const post = policy.lines.frontLine().def.post;
   const sWallRemaining = sWallCellsBefore.filter(([x, y, z]) => world.getBlock(x, y, z) !== AIR && y >= sWallY).length;
   ok(cWallRemaining < cWallCellsBefore.length && (!policy.structures.get(cWall.structure.id) || cWall.structure.hp < cWall.structure.maxHp),
     `laser slices and damages player concrete wall (${cWallRemaining}/${cWallCellsBefore.length} blocks left)`);
+  const cMountFloating = cMountCellsBefore.filter(([x, y, z]) => world.getBlock(x, y, z) !== AIR).length;
+  ok(!policy.structures.get(cMount.structure.id) && cMountFloating === 0,
+    `laser slicing supporting wall cleanly collapses wall-mounted turret with zero floating voxels (${cMountFloating} left)`);
   ok(sWallRemaining < sWallCellsBefore.length && (!policy.structures.get(sWall.structure.id) || sWall.structure.hp < sWall.structure.maxHp),
     `laser slices and damages player steel wall (${sWallRemaining}/${sWallCellsBefore.length} blocks left)`);
   ok(world.getBlock(cutX, terrainTopBefore, groundBeforeZ) === AIR, 'laser carves down into natural terrain voxels');

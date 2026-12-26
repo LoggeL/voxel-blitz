@@ -186,6 +186,7 @@ export class InvasionPolicy extends ConquestPolicy {
     this._frame = 0;
     this._sentEmpty = false;
     this._navKey = null;
+    this._navGoal = null;
     this._flagsAt = -Infinity;
     /** Name of a soldier who left while dead -> the respawn time they still owe (gateDeploy). */
     this._respawnOwed = new Map();
@@ -253,7 +254,15 @@ export class InvasionPolicy extends ConquestPolicy {
     if (key === this._navKey || !this.layout) return;
     this._navKey = key;
     const dimensions = this.engine?.world?.dimensions ?? this.mapMeta?.dimensions ?? { sx: 1024, sz: 320 };
-    this.units.nav.configure(this.lines.region(dimensions), goal);
+    if (goal.line !== this._navGoal) {
+      this._navGoal = goal.line;
+      this.units.nav.configure(this.lines.region(dimensions, goal.line), goal);
+    }
+    // During the fallback hold on the fallen post, pre-build the upcoming front's fields in the background
+    // instead of wiping the active fields (and leaving units blind once the fallback ends).
+    if (this.lines.front !== goal.line) {
+      this.units.nav.prepare(this.lines.region(dimensions, this.lines.front), this.lines.objective());
+    }
   }
 
   /** A front post fell (Lines has announced the line itself already). */

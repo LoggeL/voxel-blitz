@@ -162,16 +162,22 @@ export function createFieldworks(policy) {
     for (const n of busy.values()) at += n;
     const most = Math.min(W.max, Math.max(W.min, Math.round((able.length + at) * W.share)));
     if (at >= most || !able.length) return;
+    const frontN = policy.lines.front, post = policy.lines.choirObjective();
     for (const s of structures().list()) {
       if (at >= most) return;
       if (s.building || !W.kinds.includes(s.kind)) continue;
+      // Leave fallen-line belts (e.g. Point 1 sandbags/wire once the front moved west) alone so units don't stall behind the front.
+      if (s.standard && s.line && s.line < frontN) continue;
       const free = W.each - (busy.get(s.id) ?? 0);
       if (free <= 0) continue;
       const x = (s.bounds.x0 + s.bounds.x1) / 2, z = (s.bounds.z0 + s.bounds.z1) / 2;
+      const sGoal = Math.hypot(x - post.x, z - post.z);
       let best = null, near = W.reach ** 2;
       for (const u of able) {
         const d = (u.x - x) ** 2 + (u.z - z) ** 2;
-        if (d < near && !u.data.wreck && Math.abs(u.y - s.y) < 4) { near = d; best = u; }
+        if (d < near && !u.data.wreck && Math.abs(u.y - s.y) < 4 && sGoal <= Math.hypot(u.x - post.x, u.z - post.z) + 6) {
+          near = d; best = u;
+        }
       }
       if (!best) continue;
       best.data.wreck = { id: s.id, until: now + W.orderMs };

@@ -254,7 +254,7 @@ export class Director {
       Math.max(encorePace(this.wave), this.policy.tide?.pace ?? 0, this.wave === INVASION_RULES.waves ? FINALE_PACE : 0));
     // Ahead of time, so the way from the back is mapped when the big one steps out.
     const back = this.policy.layout?.bossEntry;
-    if (this.policy.units?.nav) this.policy.units.nav.entry = null;
+    if (this.policy.units?.nav) { this.policy.units.nav.entry = null; this.policy.units.nav.entryAll = false; }
     if (back && this.queue.some(type => this._fromTheBack(defOf(type)))) this._coverNav(back);
     this.introduced.clear();
     this.lineLost = false;
@@ -644,7 +644,7 @@ export class Director {
     if (!back) return centre && { ...centre, side: 'back' };
     const x = Math.min(back.x, line.post.x + BACK_REACH);
     const rect = x >= back.x ? { ...back, side: 'back' } : { side: 'back', x: Math.max(x, centre?.x ?? x), z: centre?.z ?? line.post.z - 10, w: 16, d: 20 };
-    this._coverNav(rect);
+    this._coverNav(rect, { all: true });
     return rect;
   }
 
@@ -654,14 +654,24 @@ export class Director {
   }
 
   /** The flow fields only span the front and its entries: widen them to `rect`. The old fields serve until the wider ones are done. */
-  _coverNav(rect) {
+  _coverNav(rect, { all = false } = {}) {
     const nav = this.policy.units.nav, region = nav?.region;
     if (!region || !nav.goal) return;
     const x1 = Math.min(rect.x + (rect.w ?? 0) + 16, this.policy.engine?.world?.dimensions?.sx ?? Infinity);
-    if (region.x1 >= x1 && nav.entry === rect) return;
+    const same = region.x1 >= x1 && nav.entry === rect && (!all || nav.entryAll);
     nav.entry = rect;
+    if (all) nav.entryAll = true;
+    if (nav.nextGoal && nav.nextRegion && nav.nextRegion.x1 < x1) {
+      nav.prepare({ ...nav.nextRegion, x1: Math.max(nav.nextRegion.x1, x1) }, nav.nextGoal);
+    }
+    if (same) return;
     nav.region = { ...region, x1: Math.max(region.x1, x1) };
     nav.markDirty();
+    // Prioritize rebuilding the classes that enter at `rect` so bosses/backEntry units don't wait 15+ s behind other refreshes.
+    const cx = rect.x + (rect.w ?? 0) / 2, cz = rect.z + (rect.d ?? 0) / 2;
+    for (const cls of all ? nav.fields.keys() : ['giant', 'heavy']) {
+      if (nav.fields.has(cls)) nav.ensureCovers(cx, cz, cls);
+    }
   }
 
   _clearOfSoldiers(x, z, r) {

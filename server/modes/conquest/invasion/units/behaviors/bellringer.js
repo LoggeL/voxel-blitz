@@ -46,12 +46,17 @@ function spokenFor(u, api, s) {
 
 function pickWall(u, api) {
   const d = u.data, goal = api.objective(), post = Math.hypot(goal.x - u.x, goal.z - u.z);
+  const activeZone = (goal.radius ?? 12) + 85;
   let best = null, bestScore = Infinity;
   for (const s of api.structuresNear(u.x, u.z, B.seek)) {
     if (s.stage >= 3 || !s.def.blocksNav || Math.abs(s.y - u.y) > 4 || d.skip?.get(s.id) > api.now) continue;
+    // Skip fallen-line standard fieldworks and non-blocking abandoned barriers far behind the active front;
+    // anything physically blocking the route is still detonated on via advance().
+    if (s.standard && s.line && s.line < goal.line) continue;
     const c = nearestCell(s, u.x, u.z);
-    // Not the ones behind it; walls and gates before sandbags and turrets.
-    if (Math.hypot(goal.x - c.x, goal.z - c.z) > post + 2 || spokenFor(u, api, s)) continue;
+    const distGoal = Math.hypot(goal.x - c.x, goal.z - c.z);
+    // Not the ones behind it, and not non-blocking passive barriers far outside the active front zone; walls and gates before sandbags and turrets.
+    if (distGoal > post + 2 || distGoal > activeZone || spokenFor(u, api, s)) continue;
     const score = c.dist * (s.def.breach ? 1 : 1.6);
     if (score < bestScore) { bestScore = score; best = s; }
   }

@@ -24,13 +24,13 @@ export function installGround(kit) {
     return null;
   }
 
-  /** Feet level a ground unit would stand at after moving onto (x, z), or null when it cannot. */
-  function footing(u, x, z) {
+  /** Feet level a ground unit would stand at after moving onto (x, z) from height `refY`, or null when it cannot. */
+  function footing(u, x, z, refY = u.y) {
     const cls = NAV_CLASSES[u.def.nav] ?? NAV_CLASSES.infantry;
-    const cx = Math.floor(x), cz = Math.floor(z), base = Math.floor(u.y + 0.01), clear = clearanceOf(u);
+    const cx = Math.floor(x), cz = Math.floor(z), base = Math.floor(refY + 0.01), clear = clearanceOf(u);
     let free = true;
     for (let i = 0; i < clear && free; i++) if (solidAt(cx, base + i, cz)) free = false;
-    const at = free ? u.y : findFloor(solidAt, cx, cz, base + 1, cls.stepUp - 1, 0, clear);
+    const at = free ? refY : findFloor(solidAt, cx, cz, base + 1, cls.stepUp - 1, 0, clear);
     if (at < 0) return null;
     // Only waders step into water; a body that is in it already may still move.
     if (!cls.wade && wetAt(x, at, z) && !wetAt(u.x, u.y, u.z)) return null;
@@ -102,12 +102,16 @@ export function installGround(kit) {
     const attempt = (ax, az) => {
       if (Math.abs(ax) < 1e-6 && Math.abs(az) < 1e-6) return false;
       const l = Math.hypot(ax, az);
-      const lead = footing(u, u.x + ax + ax / l * probe, u.z + az + az / l * probe);
-      if (lead === null) return false;
-      const here = footing(u, u.x + ax, u.z + az);
+      const here = footing(u, u.x + ax, u.z + az, u.y);
       if (here === null) return false;
+      // Probe the leading edge relative to the stepped floor at `here`, not the lagged `u.y`,
+      // so wide/large bodies climb legal 1:1 slopes instead of failing `stepUp` across two columns.
+      const cls = NAV_CLASSES[u.def.nav] ?? NAV_CLASSES.infantry;
+      const leadRef = here > u.y ? here : (groundBelow(u.x + ax, here + 0.01, u.z + az, cls.drop) ?? here);
+      const lead = footing(u, u.x + ax + ax / l * probe, u.z + az + az / l * probe, leadRef);
+      if (lead === null) return false;
       u.x += ax; u.z += az;
-      let rise = Math.max(here, lead);
+      let rise = Math.max(here, Math.min(lead, here + cls.stepUp));
       // Large bodies climb a slope at a limited rate, but never sink more than a step below it.
       if (rise > u.y && u.def.radius >= LARGE_RADIUS) rise = Math.min(rise, Math.max(u.y + 7 * dt, rise - 0.95));
       if (rise > u.y) { u.y = rise; u.vy = 0; }
