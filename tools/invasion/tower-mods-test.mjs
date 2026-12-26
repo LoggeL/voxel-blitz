@@ -64,7 +64,11 @@ eq(mod(at1.id, 1).reason, 'fitted', 'not twice');
 eq(modulesOf(row(at1), 2000, true).map(m => m.state), ['fitted', 'ready'], 'the card knows');
 ok(mod(at1.id, 2).ok && row(at1)[13] === 2, 'the other one replaces it');
 stand(380.5, 60.5);
-ok(!mod(at1.id, 1).ok, 'only within reach');
+policy.waves.phase = 'assault';
+ok(!mod(at1.id, 1).ok, 'only within reach during assault');
+policy.waves.phase = 'build';
+ok(mod(at1.id, 1).ok, 'front-line strategic reach between waves');
+ok(mod(at1.id, 2).ok, 'restore slot 2 for worth check');
 eq(structureWorth('atturret', 2), BUILD_CATALOG.atturret.cost + cost[1], 'the module is part of what it is worth');
 eq(structures.refundFor(at1), refundOf(row(at1)), 'server and card agree on the refund');
 

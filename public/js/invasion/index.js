@@ -318,7 +318,8 @@ export function createInvasionClient(app) {
         list.push({ id: u.id, type: u.def.id, x: u.x, y: u.y, z: u.z, height: u.def.height,
           hp: u.hp, state: u.state, speed: u.speed, visible: u.visible, present: u.present });
       }
-      return { state: ctx.state, units: list, view: { ...units.stats }, structures: structureRows };
+      const buildState = modules.find(m => m.name === 'build')?.instance.debugState?.() ?? null;
+      return { state: ctx.state, units: list, view: { ...units.stats }, structures: structureRows, build: buildState };
     },
     dispose() {
       if (disposed) return;

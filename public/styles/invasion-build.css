@@ -351,3 +351,196 @@ body.invb-building .vb-touch-button.vb-touch-fire, body.invb-targeting .vb-touch
 }
 body.invb-building .vb-touch-button.vb-touch-fire::after { content: 'PLACE'; font-size: 12px; }
 body.invb-targeting .vb-touch-button.vb-touch-fire::after { content: 'CALL IN'; font-size: 11px; }
+
+/* ------------------------------------------------- strategic top-down view */
+/* Option C (docs/design/invasion/strategic-build/): top segmented perspective
+   toggle + right-edge camera & level rail + unobstructed overhead viewport. */
+body.invb-strategic { cursor: crosshair; }
+body.invb-strategic :is(.vb-touch-controls, .cq-minimap, .cq-squad, .cq-map-hint, .vbi-tut, #career-badge, #ammo, #grenade-count, #weaponname, #grenade-readied, #medkit-inventory, #healthbar, #crosshair, #hitmarker) {
+  visibility: hidden !important; pointer-events: none !important;
+}
+body.invb-strategic .vb-touch-controls * { visibility: hidden !important; pointer-events: none !important; }
+
+.invb-strat { pointer-events: none; }
+
+/* Top-right segmented [ TOP-DOWN | FIRST-PERSON ] + EXIT bar (clear of .inv-top). */
+.invb-strat-top {
+  position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right));
+  display: flex; align-items: center; gap: 6px;
+}
+.invb-seg {
+  display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 7px;
+  background: var(--invb-panel); border: 1px solid var(--invb-line);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.38); pointer-events: auto;
+}
+.invb-seg-btn {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 11px; border: 1px solid transparent; border-radius: 5px;
+  background: transparent; color: rgba(210, 228, 240, 0.72); font: 700 10.5px/1 var(--font-ui, system-ui, sans-serif); letter-spacing: 0.14em;
+  cursor: pointer; pointer-events: auto; touch-action: none; white-space: nowrap; transition: background 120ms, color 120ms, border-color 120ms;
+  -webkit-tap-highlight-color: transparent;
+}
+.invb-seg-btn:hover { color: #fff; background: rgba(76, 196, 255, 0.12); }
+.invb-seg-btn[data-active="1"] {
+  color: #eef8ff; border-color: rgba(76, 196, 255, 0.65);
+  background: linear-gradient(180deg, rgba(38, 126, 174, 0.56), rgba(14, 46, 68, 0.78));
+  box-shadow: 0 0 12px rgba(76, 196, 255, 0.28);
+}
+.invb-dot { width: 6px; height: 6px; border-radius: 50%; background: rgba(170, 200, 225, 0.45); transition: background 120ms, box-shadow 120ms; }
+.invb-seg-btn[data-active="1"] .invb-dot { background: var(--invb-cyan); box-shadow: 0 0 8px var(--invb-cyan); }
+.invb-seg-btn kbd, .invb-strat-exit kbd, .invb-level-pill kbd {
+  padding: 2px 4px; border-radius: 3px; border: 1px solid rgba(200, 225, 245, 0.42); background: rgba(5, 9, 13, 0.72);
+  font: 700 8.5px/1.15 var(--font-ui, system-ui, sans-serif); color: #d6e7f4; letter-spacing: 0.04em;
+}
+.invb-seg-btn kbd:empty, .invb-strat-exit kbd:empty, .invb-level-pill kbd:empty { display: none; }
+
+.invb-strat-exit {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 11px; border-radius: 7px;
+  border: 1px solid rgba(255, 93, 79, 0.5); background: rgba(34, 12, 14, 0.84); color: #ffc6c0;
+  font: 700 10.5px/1 var(--font-ui, system-ui, sans-serif); letter-spacing: 0.14em;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.36); cursor: pointer; pointer-events: auto; touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.invb-strat-exit:hover { background: rgba(66, 18, 20, 0.9); color: #fff; border-color: rgba(255, 93, 79, 0.85); }
+
+/* Right-edge vertical action rail (camera zoom / rotate / recenter + LEVEL pill). */
+.invb-strat-rail {
+  position: absolute; right: max(16px, env(safe-area-inset-right)); top: 50%; transform: translateY(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+}
+.invb-cam-cluster {
+  display: flex; flex-direction: column; gap: 4px; padding: 5px; border-radius: 8px;
+  background: var(--invb-panel); border: 1px solid var(--invb-line);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.38); pointer-events: auto;
+}
+.invb-cam-btn {
+  display: grid; place-items: center; width: 38px; height: 34px; padding: 0; border-radius: 5px;
+  border: 1px solid rgba(170, 200, 225, 0.22); background: rgba(26, 38, 50, 0.68); color: #e8f0f6;
+  font: 700 19px/1 var(--font-ui, system-ui, sans-serif); cursor: pointer; pointer-events: auto; touch-action: none;
+  transition: border-color 120ms, background 120ms; -webkit-tap-highlight-color: transparent;
+}
+.invb-cam-btn:hover { border-color: var(--invb-cyan); background: rgba(38, 112, 154, 0.45); }
+.invb-cam-btn:active { background: rgba(38, 112, 154, 0.72); }
+.invb-cam-btn.is-icon svg { width: 22px; height: 16px; }
+
+.invb-level-pill {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  min-width: 66px; padding: 9px 10px 8px; border-radius: 8px; box-sizing: border-box;
+  border: 1px solid rgba(76, 196, 255, 0.48); background: linear-gradient(180deg, rgba(16, 38, 54, 0.88), rgba(9, 18, 28, 0.9));
+  color: #e8f4fc; font: 700 10px/1 var(--font-ui, system-ui, sans-serif); letter-spacing: 0.14em;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4); cursor: pointer; pointer-events: auto; touch-action: none;
+  transition: border-color 120ms, background 120ms, box-shadow 120ms, color 120ms; -webkit-tap-highlight-color: transparent;
+}
+.invb-level-pill:hover { border-color: var(--invb-cyan); color: #fff; }
+.invb-level-icon { display: block; width: 28px; color: var(--invb-cyan); }
+.invb-level-icon svg { display: block; width: 100%; height: auto; }
+.invb-level-pill[data-active="1"] {
+  border-color: var(--invb-amber); color: #fff5e0;
+  background: linear-gradient(180deg, rgba(128, 76, 16, 0.85), rgba(52, 28, 8, 0.92));
+  box-shadow: 0 0 0 1px var(--invb-amber), 0 0 18px rgba(255, 165, 58, 0.42);
+}
+.invb-level-pill[data-active="1"] .invb-level-icon { color: #ffd27a; }
+
+.invb-strat-badge {
+  margin-left: 6px; padding: 3px 8px; border-radius: 999px; font-style: normal;
+  font-size: 9.5px; font-weight: 700; letter-spacing: 0.14em; white-space: nowrap;
+  border: 1px solid rgba(76, 196, 255, 0.45); background: rgba(18, 52, 74, 0.65); color: #a8e2ff;
+}
+.invb-strat-badge[data-tone="level"] {
+  border-color: rgba(255, 165, 58, 0.68); background: rgba(96, 54, 12, 0.72); color: #ffd996;
+}
+.invb[data-strategic="1"][data-tool="level"] .invb-about b { color: var(--invb-amber); }
+
+/* Strategic desktop bottom dock: full centered width with no minimap/ammo clutter. */
+.invb[data-strategic="1"][data-touch="0"][data-mode="build"] .invb-bar {
+  --w: min(820px, calc(var(--hud-w) - 180px));
+  left: calc(var(--hud-w) / 2 - var(--w) / 2); right: auto; bottom: 16px;
+}
+/* Verdict sits cleanly centered directly above the bottom build bar (never blocks cursor/world center). */
+.invb[data-strategic="1"][data-touch="0"] .invb-verdict {
+  top: auto; bottom: calc(16px + var(--invb-bar-h, 284px) + 10px);
+}
+.invb[data-strategic="1"][data-touch="0"][data-mode="build"] .invb-card {
+  left: auto; right: max(96px, calc(env(safe-area-inset-right) + 94px)); top: 50%; bottom: auto; transform: translateY(-50%);
+}
+.invb-card-close {
+  margin-left: 6px; width: 22px; height: 22px; padding: 0; border-radius: 4px;
+  border: 1px solid rgba(170, 200, 225, 0.3); background: rgba(24, 36, 48, 0.8); color: #dceaf5;
+  font: 700 14px/1 var(--font-ui, system-ui, sans-serif); cursor: pointer; pointer-events: auto;
+}
+.invb-card-close:hover { border-color: var(--invb-red); color: #fff; }
+
+@media (max-width: 1239px) {
+  .invb[data-strategic="1"][data-touch="0"][data-mode="build"] .invb-bar { --w: min(680px, calc(var(--hud-w) - 160px)); }
+  .invb[data-strategic="1"][data-touch="0"] .invb-kinds { grid-template-columns: repeat(9, minmax(0, 1fr)); }
+}
+
+/* Strategic mobile / touch layout (Option C adapted cleanly for portrait & landscape). */
+.invb[data-touch="1"][data-strategic="1"] .invb-strat-top {
+  left: 50%; right: auto; top: calc(env(safe-area-inset-top, 0px) + 52px); transform: translateX(-50%);
+}
+.invb[data-touch="1"][data-strategic="1"] .invb-seg-btn { min-height: 30px; padding: 0 9px; font-size: 9.5px; letter-spacing: 0.08em; }
+.invb[data-touch="1"][data-strategic="1"] .invb-strat-exit { min-height: 36px; padding: 0 10px; font-size: 9.5px; }
+/* Keep READY neatly beneath the top switch in portrait strategic mode (minimap is hidden). */
+html.vb-touch-mode body[data-invasion].invb-strategic .inv-ready { top: 96px; }
+
+.invb[data-touch="1"][data-strategic="1"] .invb-strat-rail {
+  right: max(8px, env(safe-area-inset-right)); top: 48%; gap: 6px;
+}
+.invb[data-touch="1"][data-strategic="1"] .invb-cam-btn { width: 38px; height: 34px; font-size: 18px; }
+.invb[data-touch="1"][data-strategic="1"] .invb-level-pill { min-width: 54px; padding: 7px 6px; font-size: 9px; letter-spacing: 0.08em; }
+.invb[data-touch="1"][data-strategic="1"] .invb-level-icon { width: 22px; }
+
+/* Bottom thumb-friendly dock in mobile strategic mode (no FPS sticks fighting bottom space!). */
+.invb[data-touch="1"][data-strategic="1"][data-mode="build"] .invb-bar {
+  --w: min(620px, calc(var(--hud-w) - 16px));
+  left: calc(var(--hud-w) / 2 - var(--w) / 2); right: auto; top: auto; bottom: max(10px, env(safe-area-inset-bottom));
+  padding: 6px 6px 7px;
+}
+.invb[data-touch="1"][data-strategic="1"] .invb-about {
+  position: static; transform: none; width: auto; padding: 0 2px 5px;
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px;
+  text-align: left; text-shadow: none;
+}
+.invb[data-touch="1"][data-strategic="1"] .invb-about span { font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 160px; }
+.invb[data-touch="1"][data-strategic="1"] .invb-about small { display: none; }
+.invb[data-touch="1"][data-strategic="1"] .invb-touch {
+  top: auto; bottom: calc(max(10px, env(safe-area-inset-bottom)) + var(--invb-bar-h, 126px) + 8px);
+}
+.invb[data-touch="1"][data-strategic="1"] .invb-verdict {
+  top: auto; bottom: calc(max(10px, env(safe-area-inset-bottom)) + var(--invb-bar-h, 126px) + 56px);
+}
+.invb[data-touch="1"][data-strategic="1"][data-tool="level"] .invb-verdict {
+  bottom: calc(max(10px, env(safe-area-inset-bottom)) + var(--invb-bar-h, 126px) + 10px);
+}
+.invb[data-touch="1"][data-strategic="1"] .invb-card {
+  left: max(10px, env(safe-area-inset-left)); top: calc(env(safe-area-inset-top, 0px) + 142px); bottom: auto; transform: none; width: 224px;
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  .invb[data-touch="1"][data-strategic="1"] .invb-strat-top {
+    left: auto; right: max(10px, env(safe-area-inset-right)); top: max(6px, env(safe-area-inset-top)); transform: none;
+  }
+  html.vb-touch-mode body[data-invasion].invb-strategic .inv-ready { top: 2px; }
+  .invb[data-touch="1"][data-strategic="1"] .invb-strat-rail {
+    top: 48%; right: max(8px, env(safe-area-inset-right)); flex-direction: row-reverse; align-items: center; gap: 6px;
+  }
+  .invb[data-touch="1"][data-strategic="1"] .invb-cam-cluster { flex-direction: column; padding: 3px; gap: 3px; }
+  .invb[data-touch="1"][data-strategic="1"] .invb-cam-btn { width: 32px; height: 28px; font-size: 16px; }
+  .invb[data-touch="1"][data-strategic="1"][data-mode="build"] .invb-bar {
+    --w: min(620px, calc(var(--hud-w) - 120px));
+    left: calc(var(--hud-w) / 2 - var(--w) / 2 - 24px); bottom: max(6px, env(safe-area-inset-bottom));
+  }
+  .invb[data-touch="1"][data-strategic="1"] .invb-about { display: none; }
+  .invb[data-touch="1"][data-strategic="1"] .invb-touch {
+    bottom: calc(max(6px, env(safe-area-inset-bottom)) + var(--invb-bar-h, 88px) + 6px);
+  }
+  .invb[data-touch="1"][data-strategic="1"] .invb-verdict {
+    bottom: calc(max(6px, env(safe-area-inset-bottom)) + var(--invb-bar-h, 88px) + 52px);
+  }
+  .invb[data-touch="1"][data-strategic="1"][data-tool="level"] .invb-verdict {
+    bottom: calc(max(6px, env(safe-area-inset-bottom)) + var(--invb-bar-h, 88px) + 8px);
+  }
+  .invb[data-touch="1"][data-strategic="1"] .invb-card {
+    left: max(10px, env(safe-area-inset-left)); top: 52px; bottom: auto; width: 248px;
+  }
+}
