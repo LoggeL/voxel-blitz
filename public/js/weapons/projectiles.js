@@ -49,11 +49,20 @@ const ROCKET_TRAIL_INTERVAL_S = 0.028;
 const PROJECTILE_LIGHT_LIMIT = 4;
 // Conquest tank shell: a bright tracer streak (no body, no exhaust, no smoke
 // trail) stretched behind the head along the flight path, growing from the
-// muzzle to its full length.
+// muzzle to its full length. Mobile AA flak35 shells use a much thicker, longer
+// incendiary streak so air pilots can immediately trace AA fire back to its gun.
 const SHELL_STREAK_LENGTH = 9;
 const SHELL_GLOW_LENGTH = 5.5;
 const SHELL_CORE_WIDTH = 0.085;
 const SHELL_GLOW_WIDTH = 0.3;
+export const FLAK_SHELL_LOOK = Object.freeze({
+  streakLength: 24,
+  glowLength: 18,
+  coreWidth: 0.16,
+  glowWidth: 0.44,
+  distanceScaleRange: 100,
+  maxDistanceScale: 2.6,
+});
 // GRENADES study -> in-world prop. The authored bodies are held-frame sized
 // (0.06-0.12 m); the thrown props have always read a little larger than life so
 // they stay visible mid-flight, so each type keeps its procedural footprint.
@@ -290,6 +299,16 @@ export class ProjectileFX {
       blending: THREE.AdditiveBlending, depthWrite: false,
     });
     this.shellGlowMaterial.color.multiplyScalar(1.6);
+    this.flakCoreMaterial = new THREE.MeshBasicMaterial({
+      color: 0xfff2b8, transparent: true, opacity: 0.98, toneMapped: false,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    this.flakCoreMaterial.color.multiplyScalar(3.2);
+    this.flakGlowMaterial = new THREE.MeshBasicMaterial({
+      color: 0xff4e18, transparent: true, opacity: 0.65, toneMapped: false,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    this.flakGlowMaterial.color.multiplyScalar(2.2);
     // SUDSBLASTER bubble: a unit sphere scaled to the physics radius, skinned with the
     // viewmodel's soap film (four phase-shifted copies shared round-robin), a faint inner
     // body and a camera-facing cartoon window glint. The last 250 ms of the fuse swap the
@@ -512,18 +531,18 @@ export class ProjectileFX {
     return { model, materials, part };
   }
 
-  _buildVisual(type) {
+  _buildVisual(type, flak = false) {
     const group = new THREE.Group();
     let capMaterial = null;
     // QUARRY batches every visible piece independently of its owner.
     if (type === 'quarry') return { group, capMaterial };
     if (type === 'shell') {
-      const core = new THREE.Mesh(this.shellStreakGeometry, this.shellCoreMaterial);
-      const glow = new THREE.Mesh(this.shellStreakGeometry, this.shellGlowMaterial);
+      const core = new THREE.Mesh(this.shellStreakGeometry, flak ? this.flakCoreMaterial : this.shellCoreMaterial);
+      const glow = new THREE.Mesh(this.shellStreakGeometry, flak ? this.flakGlowMaterial : this.shellGlowMaterial);
       core.frustumCulled = glow.frustumCulled = false;
       group.add(glow, core);
-      group.userData.streak = { core, glow };
-      this._poseShellStreak(group, 0);
+      group.userData.streak = { core, glow, flak };
+      this._poseShellStreak(group, 0, 0);
     } else if (type === 'bomb') {
       const body = new THREE.Mesh(this.bombBodyGeometry, this.bombMaterial);
       const nose = new THREE.Mesh(this.bombNoseGeometry, this.bombMaterial);
@@ -784,7 +803,8 @@ export class ProjectileFX {
       }
     }
     const id = local ? `local-${++this._localSeq}` : String(event.pid);
-    const { group, capMaterial } = this._buildVisual(type);
+    const isFlakShell = type === 'shell' && event.vehicleWeapon === 'flak35';
+    const { group, capMaterial } = this._buildVisual(type, isFlakShell);
     group.position.set(values[0], values[1], values[2]);
     if (type === 'rocket' && event.chaos) group.scale.setScalar(2.2);
     if (type !== 'rocket' && type !== 'quarry') this.scene.add(group);
@@ -801,7 +821,7 @@ export class ProjectileFX {
       chaos: event.chaos || 0,
       // Vehicle shells fly the shared rocket integrator with their own gravity (server stepRocket).
       ...(typeof event.vehicleWeapon === 'string' && Number.isFinite(Number(event.g)) ? { gravity: Number(event.g), vehicleShell: true } : {}),
-      ...(type === 'shell' ? { gravity: Number.isFinite(Number(event.g)) ? Number(event.g) : 9.8, vehicleShell: true, travelled: 0 } : {}),
+      ...(type === 'shell' ? { gravity: Number.isFinite(Number(event.g)) ? Number(event.g) : 9.8, vehicleShell: true, travelled: 0, flak: isFlakShell } : {}),
       child: !!event.child,
       local,
       stuck: isMineType(type),
@@ -1348,9 +1368,18 @@ export class ProjectileFX {
   }
 
   /** Stretch a shell's tracer streak over the distance flown so far (never behind the muzzle). */
-  _poseShellStreak(group, travelled) {
+  _poseShellStreak(group, travelled, camDist = 0) {
     const streak = group.userData.streak;
     if (!streak) return;
+    if (streak.flak) {
+      const f = FLAK_SHELL_LOOK;
+      const distScale = 1 + Math.min(f.maxDistanceScale, Math.max(0, camDist) / f.distanceScaleRange);
+      const core = Math.max(1.2, Math.min(f.streakLength, travelled));
+      const glow = Math.max(1.2, Math.min(f.glowLength, travelled));
+      streak.core.scale.set(f.coreWidth * distScale, f.coreWidth * distScale, core);
+      streak.glow.scale.set(f.glowWidth * distScale, f.glowWidth * distScale, glow);
+      return;
+    }
     const core = Math.max(0.6, Math.min(SHELL_STREAK_LENGTH, travelled));
     const glow = Math.max(0.6, Math.min(SHELL_GLOW_LENGTH, travelled));
     streak.core.scale.set(SHELL_CORE_WIDTH, SHELL_CORE_WIDTH, core);
@@ -1387,13 +1416,15 @@ export class ProjectileFX {
         this.quarry.step(projectile, Math.min(step, projectile.fuse - projectile.age + step));
         if (projectile.age >= projectile.fuse) projectile.parked = true;
       } else if (projectile.type === 'shell') {
-        // Tank shell: ballistic flight on the shared integrator, a tracer streak, no smoke.
+        // Tank / flak shell: ballistic flight on the shared integrator, a tracer streak.
         const px = projectile.x, py = projectile.y, pz = projectile.z;
         stepRocket(projectile, step, this.raycast);
         projectile.travelled += Math.hypot(projectile.x - px, projectile.y - py, projectile.z - pz);
         projectile.group.position.set(projectile.x, projectile.y, projectile.z);
         this._orientRocket(projectile);
-        this._poseShellStreak(projectile.group, projectile.travelled);
+        const eye = this.camera?.position;
+        const camDist = projectile.flak && eye ? Math.hypot(projectile.x - eye.x, projectile.y - eye.y, projectile.z - eye.z) : 0;
+        this._poseShellStreak(projectile.group, projectile.travelled, camDist);
         if (projectile.hit && !projectile.local) projectile.fuse = Math.min(projectile.fuse, projectile.age + 0.25);
       } else if (projectile.type === 'bomb') {
         // Jet bomb: the same ballistic integrator, nose turning down along the fall, no trail.
@@ -1790,11 +1821,11 @@ export class ProjectileFX {
         continue;
       }
       light.position.set(p.x, p.y, p.z);
-      light.color.setHex(p.type === 'rocket' ? 0xffa040 : p.type === 'shell' ? 0xffb35a : p.type === 'quarry' ? 0x58ead9 : p.type === 'pulse' ? 0x59e8ff
+      light.color.setHex(p.type === 'rocket' ? 0xffa040 : p.type === 'shell' ? (p.flak ? 0xff6a24 : 0xffb35a) : p.type === 'quarry' ? 0x58ead9 : p.type === 'pulse' ? 0x59e8ff
         : p.type === 'glaive' ? GLAIVE_COLOR : 0x7dfcff);
-      light.distance = p.type === 'rocket' ? 7 : p.type === 'shell' ? 8 : p.type === 'pulse' ? 5 : 4;
+      light.distance = p.type === 'rocket' ? 7 : p.type === 'shell' ? (p.flak ? 12 : 8) : p.type === 'pulse' ? 5 : 4;
       light.intensity = p.type === 'rocket' ? 1.84 + Math.sin(p.age * 90) * 0.16
-        : p.type === 'shell' ? 2.2
+        : p.type === 'shell' ? (p.flak ? 3.0 : 2.2)
         : p.type === 'quarry' ? 1.25 + Math.sin(p.age * 52) * 0.12
         : p.type === 'pulse' ? 0.9 : p.type === 'glaive' ? 0.8 : 1;
     }
@@ -1889,6 +1920,7 @@ export class ProjectileFX {
       this.fragMaterial, this.limpetMaterial, this.pulseMaterial, this.rocketMaterial,
       this.bottleMaterial, this.bottleLabelMaterial,
       this.rocketNoseMaterial, this.exhaustMaterial, this.shellCoreMaterial, this.shellGlowMaterial,
+      this.flakCoreMaterial, this.flakGlowMaterial,
       this.bombMaterial, this.bombBandMaterial,
       this.boltCoreMaterial, this.boltGlowMaterial,
       ...this.bubbleFilms, ...this.bubbleTellFilms, this.bubbleInnerMaterial, this.bubbleShineMaterial,

@@ -480,8 +480,8 @@ export function create(ctx) {
     tracerInfo.setXYZW(slot, gravity, tail, kind, width);
   };
 
-  // Near effects of other modules (fx/incoming.js) go through the same pools and the same clock.
-  ctx.far = { burst, tracer, get clock() { return time.value; }, FLAK, FLASH, KILL, PUFF, CHOIR, SHELL };
+  // Near effects of other modules (fx/incoming.js, fx/router.js flak tracers) go through the same pools and clock.
+  ctx.far = { burst, tracer, get clock() { return time.value; }, FLAK, FLASH, KILL, PUFF, DEFENDER, CHOIR, SHELL };
 
   const shipGeometry = dropshipGeometry();
   const shipFade = new THREE.InstancedBufferAttribute(new Float32Array(pool.ships), 1);

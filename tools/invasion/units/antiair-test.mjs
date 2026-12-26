@@ -62,7 +62,8 @@ function fixture(pose = () => ({ x: 318.5, y: GROUND + 18, z: 70.5 })) {
   policy.waves.wave = 8; policy.waves.phase = 'build'; policy.waves.phaseEndsAt = 1e15;
   Object.assign(pilot, { x: 20, y: GROUND, z: 130, hp: 100, state: 'alive' });
   run(1500);
-  const heli = vehicles.vehicles.get('line1-helicopter');
+  const heli = [...vehicles.vehicles.values()].find(v => v.type === 'gunship' && v.hp > 0 && !v.padInactive);
+  assert.ok(heli, 'an active gunship stands on its rear pad');
   Object.assign(pilot, { x: heli.x, y: GROUND, z: heli.z + 2.2, hp: 100, state: 'alive', spawnProtected: false, spawnProtectedUntil: 0 });
   assert.ok(vehicles.enter(pilot, heli.id), 'the pilot boards the gunship');
   const t0 = game.now;

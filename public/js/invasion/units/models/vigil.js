@@ -281,9 +281,10 @@ export default {
     if (u.state === S.WINDUP && sight) {
       sight.at -= dt;
       if (sight.at <= 0) {
-        sight.at = 0.09;
+        const air = sight.y > u.y + 6;
+        sight.at = air ? 0.18 : 0.09;
         const from = ctx.partPoint('barrels', MUZZLE);
-        if (from) fx.tracer(from, [sight.x, sight.y, sight.z], 'bolt', { flash: false });
+        if (from) fx.tracer(from, [sight.x, sight.y, sight.z], air ? 'flak' : 'bolt', { flash: false });
       }
     }
     if (u.state === S.SPECIAL2) {

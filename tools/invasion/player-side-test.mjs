@@ -121,8 +121,9 @@ const board = v => {
   ok(vehicles.enter(human, v.id), `boarded ${v.id}`);
 };
 {
-  const heli = vehicles.vehicles.get('line1-helicopter');
-  eq(heli.type, 'gunship', 'the front pad holds a gunship');
+  const heli = [...vehicles.vehicles.values()].find(v => v.type === 'gunship' && v.hp > 0 && !v.padInactive);
+  ok(heli, 'an active rear pad holds a gunship');
+  eq(heli.type, 'gunship', 'the rear helipad holds a gunship');
   board(heli);
   drive(heli, 3, { vehicleLift: 1, vehicleThrottle: 0 });
   const x0 = heli.x;
@@ -133,7 +134,10 @@ const board = v => {
 
 // --- a tank in a crater is hauled out ---------------------------------------------------------------
 {
-  const tank = vehicles.vehicles.get('line1-tank');
+  const tank = [...vehicles.vehicles.values()].find(v => v.type === 'tank' && v.hp > 0 && !v.padInactive);
+  ok(tank, 'an active rear pad holds a tank');
+  // Stage on the flat plateau ahead of Staustufe so the test crater sits on level ground.
+  Object.assign(tank, { x: 288.5, y: 47.02, z: 160.5, yaw: -Math.PI / 2 });
   board(tank);
   const ground = Math.floor(tank.y), cx = Math.floor(tank.x) + 10, cz = Math.floor(tank.z), R = 6;
   for (let x = cx - R; x <= cx + R; x++) for (let z = cz - R; z <= cz + R; z++) for (let y = ground - R; y < ground; y++) {
@@ -141,7 +145,11 @@ const board = v => {
   }
   tank.yaw = -Math.PI / 2;
   let deepest = tank.y;
-  for (let i = 0; i < 80; i++) { drive(tank, 0.25, { vehicleThrottle: 1, vehicleSteer: 0, yaw: tank.yaw }); deepest = Math.min(deepest, tank.y); }
+  for (let i = 0; i < 80; i++) {
+    drive(tank, 0.25, { vehicleThrottle: 1, vehicleSteer: 0, yaw: tank.yaw });
+    deepest = Math.min(deepest, tank.y);
+    if (deepest < ground - 2 && tank.x > cx + R + 2 && tank.y >= ground - 1) break;
+  }
   ok(deepest < ground - 2, `the tank fell into the crater (${deepest.toFixed(1)} vs ${ground})`);
   ok(tank.x > cx + R && tank.y >= ground - 1, `and drove out the far side (x ${tank.x.toFixed(1)}, rim ${cx + R})`);
 }

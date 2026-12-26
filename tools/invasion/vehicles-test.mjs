@@ -7,9 +7,10 @@ import { GameEngine } from '../../server/game.js';
 import { TICK_MS } from '../../server/protocol/admission.js';
 import { fireMountedRay } from '../../server/sim/combat.js';
 import { stepUnitContacts } from '../../server/sim/vehicles-invasion.js';
-import { MOTOR_POOL, padServes } from '../../server/modes/conquest/invasion/vehicles.js';
+import { MOTOR_POOL, motorPoolLine, padServes } from '../../server/modes/conquest/invasion/vehicles.js';
+import { createLongwatchMetadata } from '../../shared/world/longwatch/layout.js';
 import { VEHICLE_WEAPONS, seatWeaponList, vehicleDef } from '../../shared/vehicle-defs.js';
-import { seatWeapons } from '../../public/js/ui/conquest-hud-state.js';
+import { deployModel, readConquest, seatWeapons } from '../../public/js/ui/conquest-hud-state.js';
 
 let checks = 0;
 const ok = (value, message) => { assert.ok(value, message); checks++; };
@@ -56,8 +57,9 @@ function makeWorld() {
 }
 
 const events = [];
+let lastSnap = null;
 const game = new GameEngine({ mode: 'conquest', conquestVariant: 'invasion', mapMeta, world: makeWorld(),
-  broadcast: snap => { events.push(...snap.events); } });
+  broadcast: snap => { lastSnap = snap; events.push(...snap.events); } });
 const policy = game.mode.policy, units = policy.units, vehicles = game.vehicles;
 const run = ms => { for (let t = 0; t < ms - 1e-6; t += TICK_MS) game.step(TICK_MS); };
 const fx = kind => events.filter(e => e.kind === 'inv_fx').flatMap(e => e.list).filter(row => row[0] === kind);
@@ -71,28 +73,83 @@ const driver = game.entities.get('h1');
 const stand = (x, z) => Object.assign(driver, { x, y: GROUND, z, vx: 0, vy: 0, vz: 0, hp: 100, state: 'alive', spawnProtected: false, spawnProtectedUntil: 0 });
 stand(20, 130);
 
-// --- the pool grows with the waves ----------------------------------------------------
+// --- the pool grows with the waves and spawns stronger hulls behind the front ----------
 {
   run(1200);
+  // 3-line synthetic map (lines 1, 2, 3): jeep at all lines (rear 0), jeep_at at line 2 (rear 1),
+  // aa/tank/gunship/artillery clamped to line 3 (rear 2..4 -> rear-most held line 3).
   for (const n of [1, 2, 3]) {
     for (const type of Object.keys(MOTOR_POOL)) ok(vehicles.vehicles.has(`line${n}-${type === 'gunship' ? 'helicopter' : type}`), `line ${n} has a ${type} pad`);
     eq(vehicles.vehicles.get(`line${n}-helicopter`).type, 'gunship', `line ${n}: the helipad serves the gunship`);
-    ok(live(`line${n}-jeep`) && live(`line${n}-jeep_at`), `line ${n} serves jeeps from the start`);
+    ok(live(`line${n}-jeep`), `line ${n} serves light transport jeeps from the start`);
+    eq(live(`line${n}-jeep_at`), n === 2, `line ${n}: AT jeep spawns one line behind front (line 2)`);
     for (const type of ['tank', 'helicopter', 'aa', 'artillery']) ok(!live(`line${n}-${type}`), `line ${n}: no ${type} before its wave`);
   }
   build(2);
-  ok(!live('line1-tank'), 'no tank before wave 2');
+  ok(!live('line1-tank') && !live('line3-tank'), 'no tank before wave 3');
   build(3);
-  ok(live('line1-tank'), 'the tank arrives for wave 3');
-  ok(fx('motor').some(row => row[1] === 'tank'), 'the arrival is announced');
-  ok(!live('line2-tank') && !live('line1-helicopter'), 'front line only, and no helicopter yet');
+  ok(live('line3-tank'), 'the tank arrives at the rear line for wave 3');
+  ok(!live('line1-tank') && !live('line2-tank'), 'tank does NOT spawn at the front line');
+  ok(fx('motor').some(row => row[1] === 'tank' && row[2] === 3), 'the arrival announces the rear line');
+  ok(fx('banner').some(row => row[1] === 'motor:tank' && row[3].includes('LINE 3')), 'the arrival banner names the rear line');
+  ok(!live('line3-helicopter'), 'no gunship yet');
   build(5);
-  ok(live('line1-helicopter') && !live('line1-aa'), 'helicopter for wave 5');
+  ok(live('line3-helicopter') && !live('line1-helicopter') && !live('line3-aa'), 'gunship spawns at the rear line for wave 5');
   build(MOTOR_POOL.aa.wave);
-  ok(live('line1-aa') && !live('line1-artillery'), 'anti-air with the first heavy flyers');
+  ok(live('line3-aa') && !live('line1-aa') && !live('line3-artillery'), 'anti-air spawns at the rear line with the first heavy flyers');
   build(9);
-  ok(live('line1-artillery'), 'rocket truck for wave 9');
-  eq(padServes('tank', { n: 2, state: 'lost' }, 2, 12), false, 'a lost line serves nothing');
+  ok(live('line3-artillery') && !live('line1-artillery'), 'rocket truck spawns at the rear line for wave 9');
+  eq(padServes('tank', { n: 2, state: 'lost' }, 2, 12, [{ n: 2, state: 'lost' }, { n: 3, state: 'held' }]), false, 'a lost line serves nothing');
+}
+
+// --- 5-line Longwatch mapping: graduated rear spawn lines and real drive distance -----
+{
+  const lw = createLongwatchMetadata();
+  const lwLines = lw.invasion.lines.map(l => ({ n: l.n, state: 'held' }));
+  eq(motorPoolLine('jeep', 1, lwLines), null, 'Longwatch: jeep serves all held lines');
+  eq(motorPoolLine('jeep_at', 1, lwLines), 2, 'Longwatch front=1: jeep_at spawns at line 2 (Kalkbruch)');
+  eq(motorPoolLine('aa', 1, lwLines), 3, 'Longwatch front=1: mobile AA spawns at line 3 (Brückenau)');
+  eq(motorPoolLine('tank', 1, lwLines), 4, 'Longwatch front=1: tank spawns at line 4 (Staustufe)');
+  eq(motorPoolLine('gunship', 1, lwLines), 5, 'Longwatch front=1: gunship spawns at line 5 (Longwatch Keep)');
+  eq(motorPoolLine('artillery', 1, lwLines), 5, 'Longwatch front=1: artillery spawns at line 5 (Longwatch Keep)');
+  // When front retreats to line 2, rear pads shift back and clamp at line 5 (Keep).
+  const lwFront2 = lwLines.map(l => ({ ...l, state: l.n < 2 ? 'lost' : 'held' }));
+  eq(motorPoolLine('jeep_at', 2, lwFront2), 3, 'Longwatch front=2: jeep_at shifts to line 3');
+  eq(motorPoolLine('aa', 2, lwFront2), 4, 'Longwatch front=2: mobile AA shifts to line 4');
+  eq(motorPoolLine('tank', 2, lwFront2), 5, 'Longwatch front=2: tank shifts to line 5 (Keep)');
+  eq(motorPoolLine('gunship', 2, lwFront2), 5, 'Longwatch front=2: gunship stays at line 5 (Keep)');
+  // At last stand (front=5), all unlocked vehicles serve at line 5 (Keep).
+  const lwFront5 = lwLines.map(l => ({ ...l, state: l.n < 5 ? 'lost' : 'held' }));
+  for (const type of ['jeep_at', 'aa', 'tank', 'gunship', 'artillery']) eq(motorPoolLine(type, 5, lwFront5), 5, `Longwatch front=5: ${type} serves at Keep`);
+  // Encore LAST STAND strikes line 5 off: rear vehicles clamp cleanly to line 4 instead of disappearing.
+  const lwNoKeep = lwLines.map(l => ({ ...l, state: l.n === 5 ? 'lost' : 'held' }));
+  eq(motorPoolLine('tank', 1, lwNoKeep), 4, 'LAST STAND: tank clamps to line 4');
+  eq(motorPoolLine('gunship', 1, lwNoKeep), 4, 'LAST STAND: gunship clamps to line 4');
+  eq(motorPoolLine('artillery', 1, lwNoKeep), 4, 'LAST STAND: artillery clamps to line 4');
+  // Verify real travel distances from each rear pad to front line 1 (Dornfeld).
+  const post1 = lw.invasion.lines[0].post;
+  const padDist = (lineN, padType) => {
+    const l = lw.invasion.lines.find(row => row.n === lineN);
+    const p = l.vehiclePads.find(row => row.type === padType);
+    return Math.hypot(post1.x - p.x, post1.z - p.z);
+  };
+  ok(padDist(1, 'jeep') < 70, `front jeep stands near line 1 (${Math.round(padDist(1, 'jeep'))} m)`);
+  ok(padDist(2, 'jeep_at') > 180, `line 2 AT jeep requires driving from Kalkbruch (${Math.round(padDist(2, 'jeep_at'))} m)`);
+  ok(padDist(4, 'tank') > 520, `line 4 tank requires a long drive from Staustufe (${Math.round(padDist(4, 'tank'))} m)`);
+  ok(padDist(5, 'helicopter') > 700, `line 5 gunship launches from Longwatch Keep (${Math.round(padDist(5, 'helicopter'))} m)`);
+}
+
+// --- deploy screen lists front jeep + rear stronger vehicles with rear line tags ------
+{
+  const cq = readConquest(lastSnap.match, mapMeta);
+  const dead = { ...driver, state: 'dead', hp: 0, respawnAt: game.now };
+  const model = deployModel({ cq, self: dead, players: lastSnap.players, vehicles: lastSnap.vehicles, nowMs: game.now });
+  const vOpts = model.options.filter(o => o.kind === 'vehicle');
+  eq(vOpts.filter(o => o.type === 'jeep').map(o => o.id), ['line1-jeep'], 'deploy screen offers only the front jeep (no duplicate rear jeeps)');
+  const tankOpt = vOpts.find(o => o.type === 'tank');
+  const gunshipOpt = vOpts.find(o => o.type === 'gunship');
+  ok(tankOpt && tankOpt.id === 'line3-tank' && tankOpt.detail.startsWith('LINE 3 · '), `deploy screen exposes rear tank with line tag (${tankOpt?.detail})`);
+  ok(gunshipOpt && gunshipOpt.id === 'line3-helicopter' && gunshipOpt.detail.startsWith('LINE 3 · '), `deploy screen exposes rear gunship with line tag (${gunshipOpt?.detail})`);
 }
 
 // --- pads follow their line -----------------------------------------------------------
@@ -102,10 +159,12 @@ stand(20, 130);
   ok(vehicles.enter(driver, jeep.id), 'a defender boards the line 1 jeep');
   policy.lines.setFront(2);
   run(2000);
-  ok(live('line1-tank'), 'a lost line leaves a moment to drive its hulls out');
-  ok(live('line2-tank'), 'the heavy hulls move to the new front');
+  ok(live('line2-jeep_at'), 'the old AT jeep pad leaves a moment to drive its hull out');
+  ok(live('line3-jeep_at'), 'the AT jeep shifts back to line 3 when line 1 falls');
+  ok(live('line3-tank'), 'the tank remains at rear line 3');
   run(17000);
-  for (const type of ['tank', 'jeep_at', 'aa', 'artillery']) ok(!live(`line1-${type}`), `line 1 lost: the ${type} pad went quiet`);
+  ok(!live('line2-jeep_at'), 'the retired line 2 AT jeep pad went quiet');
+  ok(!live('line1-tank') && !live('line1-aa') && !live('line1-artillery'), 'line 1 lost: no heavy pads serve there');
   ok(live(jeep.id), 'a crewed hull stays');
   vehicles.damage(jeep.id, 99999, null, { cls: 'collision' });
   run(20000);
@@ -113,9 +172,9 @@ stand(20, 130);
   stand(20, 130);
   policy.lines.setFront(1);
   run(2500);
-  for (const type of ['tank', 'jeep', 'jeep_at']) ok(live(`line1-${type}`), `line 1 reclaimed: the ${type} is back`);
+  ok(live('line1-jeep') && live('line2-jeep_at') && live('line3-tank'), 'line 1 reclaimed: front jeep and rear pads restore');
   run(17000);
-  ok(!live('line2-tank'), 'the tank left line 2 when the front moved back east');
+  ok(!live('line3-jeep_at'), 'the AT jeep left line 3 once line 1 was reclaimed');
 }
 
 // --- hull weapons against units -------------------------------------------------------
@@ -127,7 +186,7 @@ const frozen = (type, x, z, opts = {}) => {
 const clearUnits = () => { for (const u of units.list()) units.kill(u, { silent: true }); };
 const shoot = (weapon, u, y = 1.4) => {
   const before = u.hp;
-  const shot = game.projectiles.launchVehicleProjectile(driver, { weapon, origin: [u.x - 14, u.y + y, u.z], dir: [1, 0, 0], vehicleId: 'line1-tank' }, game.contexts.projectiles);
+  const shot = game.projectiles.launchVehicleProjectile(driver, { weapon, origin: [u.x - 14, u.y + y, u.z], dir: [1, 0, 0], vehicleId: 'line3-tank' }, game.contexts.projectiles);
   ok(shot, `${weapon} launches`);
   shot.beam = null;
   for (let i = 0; i < 240 && game.projectiles.active.has(shot.id); i++) game.step(TICK_MS);
@@ -141,7 +200,7 @@ const shoot = (weapon, u, y = 1.4) => {
   const tow = shoot('towMissile', u);
   ok(tow > 180, `a TOW ignores siege armour (${tow.toFixed(0)})`);
   const before = u.hp;
-  fireMountedRay(driver, [u.x - 14, u.y + 1.4, u.z], [1, 0, 0], VEHICLE_WEAPONS.coaxMG, game.contexts.combat, { vehicleId: 'line1-tank' });
+  fireMountedRay(driver, [u.x - 14, u.y + 1.4, u.z], [1, 0, 0], VEHICLE_WEAPONS.coaxMG, game.contexts.combat, { vehicleId: 'line3-tank' });
   const mg = before - u.hp;
   ok(mg > 0 && mg < VEHICLE_WEAPONS.coaxMG.damage * 0.2, `the coax is cut by armour (${mg.toFixed(2)})`);
   clearUnits();
@@ -153,7 +212,7 @@ const shoot = (weapon, u, y = 1.4) => {
   run(200);
   const before = u.hp;
   const origin = [u.x - 50, u.y + u.def.height / 2 + u.def.radius + 2, u.z];
-  const shell = game.projectiles.launchVehicleProjectile(driver, { weapon: 'flak35', origin, dir: [1, 0, 0], vehicleId: 'line1-tank' }, game.contexts.projectiles);
+  const shell = game.projectiles.launchVehicleProjectile(driver, { weapon: 'flak35', origin, dir: [1, 0, 0], vehicleId: 'line3-tank' }, game.contexts.projectiles);
   ok(shell, 'flak35 launches');
   run(900);
   ok(u.hp < before, `a near miss bursts on a flyer (${(before - u.hp).toFixed(0)})`);
@@ -201,7 +260,7 @@ const shoot = (weapon, u, y = 1.4) => {
   stand(20, 130);
   units.api.hitscan(u, { from: [u.x, jeep.y + 0.7, u.z], to: [jeep.x, jeep.y + 0.7, jeep.z], damage: 40 });
   ok(jeep.hp < 320, 'rifle bolts hurt a jeep');
-  const tank = vehicles.vehicles.get('line1-tank'), full = tank.hp;
+  const tank = vehicles.vehicles.get('line3-tank'), full = tank.hp;
   units.api.explode(tank.x, tank.y + 1, tank.z + 2.6, { radius: 5, damage: 120, owner: u });
   ok(tank.hp < full, 'a unit rocket hurts the tank');
   clearUnits();
@@ -210,7 +269,7 @@ const shoot = (weapon, u, y = 1.4) => {
 // --- the single-seat gunship ----------------------------------------------------------
 {
   build(9);
-  const heli = vehicles.vehicles.get('line1-helicopter');
+  const heli = vehicles.vehicles.get('line3-helicopter');
   ok(live(heli.id) && heli.hp === 1400, `a gunship stands at the pad with 1400 hp (${heli.hp})`);
   stand(heli.x, heli.z + 2.2);
   ok(vehicles.enter(driver, heli.id), 'the defender takes the gunship');
@@ -258,7 +317,7 @@ const shoot = (weapon, u, y = 1.4) => {
 
 // --- the tank railgun -----------------------------------------------------------------
 {
-  const tank = vehicles.vehicles.get('line1-tank');
+  const tank = vehicles.vehicles.get('line3-tank');
   Object.assign(tank, { x: 310.5, z: 30.5, yaw: EAST, speed: 0, hp: 1000 });
   stand(tank.x, tank.z + 2.6);
   ok(vehicles.enter(driver, tank.id), 'the defender takes the tank');
@@ -298,7 +357,7 @@ const shoot = (weapon, u, y = 1.4) => {
 
 // --- own walls stop a tank ------------------------------------------------------------
 {
-  const tank = vehicles.vehicles.get('line1-tank');
+  const tank = vehicles.vehicles.get('line3-tank');
   const placed = policy.structures.place('wall', { x: 352, y: GROUND, z: 30 }, 1, null, { free: true, instant: true });
   ok(placed.ok, `a wall stands (${placed.reason ?? ''})`);
   run(300);

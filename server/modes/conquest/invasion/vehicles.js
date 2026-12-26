@@ -2,8 +2,10 @@
 // It grows with the waves (jeeps from the start, a tank, a gunship, anti-air
 // with the first heavy flyers, a rocket truck late). A pad belongs to its line:
 // it goes quiet when the line is lost and serves again once it is reclaimed.
-// The heavy hulls stand at the front line only and move with it. Contact
-// between hulls and units lives in server/sim/vehicles-invasion.js.
+// Light transport jeeps stand at every held line (including the active front),
+// while stronger vehicles spawn further back at the rear lines so fetching heavy
+// armour or air support requires a real drive/flight forward. Contact between
+// hulls and units lives in server/sim/vehicles-invasion.js.
 import { DEFENDER_TEAM } from '../../../../shared/invasion/rules.js';
 import { UNIT_DEFS } from '../../../../shared/invasion/units/index.js';
 import { isSolidBlock } from '../../../../shared/worlddata.js';
@@ -17,16 +19,29 @@ function heavyFlyerWave() {
 }
 
 /**
- * `wave`: the pad serves from the build phase before this wave. `front`: only
- * at the front line. `extra`: the map has no pad for it, one is found next to the tank's.
+ * `wave`: the pad serves from the build phase before this wave.
+ * `rear`: how many held defence lines behind the active front the single active pad sits
+ * (0 = serves every held line, including the front; > 0 = single pad clamped to the rear-most
+ * held line, e.g. on 5-line Longwatch at front Line 1: jeep_at -> Line 2 Kalkbruch,
+ * aa -> Line 3 Brückenau, tank -> Line 4 Staustufe, gunship & artillery -> Line 5 Longwatch Keep).
+ * `extra`: the map has no authored pad for it, so one is placed on open ground next to the tank pad.
  */
 export const MOTOR_POOL = Object.freeze({
-  jeep: Object.freeze({ wave: 1, front: false }),
-  jeep_at: Object.freeze({ wave: 1, front: false }),
-  tank: Object.freeze({ wave: 3, front: true }),
-  gunship: Object.freeze({ wave: 5, front: true }),
-  aa: Object.freeze({ wave: heavyFlyerWave(), front: true, extra: true }),
-  artillery: Object.freeze({ wave: 9, front: true, extra: true }),
+  jeep: Object.freeze({ wave: 1, rear: 0 }),
+  jeep_at: Object.freeze({ wave: 1, rear: 1 }),
+  tank: Object.freeze({ wave: 3, rear: 3 }),
+  gunship: Object.freeze({ wave: 5, rear: 4 }),
+  aa: Object.freeze({ wave: heavyFlyerWave(), rear: 2, extra: true }),
+  artillery: Object.freeze({ wave: 9, rear: 4, extra: true }),
+});
+
+const MOTOR_LABELS = Object.freeze({
+  jeep: 'JEEP',
+  jeep_at: 'AT JEEP',
+  tank: 'TANK',
+  gunship: 'GUNSHIP',
+  aa: 'MOBILE AA',
+  artillery: 'ROCKET TRUCK',
 });
 
 /** Hulls the pool puts on a map pad instead of the pad's own type: a helipad serves the single-seat gunship. */
@@ -41,12 +56,31 @@ export function poolWave(waves) {
   return waves.phase === 'build' ? waves.wave + 1 : Math.max(1, waves.wave);
 }
 
+/**
+ * The defence line number a rear-spawning vehicle (`rear > 0`) serves on right now,
+ * clamped to the rear-most held line. Returns null for `rear === 0` (serves all held lines).
+ * `lines` may be the policy's line list (`[{ n, state }]`), a numeric rear-most line number, or null.
+ */
+export function motorPoolLine(type, front, lines = null) {
+  const rule = MOTOR_POOL[type];
+  if (!rule || !rule.rear) return null;
+  if (Array.isArray(lines)) {
+    const held = lines.filter(l => l && l.state !== 'lost' && l.n >= front).map(l => l.n).sort((a, b) => a - b);
+    return held.length ? held[Math.min(held.length - 1, rule.rear)] : null;
+  }
+  const last = Number.isInteger(lines) ? Math.max(front, lines) : front;
+  return Math.min(last, front + rule.rear);
+}
+
 /** Whether a pad of `type` on `line` ({ n, state }) serves right now. */
-export function padServes(type, line, front, wave) {
+export function padServes(type, line, front, wave, lines = null) {
   const rule = MOTOR_POOL[type];
   if (!line || line.state === 'lost') return false;
   if (!rule) return true;
-  return wave >= rule.wave && (!rule.front || line.n === front);
+  if (wave < rule.wave) return false;
+  if (!rule.rear) return true;
+  const target = motorPoolLine(type, front, lines);
+  return target != null && line.n === target;
 }
 
 /** Offsets from the tank pad tried for an extra pad (west is behind the line). */
@@ -142,15 +176,18 @@ export function createVehicles(policy) {
       const meta = policy.mapMeta;
       const layout = resolveLayout(meta);
       const rows = [];
-      if (hasInvasionLayout(meta)) for (const line of layout.lines) {
-        const pads = line.vehiclePads ?? [];
-        for (const [i, pad] of [...pads, ...extraPads(policy.engine?.world, line, pads)].entries()) {
-          const type = PAD_HULLS[pad.type] ?? pad.type;
-          const held = !padServes(type, { n: line.n, state: 'held' }, layout.lines[0].n, 1);
-          rows.push({ id: pad.id ?? `line${line.n}-${pad.type}-${i}`, type, team: DEFENDER_TEAM,
-            // The pool's tanks carry the railgun in their AP slot (server/sim/vehicles-invasion.js).
-            ...(type === 'tank' ? { rail: true } : {}),
-            ...(line.flag ? { flag: line.flag, invasion: true, held } : {}), x: pad.x, y: pad.y, z: pad.z, yaw: pad.yaw ?? 0 });
+      if (hasInvasionLayout(meta)) {
+        const initialLines = layout.lines.map(l => ({ n: l.n, state: 'held' }));
+        for (const line of layout.lines) {
+          const pads = line.vehiclePads ?? [];
+          for (const [i, pad] of [...pads, ...extraPads(policy.engine?.world, line, pads)].entries()) {
+            const type = PAD_HULLS[pad.type] ?? pad.type;
+            const held = !padServes(type, { n: line.n, state: 'held' }, layout.lines[0].n, 1, initialLines);
+            rows.push({ id: pad.id ?? `line${line.n}-${pad.type}-${i}`, type, team: DEFENDER_TEAM,
+              // The pool's tanks carry the railgun in their AP slot (server/sim/vehicles-invasion.js).
+              ...(type === 'tank' ? { rail: true } : {}),
+              ...(line.flag ? { flag: line.flag, invasion: true, held } : {}), x: pad.x, y: pad.y, z: pad.z, yaw: pad.yaw ?? 0 });
+          }
         }
       }
       if (rows.length) return rows;
@@ -171,17 +208,28 @@ export function createVehicles(policy) {
       if (clock < POLICY_SECONDS) return;
       const step = Number.isFinite(clock) ? clock : 0;
       clock = 0;
-      const front = policy.lines.front, wave = poolWave(policy.waves);
+      const front = policy.lines.front, wave = poolWave(policy.waves), allLines = policy.lines.lines;
       if (wave > announced) {
-        // `['motor', type, line]`: a new hull type has arrived at the front.
-        for (const [type, rule] of Object.entries(MOTOR_POOL))
-          if (rule.wave > 1 && rule.wave > announced && rule.wave <= wave) policy.fx.push(['motor', type, front]);
+        // `['motor', type, line]`: a new hull type has arrived at its designated rear (or front) line.
+        for (const [type, rule] of Object.entries(MOTOR_POOL)) {
+          if (rule.wave > 1 && rule.wave > announced && rule.wave <= wave) {
+            const lineNum = motorPoolLine(type, front, allLines) ?? front;
+            policy.fx.push(['motor', type, lineNum]);
+            const targetLine = policy.lines.get(lineNum);
+            if (targetLine) {
+              const hull = [...system.vehicles.values()].find(v => v.type === type && v.spawn.flag === targetLine.flag) ?? null;
+              const at = hull?.spawn ?? targetLine.def?.post ?? null;
+              policy.fx.push(['banner', `motor:${type}`, `${MOTOR_LABELS[type] ?? type.toUpperCase()} READY`,
+                `LINE ${targetLine.n} · ${targetLine.name}`, 'own', 4400, at?.x ?? null, at?.z ?? null, 0, 3]);
+            }
+          }
+        }
         announced = wave;
       }
-      for (const line of policy.lines.lines) {
+      for (const line of allLines) {
         for (const v of system.vehicles.values()) {
           if (!line.flag || v.spawn.flag !== line.flag) continue;
-          if (padServes(v.type, line, front, wave)) {
+          if (padServes(v.type, line, front, wave, allLines)) {
             idle.delete(v.id);
             if (v.padHeld) setPadServing(system, v.id, true);
             continue;
