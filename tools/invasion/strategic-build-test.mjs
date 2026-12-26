@@ -118,7 +118,7 @@ const approx = (a, b, eps = 1e-3, msg = '') => { assert.ok(Math.abs(a - b) <= ep
 
   const actions = [];
   const overlayBlocks = new Map();
-  let lockRequests = 0, exitRequests = 0, buildModeFlag = false;
+  let lockRequests = 0, focusRestores = 0, exitRequests = 0, buildModeFlag = false;
   const input = {
     canvas,
     usesTouchControls: () => false,
@@ -164,6 +164,7 @@ const approx = (a, b, eps = 1e-3, msg = '') => { assert.ok(Math.abs(a - b) <= ep
         phase: 'live', disconnected: false,
         get gameplayInputEnabled() { return !overlayBlocks.get(OVERLAY_BLOCK_KEY); },
         setOverlayBlock(key, on) { overlayBlocks.set(key, !!on); if (on) input.exit(); },
+        restoreGameplayFocus() { focusRestores++; },
       },
       vehicleController: { active: false },
       killcam: { active: false },
@@ -239,14 +240,28 @@ const approx = (a, b, eps = 1e-3, msg = '') => { assert.ok(Math.abs(a - b) <= ep
   eq(mod.debugState().strategic.tool, 'build', 'selecting a structure leaves level tool');
   eq(mod.debugState().kind, 'mgturret', 'selects MG turret');
 
-  // Press C -> switches smoothly to First-Person Build View (stays in build mode, relocks pointer).
-  const locksBefore = lockRequests;
+  // Clicking interactive Invasion HUD elements (.inv-lines, .xbf, .inv-codex, #scoreboard) never clicks through!
+  actions.length = 0;
+  for (const [tag, cls, id] of [['div', 'inv-lines', ''], ['div', 'xbf', ''], ['div', 'inv-codex', ''], ['div', '', 'scoreboard']]) {
+    const el = dom.document.createElement(tag);
+    if (cls) el.className = cls;
+    if (id) el.id = id;
+    dom.document.body.appendChild(el);
+    fire(dom.window, 'pointerdown', { button: 0, clientX: 720, clientY: 450, pointerType: 'mouse', target: el });
+    fire(dom.window, 'pointerup', { button: 0, clientX: 720, clientY: 450, pointerType: 'mouse', target: el });
+    el.remove();
+  }
+  eq(actions.length, 0, 'interactive HUD elements block click-through placement');
+
+  // Press C -> switches smoothly to First-Person Build View (stays in build mode, restores focus via session).
+  const restoresBefore = focusRestores;
   fire(dom.window, 'keydown', { code: 'KeyC', target: dom.document.body });
   tick();
   eq(mod.debugState().mode, 'build', 'stays in build mode');
   eq(mod.debugState().strategic.active, false, 'switches to First-Person Build View');
   eq(overlayBlocks.get(OVERLAY_BLOCK_KEY), false, 'clears overlay block on switch to FP');
-  ok(lockRequests > locksBefore, 'requests pointer lock on switch to FP');
+  ok(focusRestores > restoresBefore, 'calls session.restoreGameplayFocus on switch to FP');
+  eq(lockRequests, 0, 'does not bypass session with raw input.requestLock');
   ok(!dom.document.body.classList.contains('invb-strategic'), 'removes invb-strategic body class');
 
   // Press C again -> switches back into Strategic Top-Down Build View!
@@ -255,13 +270,13 @@ const approx = (a, b, eps = 1e-3, msg = '') => { assert.ok(Math.abs(a - b) <= ep
   eq(mod.debugState().strategic.active, true, 'C switches back to Strategic Top-Down View');
 
   // Press Escape -> exits build mode & strategic view cleanly without getting stuck!
-  const locksBeforeEsc = lockRequests;
+  const restoresBeforeEsc = focusRestores;
   fire(dom.window, 'keydown', { code: 'Escape', target: dom.document.body });
   tick();
   eq(mod.debugState().mode, 'idle', 'Escape exits build mode');
   eq(mod.debugState().strategic.active, false, 'Escape exits strategic view');
   eq(overlayBlocks.get(OVERLAY_BLOCK_KEY), false, 'Escape clears overlay block');
-  ok(lockRequests > locksBeforeEsc, 'Escape requests pointer lock back');
+  ok(focusRestores > restoresBeforeEsc, 'Escape restores gameplay focus through session');
   for (let i = 0; i < 10; i++) tick(0.05);
   eq(ctx.cameraOverride, null, 'cameraOverride clears cleanly after exit transition');
   approx(scene.fog.density, 0.01, 1e-6, 'scene fog density restored');
@@ -281,6 +296,157 @@ const approx = (a, b, eps = 1e-3, msg = '') => { assert.ok(Math.abs(a - b) <= ep
   tick();
   eq(mod.debugState().mode, 'build', 'can still field-build during assault');
   eq(mod.debugState().strategic.active, false, 'does not force top-down during assault');
+
+  mod.dispose();
+  if (origHtml) Object.defineProperty(FakeElement.prototype, 'innerHTML', origHtml);
+  dom.restore();
+}
+
+// ---- 2b. Mobile touch regressions: UI tap preview persistence, 1-tap build clean, pin & hold-sell ----
+{
+  const dom = installFakeDom({ width: 390 });
+  dom.window.innerHeight = 844;
+  const origHtml = Object.getOwnPropertyDescriptor(FakeElement.prototype, 'innerHTML');
+  Object.defineProperty(FakeElement.prototype, 'innerHTML', {
+    configurable: true,
+    get() { return this._rawHtml ?? ''; },
+    set(v) { this._rawHtml = String(v); if (v === '') this.replaceChildren(); },
+  });
+  const canvas = dom.document.createElement('canvas');
+  canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 390, height: 844 });
+  dom.document.body.appendChild(canvas);
+
+  const actions = [];
+  const overlayBlocks = new Map();
+  let buildModeFlag = false;
+  const input = {
+    canvas,
+    usesTouchControls: () => true,
+    setBuildMode: on => { buildModeFlag = !!on; },
+    isBuildMode: () => buildModeFlag,
+    consumePlaceRequest: () => false,
+    consumeBuildToggle: () => null,
+    consumeBuildRotate: () => false,
+    consumeBuyMenuRequest: () => false,
+    requestLock() {},
+    exit() {},
+    _canReadGameplay: () => !overlayBlocks.get(OVERLAY_BLOCK_KEY),
+    wheelActive: false, uiCaptured: false, isGrenadePouchOpen: () => false,
+  };
+  const zone = { x0: 752, z0: 40, x1: 846, z1: 280 };
+  const GROUND = 12;
+  const camera = new THREE.PerspectiveCamera(75, 390 / 844, 0.1, 400);
+  camera.position.set(790, GROUND + 1.6, 160);
+  const root = new THREE.Group();
+  let structures = [];
+  const ctx = {
+    THREE, root, scene: { fog: { density: 0.01 } }, camera, input,
+    renderer: { domElement: canvas },
+    selfId: 'p1', self: { state: 'alive', hp: 100 },
+    player: { alive: true, pos: { x: 790, y: GROUND, z: 160 }, shotYaw: -Math.PI / 2, shotPitch: -0.1 },
+    players: [], units: { units: new Map() }, match: { phase: 'live' },
+    get state() { return { phase: 'build', front: 1, supply: 4000, structures, calls: {}, belts: {} }; },
+    snapshot: { serverNow: 1000 },
+    mapMeta: {
+      dimensions: { sx: 1024, sy: 64, sz: 320 },
+      invasion: { lines: [{ n: 1, post: { x: 760, y: GROUND, z: 160 }, buildZone: zone, spawns: [{ x: 890, z: 152, w: 16, d: 16 }], deploy: [] }] },
+    },
+    app: {
+      hud: { settingsOpen: false, isBuyMenuOpen: () => false },
+      session: {
+        phase: 'live', disconnected: false,
+        get gameplayInputEnabled() { return !overlayBlocks.get(OVERLAY_BLOCK_KEY); },
+        setOverlayBlock(key, on) { overlayBlocks.set(key, !!on); },
+        restoreGameplayFocus() {},
+      },
+      vehicleController: { active: false }, killcam: { active: false }, conquestHud: { bigMap: { open: false } },
+    },
+    cameraOverride: null,
+    getBlock: (x, y) => (y < GROUND ? 3 : 0),
+    groundAt: () => GROUND,
+    worldview: {
+      pickSolidRay(origin, dir, maxDist) {
+        const hit = rayPlaneY(origin, dir, GROUND);
+        if (!hit || hit.t > maxDist) return null;
+        return { x: Math.floor(hit.x), y: GROUND - 1, z: Math.floor(hit.z), nx: 0, ny: 1, nz: 0, t: hit.t, ground: true };
+      },
+    },
+    act: raw => { actions.push(raw); return true; },
+  };
+
+  const mod = createBuild(ctx);
+  let clock = 1000;
+  const tick = (dt = 0.05) => {
+    clock += dt * 1000;
+    ctx.cameraOverride?.(camera, dt);
+    mod.onState(ctx.state);
+    mod.update(dt, { dt, now: clock, camera, state: ctx.state, match: ctx.match, self: ctx.self });
+  };
+  tick();
+  const buildBtn = dom.document.querySelector('.invb-slot[data-id="build"]');
+  fire(buildBtn, 'pointerdown', { pointerType: 'touch', target: buildBtn });
+  for (let i = 0; i < 8; i++) tick(0.05);
+  eq(mod.debugState().strategic.active, true, 'mobile tap BUILD enters strategic view');
+
+  const overlays = root.getObjectByName('invasion-strategic-overlays');
+  const brushGroup = overlays.children[0];
+  const ghostGroup = root.getObjectByName('invasion-build-ghost');
+  const verdict = dom.document.querySelector('.invb-verdict');
+  const card = dom.document.querySelector('.invb-card');
+  const cardClose = dom.document.querySelector('.invb-card-close');
+
+  // Tap LEVEL pill on mobile -> must NOT latch overUi; amber brush & verdict stay visible!
+  const levelBtn = dom.document.querySelector('.invb-level-pill');
+  fire(dom.window, 'pointerdown', { pointerId: 1, pointerType: 'touch', target: levelBtn });
+  fire(levelBtn, 'pointerdown', { pointerId: 1, pointerType: 'touch', target: levelBtn });
+  fire(dom.window, 'pointerup', { pointerId: 1, pointerType: 'touch', target: levelBtn });
+  tick();
+  eq(mod.debugState().strategic.tool, 'level', 'mobile tap LEVEL activates level tool');
+  eq(brushGroup.visible, true, 'amber leveling brush stays visible after touch tap on LEVEL button');
+  eq(verdict.hidden, false, 'level verdict chip stays visible after touch tap on LEVEL button');
+
+  // Tap MG slot then ROTATE on mobile -> placement ghost & verdict stay visible!
+  const mgSlot = dom.document.querySelector('.invb-slot[data-id="mgturret"]');
+  fire(dom.window, 'pointerdown', { pointerId: 2, pointerType: 'touch', target: mgSlot });
+  fire(mgSlot, 'pointerdown', { pointerId: 2, pointerType: 'touch', target: mgSlot });
+  fire(dom.window, 'pointerup', { pointerId: 2, pointerType: 'touch', target: mgSlot });
+  const rotBtn = [...dom.document.querySelectorAll('.invb-touch-btn')].find(b => b.textContent === 'ROTATE');
+  fire(dom.window, 'pointerdown', { pointerId: 3, pointerType: 'touch', target: rotBtn });
+  fire(rotBtn, 'pointerdown', { pointerId: 3, pointerType: 'touch', target: rotBtn });
+  fire(dom.window, 'pointerup', { pointerId: 3, pointerType: 'touch', target: rotBtn });
+  tick();
+  eq(mod.debugState().strategic.tool, 'build', 'tapping structure slot returns to build tool');
+  eq(mod.debugState().rotation, 1, 'tapping ROTATE rotates blueprint');
+  ok(ghostGroup.children.some(c => c.type === 'Group' && c.visible), 'placement ghost stays visible after tapping slot and ROTATE');
+  eq(verdict.hidden, false, 'placement verdict stays visible after touch UI taps');
+
+  // 1-tap place MG turret at screen center -> server echoes new row; must NOT pop an unclosable card!
+  actions.length = 0;
+  fire(dom.window, 'pointerdown', { pointerId: 4, pointerType: 'touch', clientX: 195, clientY: 422, target: canvas });
+  fire(dom.window, 'pointerup', { pointerId: 4, pointerType: 'touch', clientX: 195, clientY: 422, target: canvas });
+  const built = actions.find(a => a.startsWith('inv:build:mgturret:'));
+  ok(!!built, `mobile 1-tap placed turret (${built})`);
+  const [, , , bx, by, bz, bf] = built.split(':');
+  structures = [['s1', 'mgturret', 1, Number(bx), Number(by), Number(bz), Number(bf), 700, 700, 0, 0, 0, 0, 0, 0]];
+  tick();
+  eq(mod.debugState().pinnedId, null, '1-tap build does not auto-pin new structure');
+  eq(card.hidden, true, '1-tap build does not pop an unclosable hover card on mobile');
+
+  // Tapping the existing turret pins the card WITH its close button, and HOLD SELL sends inv:sell!
+  actions.length = 0;
+  fire(dom.window, 'pointerdown', { pointerId: 5, pointerType: 'touch', clientX: 195, clientY: 422, target: canvas });
+  fire(dom.window, 'pointerup', { pointerId: 5, pointerType: 'touch', clientX: 195, clientY: 422, target: canvas });
+  tick();
+  eq(mod.debugState().pinnedId, 's1', 'tapping existing turret pins it');
+  eq(card.hidden, false, 'pinned structure card opens');
+  eq(cardClose.hidden, false, 'pinned card shows × close button');
+
+  const sellBtn = dom.document.querySelector('.invb-sell');
+  fire(dom.window, 'pointerdown', { pointerId: 6, pointerType: 'touch', target: sellBtn });
+  fire(sellBtn, 'pointerdown', { pointerId: 6, pointerType: 'touch', target: sellBtn });
+  for (let i = 0; i < 16; i++) tick(0.05); // 800 ms > SELL_HOLD_MS (650 ms)
+  fire(sellBtn, 'pointerup', { pointerId: 6, pointerType: 'touch', target: sellBtn });
+  ok(actions.includes('inv:sell:s1'), `HOLD SELL on pinned card sends inv:sell:s1 (${actions.join(', ')})`);
 
   mod.dispose();
   if (origHtml) Object.defineProperty(FakeElement.prototype, 'innerHTML', origHtml);
@@ -316,6 +482,18 @@ const approx = (a, b, eps = 1e-3, msg = '') => { assert.ok(Math.abs(a - b) <= ep
   policy.structures.damage(s.id, 400, null);
   ok(act({ type: 'repair', id: s.id }).ok, 'strategic repair across front zone succeeds in build phase');
   ok(act({ type: 'sell', id: s.id }).ok, 'strategic sell across front zone succeeds in build phase');
+
+  // Far-range inv:level (>100m away) actually fills a dug crater in the front build zone during build phase!
+  const craterX = buildX + 8, craterZ = southZ - 8, rimY = ground(craterX, craterZ);
+  for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {
+    if (Math.hypot(dx, dz) > 3) continue;
+    for (let y = rimY + 2; y >= rimY - 3; y--) if (world.getBlock(craterX + dx, y, craterZ + dz)) world.setBlock(craterX + dx, y, craterZ + dz, 0);
+  }
+  ok(ground(craterX, craterZ) < rimY - 2, 'crater dug at far south end of front build zone');
+  const lvl = act({ type: 'level', x: craterX, y: rimY, z: craterZ });
+  ok(lvl.ok, `far-range strategic inv:level accepted in build phase (${lvl.reason})`);
+  run(3000);
+  eq(ground(craterX, craterZ), rimY, 'far-range strategic inv:level restores crater to pristine terrain');
 
   // Outside the front zone is still refused!
   eq(act({ type: 'build', kind: 'wall', x: zone.x0 - 10, y: ground(zone.x0 - 10, northZ), z: northZ, facing: 0 }).reason, 'zone', 'outside front zone still refused');

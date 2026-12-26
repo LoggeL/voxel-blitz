@@ -31,7 +31,7 @@ export const STRATEGIC_CONFIG = Object.freeze({
 });
 
 export const OVERLAY_BLOCK_KEY = 'invasion-strategic-build';
-const UI_SELECTOR = '.invb-bar, .invb-card, .invb-strat, .invb-touch, .invb-verdict, .invb-toast, .inv-ready, .inv-hud button, .inv-x-encore, #settings-overlay';
+const UI_SELECTOR = '.invb-bar, .invb-card, .invb-strat, .invb-touch, .invb-verdict, .invb-toast, .inv-ready, .inv-lines, .inv-hud button, .inv-x-encore, .xbf, .xb-gauge, .inv-codex, #scoreboard, #settings-overlay, .vb-touch-pause, #pause-btn';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const easeOutCubic = t => 1 - (1 - clamp(t, 0, 1)) ** 3;
@@ -410,7 +410,11 @@ export function createStrategicController(ctx, callbacks = {}) {
     setOverlay(false);
 
     if (relock && !touch) {
-      try { input?.requestLock?.(); } catch (_) {}
+      try {
+        const session = ctx.app?.session;
+        if (typeof session?.restoreGameplayFocus === 'function') session.restoreGameplayFocus();
+        else input?.requestLock?.();
+      } catch (_) {}
     }
 
     const from = wasActive && !immediate && !displaySettings().reducedMotion ? captureCameraSnapshot() : null;
@@ -643,7 +647,11 @@ export function createStrategicController(ctx, callbacks = {}) {
 
   function onPointerDown(e) {
     if (!active) return;
-    if (isUiTarget(e.target)) { cursor.overUi = true; return; }
+    if (isUiTarget(e.target)) {
+      // Touchscreens have no hover move back onto the canvas: never latch overUi across UI taps.
+      if (e.pointerType !== 'touch') cursor.overUi = true;
+      return;
+    }
     cursor.x = e.clientX;
     cursor.y = e.clientY;
     cursor.hasPoint = true;

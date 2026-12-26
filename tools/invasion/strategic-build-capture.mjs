@@ -345,7 +345,15 @@ async function runMobile(port, opts, problems) {
       c.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 11, pointerType: 'touch', clientX: 185, clientY: 420 }));
     })()`);
     await page.waitFor(`window.__vb.stats.invasion.structures.length > ${preMob}`, { timeoutMs: 8000, label: 'mobile touch tap placed wall' });
-    log(`mobile touch tap placed wall: structures ${preMob} -> ${await page.evaluate('window.__vb.stats.invasion.structures.length')}`);
+    await sleep(300);
+    const afterMobPlace = await page.evaluate(`({
+      count: window.__vb.stats.invasion.structures.length,
+      cardHidden: document.querySelector('.invb-card')?.hidden,
+      pinnedId: window.__vb.stats.invasion.build.pinnedId,
+    })`);
+    log(`mobile touch tap placed wall: ${JSON.stringify(afterMobPlace)}`);
+    assert.equal(afterMobPlace.cardHidden, true, '1-tap mobile placement does not pop an unclosable hover card');
+    assert.equal(afterMobPlace.pinnedId, null, '1-tap mobile placement leaves pinnedId null');
 
     await checkNoUiOverlap(page, 'mobile-portrait', [
       ['.inv-lines', '.invb-strat-top'],
@@ -357,6 +365,25 @@ async function runMobile(port, opts, problems) {
       ['.inv-radio', '.invb-verdict'],
     ]);
     await saveShot(page, opts, 'result-mobile-portrait.png');
+
+    // Verify tapping LEVEL on mobile keeps verdict + brush alive (overUi must NOT stick)!
+    await page.evaluate(`(() => {
+      const b = document.querySelector('.invb-level-pill');
+      b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 12, pointerType: 'touch' }));
+      b.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 12, pointerType: 'touch' }));
+    })()`);
+    await sleep(250);
+    const mobLevel = await page.evaluate(`({
+      tool: window.__vb.stats.invasion.build.strategic.tool,
+      verdictHidden: document.querySelector('.invb-verdict')?.hidden,
+      verdictText: document.querySelector('.invb-verdict')?.textContent,
+    })`);
+    log(`mobile tap LEVEL: ${JSON.stringify(mobLevel)}`);
+    assert.equal(mobLevel.tool, 'level', 'mobile LEVEL activated');
+    assert.equal(mobLevel.verdictHidden, false, 'mobile LEVEL keeps verdict visible (overUi not stuck)');
+    // Switch back to build tool for landscape capture.
+    await page.evaluate(`document.querySelector('.invb-level-pill').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerId: 13, pointerType: 'touch' }))`);
+    await sleep(200);
 
     // Rotate to mobile landscape 844x390 and verify layout!
     await page.send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 1, mobile: true });

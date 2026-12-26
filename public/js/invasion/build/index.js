@@ -346,6 +346,7 @@ export function create(ctx) {
 
   function repair() {
     if (!focus || mode !== 'build') return;
+    if (strategic.active) pinnedId = focus[0];
     if (focus[10] > 0) { ui.toast(reasonText('building'), now()); return; }
     if (focus[12] > 0) return;
     if (repairCostOf(focus, rateOf(focus)) <= 0) { ui.toast(reasonText('full'), now()); return; }
@@ -355,12 +356,14 @@ export function create(ctx) {
   function sell(down) {
     if (!down) { sellHold = null; return; }
     if (!focus || mode !== 'build' || sellHold) return;
+    if (strategic.active) pinnedId = focus[0];
     sellHold = { id: focus[0], since: now() };
   }
 
   /** Fit field module `slot` on the gun in view. */
   function fit(slot) {
     if (!focus || mode !== 'build') return;
+    if (strategic.active) pinnedId = focus[0];
     const mod = modulesOf(focus, supply(), workReach(focus))?.[slot - 1];
     if (!mod || mod.state === 'fitted') return;
     if (mod.state === 'ready') {
@@ -662,7 +665,8 @@ export function create(ctx) {
     }
     levelSpot = null;
     hoverFocus = pickStructureWindowed(ray.origin, ray.dir, hit, ray.maxDist);
-    focus = pinnedRow() ?? hoverFocus;
+    // On touchscreens, open the structure card only from an explicit pin so 1-tap placement never pops an unclosable hover card.
+    focus = touch ? pinnedRow() : (pinnedRow() ?? hoverFocus);
     updatePlan(ray.origin, ray.dir, { hit, maxDist: ray.maxDist, viewYaw: ray.viewYaw, fallbackY: ray.fallbackY, strategic: true });
     return ray;
   }
