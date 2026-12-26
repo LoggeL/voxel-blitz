@@ -236,34 +236,64 @@ const post = policy.lines.frontLine().def.post;
   ok(until(() => policy.phase !== 'live' || waves.phase !== 'assault', 12), 'and the wave is over');
 }
 
-// --- Multi-ship client module: simultaneous laser beams & wounds -----------------------------------------
+// --- Multi-ship client module: simultaneous laser beams, cross-ship isolation & fleet banners -------------
 {
-  const root = new THREE.Group(), view = new UnitView({ parent: root }), sounds = [];
+  const root = new THREE.Group(), view = new UnitView({ parent: root }), sounds = [], notices = [], fxCalls = [];
   let state = { front: 1, x: { flagship: { n: 101, p: PHASE.FIGHT, ships: [{ n: 101, p: PHASE.FIGHT, tag: 'I' }, { n: 102, p: PHASE.FIGHT, tag: 'II' }] } } };
-  const fxStub = { registerStyle() {}, emit() {}, sparks() {}, shards() {}, shakeAt() {}, explosion() {} };
+  const fxStub = {
+    registerStyle() {},
+    emit(kind, pos) { fxCalls.push([kind, pos]); },
+    sparks() {},
+    shards() {},
+    shakeAt() {},
+    explosion(x, y, z) { fxCalls.push(['explosion', [x, y, z]]); },
+  };
   const ctx = {
     root, units: view, fx: fxStub, players: [], mapMeta: getMapMeta('longwatch'),
     get state() { return state; },
     groundAt: () => 20,
-    announce() {},
+    announce(item) { notices.push(item); },
     sound(name) { assert.ok(EXTRA_SOUNDS[name], `sound ${name}`); sounds.push(name); },
   };
   const client = createClientFlagship(ctx);
   const { unitCode } = await import('../../shared/invasion/units/index.js');
   const r1 = encodeUnit({ id: 'choir:101', code: unitCode('requiem'), x: 870, y: 50, z: 106, yaw: 0, state: UNIT_STATE.SPECIAL, hp: 1, maxHp: 1, parts: 0, aimYaw: 0, aimPitch: 0 });
   const r2 = encodeUnit({ id: 'choir:102', code: unitCode('requiem'), x: 882, y: 54, z: 214, yaw: Math.PI, state: UNIT_STATE.SPECIAL, hp: 1, maxHp: 1, parts: 0, aimYaw: 0, aimPitch: 0 });
-  view.ingest({ t: 1000, rows: [r1, r2] });
+  // Only Ship 101 has arrived in units view yet while x.flagship already lists [101, 102].
+  view.ingest({ t: 1000, rows: [r1] });
   view.update(0.05, { serverTime: 1000 });
   client.onState(state);
-  client.onEvent(['x_flagship_eye', 810, 80, 810, 140, 100, 4000, 101]);
+
+  // Simultaneous fleet arrival announcements: first ship gets "LEAVES THE FLEET", second gets "ANOTHER BATTLESHIP".
+  client.onEvent(['x_flagship_come', 101]);
+  client.onEvent(['x_flagship_come', 102]);
+  ok(notices.length === 2 && notices[0].detail.includes('LEAVES THE FLEET') && notices[1].detail.includes('ANOTHER BATTLESHIP'),
+    'first ship announces fleet departure and second announces joining formation');
+
+  // Cross-ship isolation: gun, blind, and eye events for missing ship 102 must NEVER route onto living ship 101.
+  fxCalls.length = 0;
+  client.onEvent(['x_flagship_gun', 0, 810, 20, 200, 2900, 102]);
+  eq([view.get(101).data.guns, fxCalls.length], [undefined, 0], 'missing ship gun event does not fire on ship 101');
+  client.onEvent(['x_flagship_blind', 8000, 102]);
+  eq(fxCalls.length, 0, 'missing ship blind event does not blast on ship 101');
   client.onEvent(['x_flagship_eye', 810, 180, 810, 240, 100, 4000, 102]);
+  client.update(0.05);
+  const beamMeshPre = client.group.children.find(o => o.isInstancedMesh);
+  ok(client.sweeps.has(102) && (!beamMeshPre || !beamMeshPre.visible || beamMeshPre.count === 0),
+    'missing ship sweep stays queued without routing onto ship 101');
+
+  // Once ship 102 arrives, both ships render their own 3-layer laser beams from their own eye poses.
+  view.ingest({ t: 1050, rows: [r1, r2] });
+  view.update(0.05, { serverTime: 1050 });
+  client.onEvent(['x_flagship_eye', 810, 80, 810, 140, 100, 4000, 101]);
   eq(client.sweeps.size, 2, 'client tracks two simultaneous laser sweeps');
   client.update(0.2); // both transition from charging to burning!
   const beamMesh = client.group.children.find(o => o.isInstancedMesh);
   ok(beamMesh && beamMesh.visible && beamMesh.count === 6, `both ships render 3-layer laser beams simultaneously (${beamMesh?.count})`);
-  const m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4();
-  beamMesh.getMatrixAt(0, m1);
-  beamMesh.getMatrixAt(3, m2);
+  const m2 = new THREE.Matrix4(), m1 = new THREE.Matrix4();
+  // Map iteration order: 102 was inserted first (instances 0..2), 101 second (instances 3..5).
+  beamMesh.getMatrixAt(0, m2);
+  beamMesh.getMatrixAt(3, m1);
   ok(m1.elements[14] < 130 && m2.elements[14] > 180,
     `each ship's laser originates from its own eye pose (ship1 z=${m1.elements[14].toFixed(1)}, ship2 z=${m2.elements[14].toFixed(1)})`);
   ok(sounds.includes('flagshipBeam'), 'laser beam sound triggered');

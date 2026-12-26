@@ -22,7 +22,7 @@ export function create(ctx) {
   const hulks = [], _v = new THREE.Vector3(), out = [0, 0, 0];
   let beams = null, clock = 0, smoke = 0, sparks = 0;
   /** Per-ship active laser sweeps and falls, keyed by unit number `n`. */
-  const sweeps = new Map(), falls = new Map(), pyres = [], known = new Set();
+  const sweeps = new Map(), falls = new Map(), pyres = [], announced = new Set();
 
   ctx.fx?.registerStyle?.('requiem', { color: '#ff7a1e', blast: 'shell' });
   ctx.fx?.registerStyle?.('requiem_eye', { color: '#ff3a10', blast: 'shell' });
@@ -55,10 +55,8 @@ export function create(ctx) {
     return unit;
   }
   function resolveShip(n) {
-    if (Number.isFinite(n)) {
-      const exact = unitOf(n);
-      if (exact) return exact;
-    }
+    // Explicit ship id never falls back to a different battleship (prevents cross-ship FX routing).
+    if (Number.isFinite(n)) return unitOf(n);
     for (const entry of shipEntries()) {
       const u = unitOf(entry.n);
       if (u) return u;
@@ -84,11 +82,11 @@ export function create(ctx) {
 
   const handlers = {
     x_flagship_come([, n]) {
-      if (Number.isFinite(n)) known.add(n);
+      if (Number.isFinite(n)) announced.add(n);
       const u = resolveShip(n), post = ctx.mapMeta?.invasion?.lines?.find(l => l.n === ctx.state?.front)?.post;
       const at = u ? [u.x, u.y, u.z] : post ? [post.x + 190, post.y + 90, post.z] : null;
       if (at) loud('flagshipHorn', at, [], { gain: 1, max: 900 });
-      const entries = shipEntries(), multi = entries.length > 1 || known.size > 1;
+      const multi = announced.size > 1;
       say(labelFor(n), multi ? 'ANOTHER BATTLESHIP JOINS THE FORMATION · BREAK ITS GUNS' : 'A BATTLESHIP LEAVES THE FLEET · SHOOT OUT ITS THREE GUNS',
         'danger', { ms: 5600, target: targetOf(n) ?? (at && { x: at[0], z: at[2] }) });
     },
@@ -165,9 +163,19 @@ export function create(ctx) {
     const emitChargeSparks = sparks <= 0;
     if (emitChargeSparks) sparks = 0.045;
 
+    const entries = shipEntries();
     for (const [key, sweep] of sweeps) {
       const unit = resolveShip(key);
-      if (!unit) { sweeps.delete(key); continue; }
+      if (!unit) {
+        // Keep sweep queued while the ship is still listed in x.flagship (e.g. event arrived before unit snapshot).
+        if (entries.some(e => e.n === key)) {
+          sweep.t += dt;
+          if (sweep.t >= sweep.life) sweeps.delete(key);
+          continue;
+        }
+        sweeps.delete(key);
+        continue;
+      }
       sweep.t += dt;
       const from = eyeOf(unit), charging = sweep.t < 0, k = Math.max(0, Math.min(1, sweep.t / sweep.life));
       const x = sweep.x0 + (sweep.x1 - sweep.x0) * k, z = sweep.z0 + (sweep.z1 - sweep.z0) * k;
@@ -269,7 +277,6 @@ export function create(ctx) {
     update(dt) {
       clock = (clock + dt) % 3600;
       const entries = shipEntries();
-      for (const e of entries) known.add(e.n);
       if (sweeps.size || beams?.mesh.visible) drawEyes(dt);
       if (entries.length && ctx.fx) drawWounds(dt, entries);
       for (let i = hulks.length - 1; i >= 0; i--) {
@@ -283,7 +290,7 @@ export function create(ctx) {
       const entries = shipEntries();
       if (!entries.length) {
         sweeps.clear();
-        known.clear();
+        announced.clear();
         if (!hulks.length) falls.clear();
         return;
       }
