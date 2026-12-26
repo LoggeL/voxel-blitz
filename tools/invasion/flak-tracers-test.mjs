@@ -116,19 +116,29 @@ const eq = (actual, expected, message) => { assert.deepEqual(actual, expected, m
   ok(flakGlow.scale.x > FLAK_SHELL_LOOK.glowWidth * 1.3, `flak35 glow widens with distance (${flakGlow.scale.x.toFixed(2)} m)`);
 
   // VehicleFx: remote flak35 fire emits pinned origin tracer + flash; self fire keeps AA gunner optics clean.
+  // Solid wall at x >= 35 (height y < 20) verifies low shots clip at solid geometry while open-sky shots span full 180 m.
   const tracers = new TracerFX(scene, () => 0);
   const emitted = [];
+  const wallGetBlock = (x, y) => (x >= 35 && y >= 0 && y < 20 ? 1 : 0);
   const vfx = new VehicleFx({
     scene,
     tracers,
+    getBlock: wallGetBlock,
     fx: { emit: (kind, pos, params) => emitted.push({ kind, pos, params }), addEmitter: () => null, removeEmitter: () => {} },
   });
   vfx.selfId = 'pilot-1';
   vfx.handleEvent({ kind: 'shoot', id: 'aa-gunner', vehicleId: 'aa-1', mount: 'main', vehicleWeapon: 'flak35', o: [20, 4, 20], d: [0, 0.85, -0.52] });
   const remoteTracer = tracers.tracers.find(t => t.active);
-  ok(remoteTracer && remoteTracer.pinned && remoteTracer.len >= 120 && remoteTracer.life >= 0.25,
-    `remote flak35 shot spawns long pinned origin tracer for pilots (${remoteTracer?.len} m, ${remoteTracer?.life} s)`);
+  ok(remoteTracer && remoteTracer.pinned && remoteTracer.len === 180 && remoteTracer.life >= 0.25,
+    `open-sky remote flak35 shot spans full 180 m pinned origin tracer (${remoteTracer?.len} m, ${remoteTracer?.life} s)`);
   ok(tracers.flashes.some(f => f.active && f.size >= 1.2), 'remote flak35 shot spawns bright distance-readable muzzle flash');
+
+  // Low horizontal flak35 shot into the solid wall at x = 35 clips cleanly at 15 m instead of piercing through.
+  tracers.reset();
+  vfx.handleEvent({ kind: 'shoot', id: 'aa-gunner', vehicleId: 'aa-1', mount: 'main', vehicleWeapon: 'flak35', o: [20, 4, 20], d: [1, 0, 0] });
+  const clippedTracer = tracers.tracers.find(t => t.active);
+  ok(clippedTracer && clippedTracer.pinned && clippedTracer.len >= 14.9 && clippedTracer.len <= 15.1,
+    `low flak35 pinned tracer clips cleanly at solid voxel wall (${clippedTracer?.len?.toFixed(2)} m)`);
 
   // Self flak35 shot does not spawn a huge pinned tracer in front of the gunner's own reticle.
   tracers.reset();

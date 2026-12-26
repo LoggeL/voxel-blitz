@@ -11,7 +11,9 @@ import * as THREE from '../vendor/three.module.js';
 import { vehicleWeaponMeta, vehicleStatus } from '../../../shared/conquest-contract.js';
 import { VEHICLE_WEAPONS, vehicleDef, vehicleMaxHp } from '../../../shared/vehicle-defs.js';
 import { vehicleOccupiedSeats } from '../../../shared/vehicle-seats.js';
-import { AIR, FLUID_BLOCKS } from '../../../shared/world/blocks.js';
+import { AIR, FLUID_BLOCKS, isSolidBlock } from '../../../shared/world/blocks.js';
+import { solidFrom } from '../../../shared/world/voxel-shapes.js';
+import { raycastVoxels } from '../../../shared/raycast.js';
 import { TILE_PAINTERS, TILE_PX, faceTile } from '../engine/atlas.js';
 import { DUST_TINTS } from '../fx/presets.js';
 import { canonicalMountKey, isAircraftType, rowMaxHp } from './voxel-model/anchors.js';
@@ -449,6 +451,7 @@ export class VehicleFx {
     this.sfx = sfx;
     this.shake = cameraShake;
     this.getBlock = typeof getBlock === 'function' ? getBlock : () => AIR;
+    this.solidAt = solidFrom(this.getBlock, isSolidBlock);
     this.tracers = tracers;
     this.muzzleLights = muzzleLights;
     const root = scene || fx?.group?.parent || null;
@@ -617,7 +620,17 @@ export class VehicleFx {
       // The AA's twin 35 mm / heli chin cannon: crisp muzzle puff, sparks, recoil kick and flash.
       const flak = weapon === 'flak35';
       if (flak && !self) {
-        this._tracer(origin, dir, null, 'flak35');
+        const dLen = Math.hypot(dir[0], dir[1], dir[2]);
+        const maxLen = TRACERS.flak35.tracer.len;
+        let end = null;
+        if (dLen > 1e-6) {
+          const dx = dir[0] / dLen, dy = dir[1] / dLen, dz = dir[2] / dLen;
+          const hit = raycastVoxels(this.solidAt, origin[0], origin[1], origin[2], dx, dy, dz, maxLen);
+          if (hit) end = [origin[0] + dx * hit.t, origin[1] + dy * hit.t, origin[2] + dz * hit.t];
+        }
+        if (!end || Math.hypot(end[0] - origin[0], end[1] - origin[1], end[2] - origin[2]) >= 0.1) {
+          this._tracer(origin, dir, end, 'flak35');
+        }
         this.tracers?.spawnFlash?.(origin, dir, 0.2, 2.4);
       }
       this.fx?.emit('smoke', origin, { count: flak ? 6 : 2, dir, speed: flak ? 2.1 : 1.5, scale: flak ? 0.85 : 0.42, velocity: inherit });
@@ -779,7 +792,7 @@ export class VehicleFx {
     this._count('tracer');
     if (this.tracers?.spawnTracer) {
       this._v.set(dir[0], dir[1], dir[2]).normalize();
-      this.tracers.spawnTracer(origin, this._v, Math.max(0.5, Math.min(length, look.tracer.pinned ? look.tracer.len : look.tracer.len * 3)), look, null, 1, 0, !!look.tracer.pinned);
+      this.tracers.spawnTracer(origin, this._v, Math.max(0.1, Math.min(length, look.tracer.pinned ? look.tracer.len : look.tracer.len * 3)), look, null, 1, 0, !!look.tracer.pinned);
     } else {
       // Without a TracerFX (capture pages): a streaked tracer puff.
       this.fx?.emit('tracerPuff', origin, { count: 1, dir, speed: 1, velocity: [dir[0] * 160, dir[1] * 160, dir[2] * 160] });
