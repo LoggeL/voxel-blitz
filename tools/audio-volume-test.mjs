@@ -428,7 +428,49 @@ try {
       osc.start(0); osc.stop(0.4);
     });
 
-    return { sfxResults, chanFull, chanHalf, chanHalfMasterHalf, musicMutedSfx, musicFull, overload };
+    // E) Continuous live slider drag smoothness (constant DC input across 8 ms drag steps down to 0)
+    const drag = await (async () => {
+      const { AudioEngine } = await import('/js/audio/engine.js');
+      const ctx = new OfflineAudioContext(1, Math.floor(rate * 0.25), rate);
+      const engine = new AudioEngine();
+      const g = buildMasterGraph(ctx, 0.2);
+      engine._ctx = ctx;
+      engine._bus = g.bus;
+      engine._masterLimiter = g.limiter;
+      engine._masterGain = g.masterGain;
+      engine._musicBus = g.musicBus;
+      engine._masterHeadroom = g.headroom;
+      engine._masterSafety = g.safety;
+      engine._masterVolume = 0.2;
+      const src = ctx.createBufferSource();
+      src.buffer = ctx.createBuffer(1, Math.floor(rate * 0.25), rate);
+      src.buffer.getChannelData(0).fill(0.5);
+      src.connect(g.bus);
+      src.start(0);
+      const steps = [0.2, 0.4, 0.6, 0.8, 1.0, 0.7, 0.4, 0.1, 0.0, 0.5, 0.0];
+      const scheduled = steps.map((vol, i) => {
+        const at = (i + 1) * 0.008;
+        return ctx.suspend(at).then(() => {
+          try { engine.setMasterVolume(vol); }
+          finally { void ctx.resume(); }
+        });
+      });
+      const rendered = ctx.startRendering();
+      await Promise.all(scheduled);
+      const ch = (await rendered).getChannelData(0);
+      let maxDiff = 0, jumps = 0;
+      // Start after DynamicsCompressorNode's 6 ms lookahead onset of the t=0 DC step.
+      const start = Math.floor(0.007 * rate);
+      for (let i = start + 1; i < ch.length; i++) {
+        const d = Math.abs(ch[i] - ch[i - 1]);
+        if (d > maxDiff) maxDiff = d;
+        if (d > 0.005) jumps++;
+      }
+      const tailPeak = Math.max(...Array.from(ch.subarray(Math.floor(0.18 * rate)), Math.abs));
+      return { maxDiff, jumps, tailPeak };
+    })();
+
+    return { sfxResults, chanFull, chanHalf, chanHalfMasterHalf, musicMutedSfx, musicFull, overload, drag };
   };
   const pcm = await browser.page.evaluate(`(${probe.toString()})()`);
   const s = pcm.sfxResults;
@@ -465,6 +507,12 @@ try {
   approx(pcm.musicFull.peak, MENU_GAIN, 0.005, 'music peaks at MENU_GAIN with no hidden compressor boost');
   approx(toDb(pcm.musicMutedSfx.rms / pcm.musicFull.rms), toDb(sliderToGain(DEFAULT_MUSIC_VOLUME / 100)), 0.15,
     'default music follows perceptual curve even while SFX is muted');
+
+  // Continuous live slider drag stays click-free across every render quantum and settles to true digital 0
+  assert.equal(pcm.drag.jumps, 0, `live slider drag has zero clicks/discontinuities (maxDiff=${pcm.drag.maxDiff})`);
+  assert.ok(pcm.drag.maxDiff < 0.003, `live slider drag max single-sample delta stays smooth (${pcm.drag.maxDiff})`);
+  assert.equal(pcm.drag.tailPeak, 0, `live slider drag to 0 settles to exact digital silence (${pcm.drag.tailPeak})`);
+
   assert.deepEqual(browser.page.errors, []);
 
   console.log('Audio volume calibration: curve math, all buses (Core, Conquest, Invasion, Music, Cosmetics), UI, and real Chromium PCM passed.');

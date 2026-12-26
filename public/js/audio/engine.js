@@ -287,14 +287,20 @@ export class AudioEngine {
     if (target && activeCtx && activeCtx.state !== 'closed') {
       const now = activeCtx.currentTime;
       const gain = this._audibleMasterGain();
-      target.gain.cancelScheduledValues(now);
-      if (now > 0 && activeCtx.state === 'running' && gain > 0
-        && typeof target.gain.linearRampToValueAtTime === 'function') {
-        if (typeof target.gain.cancelAndHoldAtTime === 'function') target.gain.cancelAndHoldAtTime(now);
-        else target.gain.setValueAtTime(target.gain.value, now);
-        target.gain.linearRampToValueAtTime(gain, now + 0.015);
+      const param = target.gain;
+      if (now > 0 && typeof param.setTargetAtTime === 'function') {
+        if (typeof param.cancelAndHoldAtTime === 'function') param.cancelAndHoldAtTime(now);
+        else param.cancelScheduledValues(now);
+        if (gain === 0) {
+          // Smooth 4 ms fade-out eliminates clicks on drag-to-zero, then settles to exact digital 0.
+          param.setTargetAtTime(0, now, 0.004);
+          param.setValueAtTime(0, now + 0.045);
+        } else {
+          param.setTargetAtTime(gain, now, 0.01);
+        }
       } else {
-        target.gain.setValueAtTime(gain, now);
+        param.cancelScheduledValues(now);
+        param.setValueAtTime(gain, now);
       }
     }
   }
@@ -336,8 +342,10 @@ export class AudioEngine {
     const node = this._channels.get(id);
     if (node && this._ctx && this._ctx.state !== 'closed') {
       // A drag must not click in a running engine loop.
-      node.gain.cancelScheduledValues(this._ctx.currentTime);
-      node.gain.setTargetAtTime(gain, this._ctx.currentTime, 0.02);
+      const now = this._ctx.currentTime;
+      if (typeof node.gain.cancelAndHoldAtTime === 'function') node.gain.cancelAndHoldAtTime(now);
+      else node.gain.cancelScheduledValues(now);
+      node.gain.setTargetAtTime(gain, now, 0.02);
     }
     for (const pool of this._voicePools) pool.updateChannelLevel?.(id);
   }
