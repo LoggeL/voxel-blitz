@@ -620,13 +620,16 @@ export class InvasionPolicy extends ConquestPolicy {
     if (player.state !== 'alive') return { ok: false, reason: 'dead' };
     switch (action.type) {
       case 'build': {
-        if (Math.hypot(player.x - action.x, player.z - action.z) > BUILD_REACH) return { ok: false, reason: 'reach' };
+        const reachErr = this._buildReachError(player, action.x, action.z);
+        if (reachErr) return { ok: false, reason: reachErr };
         const placed = this.structures.place(action.kind, { x: action.x, y: action.y, z: action.z }, action.facing, player);
         return { ok: placed.ok, reason: placed.reason };
       }
-      case 'level':
-        if (Math.hypot(player.x - action.x, player.z - action.z) > BUILD_REACH) return { ok: false, reason: 'reach' };
+      case 'level': {
+        const reachErr = this._buildReachError(player, action.x, action.z);
+        if (reachErr) return { ok: false, reason: reachErr };
         return this.earthworks.order(player, action);
+      }
       case 'repair': {
         const s = this.structures.get(action.id);
         if (!s) return { ok: false, reason: 'structure' };
@@ -677,7 +680,20 @@ export class InvasionPolicy extends ConquestPolicy {
     }
   }
 
+  _inBuildZone(x, z) {
+    const zone = this.lines.frontLine()?.def.buildZone;
+    return !!zone && x >= zone.x0 && x <= zone.x1 && z >= zone.z0 && z <= zone.z1;
+  }
+
+  _buildReachError(player, x, z) {
+    // Strategic Top-Down Build View covers the whole front build zone between waves;
+    // during an assault the soldier builds on foot within BUILD_REACH.
+    if (this.waves.phase === 'build') return this._inBuildZone(x, z) ? null : 'zone';
+    return Math.hypot(player.x - x, player.z - z) <= BUILD_REACH ? null : 'reach';
+  }
+
   _inReach(player, s) {
+    if (this.waves.phase === 'build' && s.line === this.lines.front) return true;
     const b = s.bounds;
     return Math.hypot(Math.max(b.x0 - player.x, 0, player.x - b.x1), Math.max(b.z0 - player.z, 0, player.z - b.z1)) <= WORK_REACH;
   }

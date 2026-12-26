@@ -38,6 +38,10 @@ export const ICONS = {
   flame: svg('<path d="M4 15h19v13H4zM23 18h11v5H23zM8 9h11v6H8z"/><path d="M36 26c-4-5 0-8 1-13 3 3 4 5 3 7 2-1 3-3 3-5 4 5 4 9 1 12-3 2-6 2-8-1z"/>'),
   mortar: svg('<path d="M27 2l7 4-12 19-7-4z"/><path d="M11 24h24v4H11zM4 29h40v3H4z"/><path stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M28 13l9 13"/><circle cx="41" cy="6" r="3.6"/>'),
   rotate: svg('<path fill="none" stroke="currentColor" stroke-width="3.4" d="M35 9a13 12 0 1 0 2 11"/><path d="M39 1v14H25z"/>'),
+  level: svg('<path d="M4 24h40v4H4z"/><path d="M21 4h6v12h5l-8 7-8-7h5z"/>'),
+  recenter: svg('<g fill="none" stroke="currentColor" stroke-width="2.6"><circle cx="24" cy="16" r="8"/><path d="M24 3v5M24 24v5M11 16h5M32 16h5"/></g><circle cx="24" cy="16" r="2.5"/>'),
+  rotateLeft: svg('<path fill="none" stroke="currentColor" stroke-width="3.2" d="M14 11a11 11 0 1 1-1 11"/><path d="M10 3v12h12z"/>'),
+  rotateRight: svg('<path fill="none" stroke="currentColor" stroke-width="3.2" d="M34 11a11 11 0 1 0 1 11"/><path d="M38 3v12H26z"/>'),
   generic: svg('<path fill-rule="evenodd" d="M9 4h30v24H9zM14 9v14h20V9z"/>'),
 };
 

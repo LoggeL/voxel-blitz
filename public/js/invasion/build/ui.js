@@ -1,6 +1,7 @@
-// DOM of the build mode: the bottom hotbar (supply, structures, support calls), the verdict chip,
-// the repair / sell card, refusal toasts and the touch buttons. It renders a view model and
-// reports presses; index.js owns all state.
+// DOM of the build mode: the bottom hotbar (supply, structures, support calls), the Strategic
+// Top-Down Build View command controls (Option C: top segmented perspective switch + right-edge
+// camera & flatten/level action rail), the verdict chip, the repair / sell card, refusal toasts
+// and the touch buttons. It renders a view model and reports presses; index.js owns all state.
 import { BUILD_CATALOG, BUILD_KINDS } from '../../../../shared/invasion/build.js';
 import { SUPPORT_CALLS } from '../../../../shared/invasion/rules.js';
 import { LINE_CALLS } from '../../../../shared/invasion/extras/calls.js';
@@ -29,14 +30,16 @@ const setHidden = (node, hidden) => { if (node.hidden !== hidden) node.hidden = 
 const setData = (node, key, value) => { if (node.dataset[key] !== value) node.dataset[key] = value; };
 
 /**
- * handlers: { kind(id), call(id), toggle(), rotate(), row(step), height(step), level(), repair(), sell(down), fit(slot), rebuild(), close() }.
+ * handlers: { kind(id), call(id), toggle(), rotate(), row(step), height(step), level(), repair(),
+ *             sell(down), fit(slot), rebuild(), close(), perspective(mode), tool(mode),
+ *             zoom(steps), camRotate(dir), recenter(), unpin() }.
  */
 export function createUi(handlers, touch) {
   const root = make('div', 'invb');
   root.hidden = true;
   root.dataset.touch = touch ? '1' : '0';
 
-  // Every button works on pointerdown: the touch look zone must never see the press.
+  // Every button works on pointerdown: the touch look zone and strategic canvas must never see the press.
   const press = (node, fn) => {
     node.addEventListener('pointerdown', event => {
       event.preventDefault();
@@ -63,6 +66,65 @@ export function createUi(handlers, touch) {
     return { node, key, label, cost, price, cool };
   };
 
+  // --- Strategic Top-Down controls (Option C: top perspective switch + right-edge action rail) ---
+  const stratTop = make('div', 'invb-strat invb-strat-top', root);
+  stratTop.hidden = true;
+  const viewSwitch = make('div', 'invb-seg', stratTop);
+  viewSwitch.setAttribute('role', 'group');
+  viewSwitch.setAttribute('aria-label', 'Build camera view');
+  const topDownBtn = make('button', 'invb-seg-btn', viewSwitch);
+  topDownBtn.type = 'button';
+  topDownBtn.tabIndex = -1;
+  topDownBtn.dataset.view = 'topdown';
+  make('i', 'invb-dot', topDownBtn);
+  make('span', '', topDownBtn, 'TOP-DOWN');
+  const firstPersonBtn = make('button', 'invb-seg-btn', viewSwitch);
+  firstPersonBtn.type = 'button';
+  firstPersonBtn.tabIndex = -1;
+  firstPersonBtn.dataset.view = 'firstperson';
+  make('span', '', firstPersonBtn, touch ? '1ST PERSON' : 'FIRST-PERSON');
+  const viewKey = make('kbd', '', firstPersonBtn, touch ? '' : 'C');
+  press(topDownBtn, () => handlers.perspective?.('topdown'));
+  press(firstPersonBtn, () => handlers.perspective?.('firstperson'));
+
+  const exitBtn = make('button', 'invb-strat-exit', stratTop);
+  exitBtn.type = 'button';
+  exitBtn.tabIndex = -1;
+  make('span', '', exitBtn, 'EXIT');
+  const exitKey = make('kbd', '', exitBtn);
+  press(exitBtn, () => handlers.close());
+
+  // Right-edge floating action rail (camera zoom/rotate/recenter + prominent LEVEL/FLATTEN pill).
+  const stratRail = make('div', 'invb-strat invb-strat-rail', root);
+  stratRail.hidden = true;
+  const camCluster = make('div', 'invb-cam-cluster', stratRail);
+  const railBtn = (parent, className, label, title, fn, html = null) => {
+    const node = make('button', className, parent);
+    node.type = 'button';
+    node.tabIndex = -1;
+    node.title = title;
+    node.setAttribute('aria-label', title);
+    if (html) node.innerHTML = html;
+    else node.textContent = label;
+    press(node, fn);
+    return node;
+  };
+  railBtn(camCluster, 'invb-cam-btn', '+', 'Zoom in', () => handlers.zoom?.(-1.5));
+  railBtn(camCluster, 'invb-cam-btn', '−', 'Zoom out', () => handlers.zoom?.(1.5));
+  railBtn(camCluster, 'invb-cam-btn is-icon', '', 'Rotate camera left', () => handlers.camRotate?.(1), iconFor('rotateLeft'));
+  railBtn(camCluster, 'invb-cam-btn is-icon', '', 'Rotate camera right', () => handlers.camRotate?.(-1), iconFor('rotateRight'));
+  railBtn(camCluster, 'invb-cam-btn is-icon', '', 'Recenter camera', () => handlers.recenter?.(), iconFor('recenter'));
+
+  const levelPill = make('button', 'invb-level-pill', stratRail);
+  levelPill.type = 'button';
+  levelPill.tabIndex = -1;
+  levelPill.setAttribute('aria-label', 'Toggle level ground tool');
+  const levelIcon = make('span', 'invb-level-icon', levelPill);
+  levelIcon.innerHTML = iconFor('level');
+  make('span', 'invb-level-label', levelPill, 'LEVEL');
+  const levelKey = make('kbd', '', levelPill);
+  press(levelPill, () => handlers.level());
+
   const toast = make('div', 'invb-toast', root);
   toast.hidden = true;
   toast.setAttribute('role', 'status');
@@ -81,6 +143,12 @@ export function createUi(handlers, touch) {
   const cardHead = make('div', 'invb-card-head', card);
   const cardName = make('b', '', cardHead);
   const cardStage = make('i', '', cardHead);
+  const cardClose = make('button', 'invb-card-close', cardHead, '×');
+  cardClose.type = 'button';
+  cardClose.tabIndex = -1;
+  cardClose.hidden = true;
+  cardClose.setAttribute('aria-label', 'Close structure card');
+  press(cardClose, () => handlers.unpin?.());
   const cardBar = make('div', 'invb-card-bar', card);
   const cardFill = make('span', '', cardBar);
   const cardHp = make('div', 'invb-card-hp', card);
@@ -120,6 +188,8 @@ export function createUi(handlers, touch) {
   head.innerHTML = iconFor('supply');
   make('span', '', head, 'SUPPLY');
   const supply = make('b', '', head);
+  const stratBadge = make('em', 'invb-strat-badge', head);
+  stratBadge.hidden = true;
 
   const rebuild = make('button', 'invb-rebuild', bar);
   rebuild.type = 'button';
@@ -156,7 +226,7 @@ export function createUi(handlers, touch) {
   const hints = make('div', 'invb-hints', bar);
   hints.hidden = true;
 
-  // Touch: what the keyboard does with R, Q/E and B. Placing and confirming ride the FIRE button.
+  // Touch: what the keyboard does with R, Q/E, PgUp/PgDn, F and B.
   const pad = make('div', 'invb-touch', root);
   pad.hidden = true;
   const padButton = (label, fn, className = '') => {
@@ -172,10 +242,10 @@ export function createUi(handlers, touch) {
   const padMore = padButton('+', () => handlers.row(1), 'is-step');
   const padHeight = [padButton('▼', () => handlers.height(-1), 'is-step'), padButton('▲', () => handlers.height(1), 'is-step')];
   const padLevel = padButton('LEVEL', () => handlers.level());
-  padButton('CLOSE', () => handlers.close(), 'is-close');
+  const padClose = padButton('CLOSE', () => handlers.close(), 'is-close');
 
   document.body.appendChild(root);
-  let toastUntil = 0, hintKey = '';
+  let toastUntil = 0, hintKey = '', lastBarH = 0;
 
   function renderHints(items) {
     const key = JSON.stringify(items);
@@ -204,22 +274,43 @@ export function createUi(handlers, touch) {
     hide() {
       if (root.hidden) return;
       setHidden(root, true);
-      document.body.classList.remove('invb-building', 'invb-targeting');
+      document.body.classList.remove('invb-building', 'invb-targeting', 'invb-strategic');
     },
     /**
-     * vm: { mode, supply, kind, row, costs: {[kind]: price} | null (under a doctrine), belt: [ids], calls: {[id]: {cost, waitMs, cooldownMs}}, target, keys,
-     *       verdict: {text, ok} | null, card: {name, stage, hp, maxHp, cost, refund, sell, reach, mending, slow, standard,
-     *              mods: [{name, text, cost, state}] | null} | null,
-     *       order: {cost, count, key} | null (repair and rebuild the whole line),
-     *       offer: {name, key} | null (idle: the finished gun in view takes a module) }
+     * vm: { mode, strategic, canStrategic, tool, supply, kind, row, costs, belt, calls, caps, target, keys,
+     *       verdict, card, hints, order, offer }
      */
     render(vm, now) {
       setHidden(root, false);
       const building = vm.mode === 'build', targeting = vm.mode === 'target';
+      const strat = building && !!vm.strategic;
+      const leveling = strat && vm.tool === 'level';
       document.body.classList.toggle('invb-building', building);
       document.body.classList.toggle('invb-targeting', targeting);
       setData(root, 'mode', vm.mode);
+      setData(root, 'strategic', strat ? '1' : '0');
+      setData(root, 'tool', leveling ? 'level' : 'build');
       setText(supply, num(vm.supply));
+
+      // Strategic top switch & right-edge action rail.
+      setHidden(stratTop, !(building && vm.canStrategic));
+      if (building && vm.canStrategic) {
+        setData(topDownBtn, 'active', strat ? '1' : '0');
+        setData(firstPersonBtn, 'active', strat ? '0' : '1');
+        setText(viewKey, vm.keys.view ?? '');
+        setText(exitKey, vm.keys.build ?? '');
+      }
+      setHidden(stratRail, !strat);
+      if (strat) {
+        setData(levelPill, 'active', leveling ? '1' : '0');
+        setText(levelKey, vm.keys.level ?? '');
+      }
+      setHidden(stratBadge, !strat);
+      if (strat) {
+        setText(stratBadge, leveling ? 'LEVEL TERRAIN · FREE' : 'STRATEGIC TOP-DOWN');
+        setData(stratBadge, 'tone', leveling ? 'level' : 'build');
+      }
+
       const o = vm.order;
       setHidden(rebuild, !o || targeting);
       if (o) {
@@ -238,22 +329,29 @@ export function createUi(handlers, touch) {
         setText(offerText, `UPGRADE ${vm.offer.name}`);
       }
       if (building) {
-        const note = BUILD_NOTES[vm.kind], mods = TOWER_MODS[vm.kind];
-        setText(aboutName, BUILD_CATALOG[vm.kind].name);
-        setText(aboutText, note?.does ?? '');
-        setText(aboutGood, note?.good.length ? `FOR ${note.good.join(' + ')}` : '');
-        setText(aboutMods, mods ? `UPGRADE LATER: ${mods.map(m => m.name).join(' OR ')}` : '');
-        setHidden(aboutMods, !mods);
+        if (leveling) {
+          setText(aboutName, 'LEVEL GROUND');
+          setText(aboutText, touch ? 'Tap damaged craters or rubble to restore flat buildable ground' : 'Click or drag across craters and rubble to restore level ground');
+          setText(aboutGood, 'FREE · FRONT ZONE');
+          setHidden(aboutMods, true);
+        } else {
+          const note = BUILD_NOTES[vm.kind], mods = TOWER_MODS[vm.kind];
+          setText(aboutName, BUILD_CATALOG[vm.kind].name);
+          setText(aboutText, note?.does ?? '');
+          setText(aboutGood, note?.good.length ? `FOR ${note.good.join(' + ')}` : '');
+          setText(aboutMods, mods ? `UPGRADE LATER: ${mods.map(m => m.name).join(' OR ')}` : '');
+          setHidden(aboutMods, !mods);
+        }
         kinds.forEach((s, i) => {
           const def = BUILD_CATALOG[s.id], cost = vm.costs?.[s.id] ?? def.cost;
           setText(s.key, vm.keys.slots[i] ?? '');
           setText(s.cost, num(cost));
           setData(s.node, 'deal', cost < def.cost ? 'cheap' : cost > def.cost ? 'dear' : '');
           if (def.cap) setText(s.label, `${SHORT_NAMES[s.id] ?? def.name} ${vm.caps?.[s.id] ?? 0}/${def.cap}`);
-          setData(s.node, 'selected', s.id === vm.kind ? '1' : '0');
+          setData(s.node, 'selected', !leveling && s.id === vm.kind ? '1' : '0');
           setData(s.node, 'poor', vm.supply < cost || (def.cap && vm.caps?.[s.id] >= def.cap) ? '1' : '0');
-          if (touch && s.id === vm.kind && s.node.dataset.seen !== '1') s.node.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-          setData(s.node, 'seen', s.id === vm.kind ? '1' : '0');
+          if (touch && !leveling && s.id === vm.kind && s.node.dataset.seen !== '1') s.node.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+          setData(s.node, 'seen', !leveling && s.id === vm.kind ? '1' : '0');
         });
       } else {
         setText(buildSlot.key, vm.keys.build);
@@ -282,6 +380,8 @@ export function createUi(handlers, touch) {
       if (!touch && vm.hints?.length) renderHints(vm.hints);
 
       setHidden(verdict, !vm.verdict);
+      if (strat && vm.verdict) verdict.dataset.invHotbar = '';
+      else delete verdict.dataset.invHotbar;
       if (vm.verdict) {
         setText(verdict, vm.verdict.text);
         setData(verdict, 'ok', vm.verdict.ok ? '1' : '0');
@@ -292,6 +392,7 @@ export function createUi(handlers, touch) {
       if (c) {
         setText(cardName, c.name);
         setText(cardStage, STAGES[c.stage] ?? '');
+        setHidden(cardClose, !c.pinned);
         setData(card, 'stage', String(c.stage));
         setText(cardHp, `${num(c.hp)} / ${num(c.maxHp)}`);
         cardFill.style.width = `${Math.max(0, Math.min(100, c.hp / c.maxHp * 100)).toFixed(1)}%`;
@@ -313,21 +414,31 @@ export function createUi(handlers, touch) {
         });
       }
 
-      setHidden(pad, !touch || vm.mode === 'idle');
+      setHidden(pad, !touch || vm.mode === 'idle' || (strat && leveling));
       if (touch && vm.mode !== 'idle') {
-        const rows = building;
-        setHidden(padRotate, !(building || LINE_CALLS.has(vm.target)));
+        const rows = building && !leveling;
+        setHidden(padRotate, !(rows || LINE_CALLS.has(vm.target)));
         setHidden(padLess, !rows);
         setHidden(padRow, !rows);
         setHidden(padMore, !rows);
-        for (const node of [...padHeight, padLevel]) setHidden(node, !rows);
+        for (const node of padHeight) setHidden(node, !rows);
+        // In strategic view, LEVEL lives on the right action rail and EXIT lives in the top bar.
+        setHidden(padLevel, strat || !building);
+        setHidden(padClose, strat);
         setText(padRow, `×${vm.row}`);
       }
 
+      if (strat) {
+        const bh = Math.round(bar.offsetHeight || 0);
+        if (bh > 0 && bh !== lastBarH) {
+          lastBarH = bh;
+          root.style.setProperty('--invb-bar-h', `${bh}px`);
+        }
+      }
       if (!toast.hidden && now >= toastUntil) toast.hidden = true;
     },
     dispose() {
-      document.body.classList.remove('invb-building', 'invb-targeting');
+      document.body.classList.remove('invb-building', 'invb-targeting', 'invb-strategic');
       root.remove();
     },
   };

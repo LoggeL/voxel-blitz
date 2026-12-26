@@ -1979,7 +1979,7 @@ class Game {
       });
     }
     // The headless body stays in shot while the head flies off it.
-    if (((spectating && !dying) || seated) && this.ownBody?.group) this.ownBody.group.visible = false;
+    if (((spectating && !dying) || seated || invasionCamera) && this.ownBody?.group) this.ownBody.group.visible = false;
 
     const beamAim = this.weapon.def.id === 'lance'
       ? this.worldview.pickCameraRay(this.camera.position, fwdFromAngles(this.player.shotYaw, this.player.shotPitch), HITSCAN_REACH)

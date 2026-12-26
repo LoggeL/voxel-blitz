@@ -1,0 +1,3 @@
+In-game screenshot of a voxel shooter in Invasion build phase, 16:9, elevated angled top-down strategic camera over a voxel defense wall perimeter with craters and sunset factory skyline. Dark translucent navy-charcoal glass HUD matching Voxel Blitz Invasion style.
+
+Option B "Architect Blueprint Grid + Quick Tools Rail": top-left has a horizontal toolbar with FLATTEN (S M L), FILL CRATER, SNAP GRID, ROTATE 90, RESET CAM, and FPS VIEW [TAB]; top-right shows WAVE 2 / 12, BUILD 0:48, supply counter, and [P] READY. On the terrain, a glowing cyan blueprint grid highlights a wall corner with a translucent turret ghost snapped on top. Bottom center groups defenses into FORTIFY, TURRETS, and TRAPS sections with key hints below. Crisp legible text, no watermark.
