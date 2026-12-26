@@ -108,6 +108,53 @@ function makeMatch({ fieldworks = false, allowCapture = false, humanPos = [40.5,
     ok(t < 90000, `cratered straggler at Point 1 escapes and reaches human at Line 2 in ${(t / 1000).toFixed(1)}s`);
     eq(m.units.errors, 0, 'no behavior errors for cratered straggler');
   }
+  // Stragglers vs defender perched on an elevated Brueckenau rooftop (+8 m above street): must fall back to street
+  // seeding and pathfind past Point 1 & Kalkbruch right to the building base instead of wedging on Kalkbruch's cliff.
+  {
+    const m = makeMatch({ humanPos: [445.5, 170.5] });
+    m.policy.lines.setFront(1);
+    m.policy.waves.queue = [];
+    m.policy.waves.pushLeft = 0;
+    const roofY = m.gY(445.5, 170.5);
+    ok(roofY >= 38, `Brueckenau roof perch is elevated above street (y=${roofY})`);
+    Object.assign(m.human, { x: 445.5, y: roofY, z: 170.5 });
+    const a = m.units.spawn('acolyte', 820.5, m.gY(820.5, 160.5), 160.5, { force: true });
+    const a2 = m.units.spawn('acolyte', 895.5, m.gY(895.5, 160.5), 160.5, { force: true });
+    const w = m.units.spawn('warden', 910.5, m.gY(910.5, 65.5), 65.5, { force: true });
+    const reach = STRAGGLERS.engage + STRAGGLERS.leash;
+    let bestA = Infinity, bestA2 = Infinity, bestW = Infinity;
+    const t = m.runUntil(() => {
+      bestA = Math.min(bestA, Math.hypot(a.x - m.human.x, a.z - m.human.z));
+      bestA2 = Math.min(bestA2, Math.hypot(a2.x - m.human.x, a2.z - m.human.z));
+      bestW = Math.min(bestW, Math.hypot(w.x - m.human.x, w.z - m.human.z));
+      return bestA <= reach && bestA2 <= reach && bestW <= reach;
+    }, 125000);
+    ok(t < 125000, `rooftop-defender stragglers reached building base past Point 1 & Kalkbruch (bestA=${bestA.toFixed(1)}m, bestA2=${bestA2.toFixed(1)}m, bestW=${bestW.toFixed(1)}m, t=${(t / 1000).toFixed(1)}s)`);
+    // Defender drops down to open street further west -> hunt field resets fallback and tracks the new position.
+    Object.assign(m.human, { x: 410.5, y: m.gY(410.5, 160.5), z: 160.5 });
+    const tDrop = m.runUntil(() => Math.hypot(a.x - m.human.x, a.z - m.human.z) <= reach, 45000);
+    ok(tDrop < 45000, `straggler re-tracks defender cleanly after dropping from roof to street in ${(tDrop / 1000).toFixed(1)}s`);
+    eq(m.units.errors, 0, 'no behavior errors for rooftop-perch stragglers');
+  }
+  // Stragglers vs defender perched on Keep tower/wall (far west) or standing in Brueckenau river (water):
+  // non-wading stragglers must pathfind to the dry riverbank/base without wedging at Point 1 / Kalkbruch.
+  {
+    const m = makeMatch({ humanPos: [524.5, 185.5] });
+    m.policy.lines.setFront(1);
+    m.policy.waves.queue = [];
+    m.policy.waves.pushLeft = 0;
+    // Standing in Brueckenau river channel beside bridge (water surface around y=29..30).
+    const riverY = m.gY(524.5, 185.5);
+    Object.assign(m.human, { x: 524.5, y: riverY, z: 185.5 });
+    const a = m.units.spawn('acolyte', 820.5, m.gY(820.5, 160.5), 160.5, { force: true });
+    let bestD = Infinity;
+    const t = m.runUntil(() => {
+      bestD = Math.min(bestD, Math.hypot(a.x - m.human.x, a.z - m.human.z));
+      return bestD <= 32;
+    }, 105000);
+    ok(t < 105000, `straggler vs river-perched defender reached riverbank past Point 1 & Kalkbruch (bestD=${bestD.toFixed(1)}m, t=${(t / 1000).toFixed(1)}s)`);
+    eq(m.units.errors, 0, 'no behavior errors for river-perch straggler');
+  }
 }
 
 // --- 2. Abandoned Point 1 fieldworks & walls must not stall Line 2 units; live turrets still engaged ---------
@@ -134,12 +181,18 @@ function makeMatch({ fieldworks = false, allowCapture = false, humanPos = [40.5,
     m.units.spawn('cantor', l2Center.x + 8, m.gY(l2Center.x + 8, l2Center.z + 12), l2Center.z + 12, { force: true }),
     m.units.spawn('cantor', 855.5, m.gY(855.5, 160.5), 160.5, { force: true }),
     m.units.spawn('censer', l2Center.x + 8, m.gY(l2Center.x + 8, l2Center.z + 4), l2Center.z + 4, { force: true }),
+    m.units.spawn('bellringer', 868.5, m.gY(868.5, 160.5), 160.5, { force: true }),
+    m.units.spawn('candle', 868.5, m.gY(868.5, 160.5) + 6, 160.5, { force: true }),
+    m.units.spawn('sexton', 855.5, m.gY(855.5, 166.5), 166.5, { force: true }),
+    m.units.spawn('plowshare', 855.5, m.gY(855.5, 160.5), 160.5, { force: true }),
   ];
 
-  let wreckedOld = 0, shelledOld = 0;
-  for (let sec = 0; sec < 85; sec++) {
+  let wreckedOld = 0, shelledOld = 0, bellDetonatedAtPoint1 = false, candleDetonatedAtPoint1 = false;
+  for (let sec = 0; sec < 90; sec++) {
     m.run(1000);
     for (const u of probe) {
+      if (u.type === 'bellringer' && (u.data.fuseAt || (u.data.blown && !u.data.cooked)) && u.x > 740) bellDetonatedAtPoint1 = true;
+      if (u.type === 'candle' && !u.alive && u.x > 740) candleDetonatedAtPoint1 = true;
       if (!u.alive) continue;
       if (u.data.wreck) {
         const s = m.policy.structures.get(u.data.wreck.id);
@@ -150,10 +203,17 @@ function makeMatch({ fieldworks = false, allowCapture = false, humanPos = [40.5,
     }
   }
   eq(wreckedOld, 0, 'wreckers ignore fallen Line 1 fieldworks at Point 1');
-  eq(shelledOld, 0, 'cantors and censers do not stall shelling abandoned Point 1 barriers');
+  eq(shelledOld, 0, 'cantors, censers, and candles do not target abandoned Point 1 barriers');
+  eq(bellDetonatedAtPoint1, false, 'bellringer does not suicide on abandoned Point 1 fieldworks/walls');
+  eq(candleDetonatedAtPoint1, false, 'candle drone does not suicide on abandoned Point 1 fieldworks/walls');
   const post2 = mapMeta.invasion.lines[1].post;
   for (const u of probe) {
     const d = Math.hypot(u.x - post2.x, u.z - post2.z);
+    if (u.type === 'bellringer' || u.type === 'candle') {
+      // Suicide units either reached Line 2 defences/defender/post and blew there, or are arriving at Line 2.
+      ok(d <= 70, `${u.type} traversed past fallen Point 1 to Line 2 (d=${d.toFixed(1)}m, alive=${u.alive})`);
+      continue;
+    }
     const maxD = u.type === 'censer' ? 96 : u.type === 'cantor' ? 75 : 25;
     ok(u.alive && d <= maxD, `${u.type} traverses past Point 1 to Line 2 (d=${d.toFixed(1)}m <= ${maxD}m)`);
   }

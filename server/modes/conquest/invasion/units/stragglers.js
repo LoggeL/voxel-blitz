@@ -2,7 +2,7 @@
 // holding range and walk at the nearest human. Close to that soldier their own behavior takes
 // over again. UnitSystem asks drive() before it runs a unit's update.
 import { UNIT_STATE } from '../../../../../shared/invasion/wire.js';
-import { FlowField, NAV_CLASSES, findFloor } from './nav.js';
+import { FlowField, NAV_CLASSES, findFloor, fluid } from './nav.js';
 
 export const STRAGGLERS = Object.freeze({
   /** At most this many units alive, and none queued. */
@@ -71,7 +71,49 @@ export class Stragglers {
     return best;
   }
 
-  /** Cached per-(human, navClass) FlowField rooted at the ground under `p`, covering all active stragglers of `cls`. */
+  /**
+   * When the human stands on an isolated rooftop, tower, wall, or in water that ground units cannot walk onto,
+   * pick the nearest walkable ground/street cell outside the isolated component (`failed` fields' closed sets).
+   */
+  _groundGoal(u, p, cls, perchedY, dims, failed, attempt) {
+    const deps = this.policy.units.nav.deps, clsDef = NAV_CLASSES[cls];
+    const solid = deps.solid, blockAt = deps.blockAt, structures = deps.structures?.() ?? null;
+    const clear = clsDef.clear;
+    const rings = attempt === 0 ? [3, 5, 7, 10, 13, 17, 22, 28]
+      : attempt === 1 ? [10, 15, 22, 30, 40]
+        : [16, 26, 36, 48];
+    const pWet = !!blockAt && fluid(blockAt(Math.floor(p.x), Math.floor(perchedY), Math.floor(p.z)));
+    const allowHigher = pWet || (failed[0]?.cells ?? 0) < 120;
+    let best = null, bestScore = Infinity;
+    for (const r of rings) {
+      for (let k = 0; k < 16; k++) {
+        const a = k * Math.PI / 8, x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r;
+        if (x < 2 || z < 2 || x >= dims.sx - 2 || z >= dims.sz - 2) continue;
+        if (structures?.blockingAt(x, z)) continue;
+        const cx = Math.floor(x), cz = Math.floor(z);
+        // Prefer stepping off a roof/tower onto street level below; if `p` is in water or a small dry pit, scan around too.
+        let y = pWet ? -1 : findFloor(solid, cx, cz, Math.floor(perchedY) - 2, 0, 24, clear);
+        if (y < 0) y = findFloor(solid, cx, cz, Math.floor(perchedY) + 1, allowHigher ? 12 : 1, 24, clear);
+        if (y < 0) continue;
+        if (!clsDef.wade && blockAt && fluid(blockAt(cx, y, cz))) continue;
+        // Skip any cell belonging to an already-exhausted isolated component (same roof/courtyard/pocket).
+        let isolated = false;
+        for (const f of failed) {
+          const cid = f.index(x, z);
+          if (cid >= 0 && f.closed[cid] && Math.abs(f.height[cid] - y) <= 2) { isolated = true; break; }
+        }
+        if (isolated) continue;
+        // Prefer spots close to the human, gently favoring the side facing the approaching straggler and lower street level.
+        const elevPenalty = !pWet && y > perchedY - 1 ? 8 : 0;
+        const score = Math.hypot(x - p.x, z - p.z) + 0.12 * Math.hypot(x - u.x, z - u.z) + elevPenalty;
+        if (score < bestScore) { bestScore = score; best = { x, y, z, radius: 6 }; }
+      }
+      if (best && r >= 10) break;
+    }
+    return best;
+  }
+
+  /** Cached per-(human, navClass) FlowField rooted at `p` (or nearby street ground if `p` is perched), covering active stragglers of `cls`. */
   _huntField(u, p) {
     const units = this.policy.units, nav = units?.nav, cls = u.def.nav;
     if (!nav?.deps || !NAV_CLASSES[cls]) return null;
@@ -79,14 +121,17 @@ export class Stragglers {
     const structVer = this.policy.structures?.version ?? 0;
     const dims = this.policy.engine?.world?.dimensions ?? this.policy.mapMeta?.dimensions ?? { sx: 1024, sz: 320 };
     let e = this._fields.get(key);
-    if (!e) this._fields.set(key, e = { ready: null, building: null, gx: NaN, gz: NaN, structVer: -1, region: null, stepTick: -1 });
-    if (e.stepTick === units.tick) return e.ready;
-    e.stepTick = units.tick;
+    if (!e) this._fields.set(key, e = { ready: null, building: null, gx: NaN, gy: NaN, gz: NaN, structVer: -1, region: null, stepTick: -1, fallback: 0, failed: [] });
 
-    const moved = !Number.isFinite(e.gx) || Math.hypot(p.x - e.gx, p.z - e.gz) > S.retargetDist;
+    const moved = !Number.isFinite(e.gx) || Math.hypot(p.x - e.gx, p.z - e.gz) > S.retargetDist || Math.abs(p.y - e.gy) > 3;
     const oob = e.ready && (e.ready.index(u.x, u.z) < 0 || e.ready.index(p.x, p.z) < 0);
+    const uid = e.ready ? e.ready.index(u.x, u.z) : -1;
+    // Detect an isolated perch (rooftop, tower, wall, water, deep pit): the field exhausted a bounded component without reaching `u` or its neighborhood.
+    const isolated = !e.building && !!e.ready?.done && uid >= 0 && e.ready.cost[uid] >= UNREACHED
+      && !e.ready.next(u.x, u.y, u.z) && e.ready.cells < 4000 && e.fallback < 3;
     const stale = moved || e.structVer !== structVer || oob;
-    if (!e.building && (!e.ready || stale)) {
+    if (!e.building && (!e.ready || stale || isolated)) {
+      if (stale) { e.fallback = 0; e.failed = []; }
       const cover = [];
       let x0 = Math.min(p.x, u.x) - 64, x1 = Math.max(p.x, u.x) + 64;
       for (const o of units.units.values()) {
@@ -99,11 +144,23 @@ export class Stragglers {
       const clear = NAV_CLASSES[cls].clear;
       const floor = findFloor(nav.deps.solid, Math.floor(p.x), Math.floor(p.z), Math.floor(p.y + 0.01), 4, 6, clear);
       const gy = floor >= 0 ? floor : units.api.groundY(p.x, p.z);
-      e.building = new FlowField(nav.deps, cls, region, { x: p.x, y: gy, z: p.z, radius: 6 }, cover);
-      e.gx = p.x; e.gz = p.z; e.structVer = structVer; e.region = region;
+      let goal = { x: p.x, y: gy, z: p.z, radius: 6 };
+      if (isolated) {
+        e.failed.push(e.ready);
+        const ground = this._groundGoal(u, p, cls, gy, dims, e.failed, e.fallback);
+        e.fallback++;
+        if (ground) goal = ground;
+        else return e.ready;
+      }
+      e.building = new FlowField(nav.deps, cls, region, goal, cover);
+      e.gx = p.x; e.gy = p.y; e.gz = p.z; e.structVer = structVer; e.region = region;
     }
+    if (e.stepTick === units.tick) return e.ready;
+    e.stepTick = units.tick;
     if (e.building) {
-      if (e.building.step(e.ready ? S.refreshBudget : S.buildBudget)) {
+      // Use full buildBudget when escaping an isolated perch so ground units switch immediately.
+      const budget = !e.ready || e.fallback > 0 ? S.buildBudget : S.refreshBudget;
+      if (e.building.step(budget)) {
         e.ready = e.building;
         e.building = null;
       }
@@ -148,8 +205,10 @@ export class Stragglers {
       const speed = Math.max(u.def.speed * S.pace, S.minSpeed);
       const hunt = this._huntField(u, p);
       const hid = hunt ? hunt.index(u.x, u.z) : -1;
-      // Use the hunt field once it covers `u`, or once finished (so advance/scramble can escape a crater onto it).
-      const huntReady = hid >= 0 && (hunt.cost[hid] < UNREACHED || (hunt.done && hunt.cells > 0));
+      const reached = hid >= 0 && hunt.cost[hid] < UNREACHED;
+      // Use the hunt field once it reaches `u`, or if finished and `u` sits in a small crater pocket beside reached cells
+      // (never an isolated rooftop field that has no reachable cells near `u`).
+      const huntReady = reached || (hid >= 0 && hunt.done && hunt.cells > 0 && !!hunt.next(u.x, u.y, u.z));
 
       if (now - h.at >= S.stuckMs) {
         if ((u.x - h.x) ** 2 + (u.z - h.z) ** 2 < 2.25) {
@@ -162,7 +221,10 @@ export class Stragglers {
 
       let move = null;
       if (huntReady) {
-        move = api.advance(u, dt, { speed, stopRange: Math.max(4, engage * 0.7), field: hunt, goal: { x: p.x, y: p.y, z: p.z, radius: 6 } });
+        const targetGoal = hunt.goal ?? { x: p.x, y: p.y, z: p.z, radius: 6 };
+        const offsetGoal = Math.hypot(targetGoal.x - p.x, targetGoal.z - p.z) > 2;
+        const stopRange = offsetGoal ? 4 : Math.max(4, engage * 0.7);
+        move = api.advance(u, dt, { speed, stopRange, field: hunt, goal: targetGoal });
       } else {
         // While the hunt field builds (first ~0.3 s), follow the front field only if the human is closer to the post than us.
         if (hunt && !hunt.done && hid >= 0) hunt.short = true;

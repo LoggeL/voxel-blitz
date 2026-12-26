@@ -56,13 +56,13 @@ function reachOf(u, api) {
 
 /** The nearest wall between the unit and the post, within seek range and roughly on the way. */
 function findWall(u, api) {
-  const goal = api.objective();
+  const goal = api.objective(), activeZone = (goal.radius ?? 12) + 85;
   const gx = goal.x - u.x, gz = goal.z - u.z, gd = Math.hypot(gx, gz) || 1;
   let best = null, bestD = Infinity;
   for (const s of api.structuresNear(u.x, u.z, SEXTON.seek.range)) {
     if (s.stage >= 3 || s.def?.run !== WALL_RUN || !atHeight(u, s)) continue;
     const c = nearestCell(s, u.x, u.z);
-    if (!c || c.dist >= bestD) continue;
+    if (!c || c.dist >= bestD || Math.hypot(goal.x - c.x, goal.z - c.z) > activeZone) continue;
     const along = ((c.x - u.x) * gx + (c.z - u.z) * gz) / gd, side = Math.abs((c.x - u.x) * gz - (c.z - u.z) * gx) / gd;
     if (along <= 0 || along > gd || side > along + 1.5) continue;
     best = s; bestD = c.dist;

@@ -41,9 +41,13 @@ const pointOn = t => (t.kind === 'structure' ? [t.x, t.ref.y + 1.5, t.z]
 function pick(u, api) {
   let best = api.findEnemy(u, { range: C.sight, los: false });
   let least = best ? Math.hypot(best.x - u.x, best.z - u.z) : Infinity;
+  const goal = api.objective(), activeZone = (goal.radius ?? 12) + 85;
   for (const s of api.structuresNear(u.x, u.z, C.wallSight)) {
     const dist = Math.hypot(s.x + 0.5 - u.x, s.z + 0.5 - u.z) * C.wallBias;
     if (s.stage >= 3 || !(s.hp > 0) || dist >= least) continue;
+    const gun = !!(s.data?.turret || s.data?.gun || String(s.kind).includes('turret'));
+    if (!gun && s.standard && s.line && s.line < goal.line) continue;
+    if (!gun && Math.hypot(goal.x - (s.x + 0.5), goal.z - (s.z + 0.5)) > activeZone) continue;
     least = dist;
     best = { kind: 'structure', id: String(s.id), x: s.x + 0.5, y: s.y, z: s.z + 0.5, ref: s };
   }
