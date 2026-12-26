@@ -46,7 +46,7 @@ export class ComfortSettings {
   update() {
     for (const row of this.sound ?? []) {
       const share = soundMix.get(row.id);
-      show(row, share, `${share}%`, `${share} percent`);
+      show(row, share, share === 0 ? 'MUTED' : `${share}%`, share === 0 ? 'Muted' : `${share} percent`);
     }
     if (!this.size) return;
     const { value, limit } = hudSize, cut = value > limit;

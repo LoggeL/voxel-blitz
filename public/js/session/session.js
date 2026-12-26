@@ -3,6 +3,7 @@ import { NetClient } from '../engine/netclient.js';
 import { GameplayUiFlow } from './gameplay-ui.js';
 import { PregameFlow } from './pregame.js';
 import { musicVolume } from '../audio/music-volume.js';
+import { DEFAULT_MASTER_VOLUME } from '../audio/volume-curve.js';
 import { CONQUEST_EVENT_KINDS } from '../../../shared/conquest-contract.js';
 import { TITANFALL_EVENT_KINDS } from '../../../shared/titan-contract.js';
 
@@ -218,7 +219,7 @@ export class Session {
     this._masterVolume = readStoredNumber(
       this._storage,
       this._persist.volume,
-      0.8,
+      DEFAULT_MASTER_VOLUME,
       0,
       1,
     );

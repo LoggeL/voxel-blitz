@@ -17,6 +17,7 @@ import { ChargeLoop } from './charge.js';
 import { infantryFireSlot } from './infantry-samples.js';
 import { VoicePool } from './voices.js';
 import { soundMix } from './sound-mix.js';
+import { DEFAULT_MUSIC_VOLUME } from './music-volume.js';
 import { FlameLoops } from './flame-loop.js';
 import { MinigunMotor, MINIGUN_REPORT, minigunReportChoice, renderMinigunReport } from './minigun-motor.js';
 import {
@@ -68,7 +69,7 @@ const announcer = new AnnouncerVoice(engine, cue => samples?.getBuffer(`announce
 let builtInSamplesPromise = null;
 let liveSamplesPromise = null;
 let menuMusic = null;
-let menuMusicVolume = 0.8;
+let menuMusicVolume = DEFAULT_MUSIC_VOLUME / 100;
 let footstepVariations = new FootstepVariations();
 const SOLE_SCUFF = Object.freeze({
   metal: [2650, .09], gravel: [1850, .16], stone: [1180, .09], wood: [630, .1],

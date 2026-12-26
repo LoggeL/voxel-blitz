@@ -1,15 +1,19 @@
 import { rampLevel } from './short-voice.js';
 import { assetUrl } from '../boot/asset-url.js';
+import { DEFAULT_MUSIC_VOLUME, clampUnitVolume, sliderToGain } from './volume-curve.js';
 
 export const DEFAULT_MENU_TRACK = '/assets/audio/music/menu-foundry-assault.ogg';
-export const MENU_GAIN = 0.16;
+// Calibrated directly into musicBus -> headroom -> safety (without the SFX
+// compressor's +6.3 dB makeup boost). Full 100% sits near -29 LUFS; default
+// 60% sits comfortably near -38 LUFS.
+export const MENU_GAIN = 0.24;
 const FADE_IN_SECONDS = 0.65;
 const FADE_OUT_SECONDS = 0.55;
 const VOLUME_RAMP_SECONDS = 0.04;
 
 /** Owns one decoded, restartable menu loop outside the bounded SFX voice pool. */
 export class MenuMusicLoop {
-  constructor({ getContext, getDestination, url = DEFAULT_MENU_TRACK, volume = 0.8 } = {}) {
+  constructor({ getContext, getDestination, url = DEFAULT_MENU_TRACK, volume = DEFAULT_MUSIC_VOLUME / 100 } = {}) {
     if (typeof getContext !== 'function' || typeof getDestination !== 'function') {
       throw new TypeError('MenuMusicLoop requires audio context and destination getters');
     }
@@ -22,7 +26,11 @@ export class MenuMusicLoop {
     this._retiringVoices = new Set();
     this._wanted = false;
     this._generation = 0;
-    this._volume = Math.max(0, Math.min(1, Number(volume) || 0));
+    this._volume = clampUnitVolume(volume, 0);
+  }
+
+  _targetGain() {
+    return MENU_GAIN * sliderToGain(this._volume);
   }
 
   async start(fetchImpl = globalThis.fetch) {
@@ -55,7 +63,7 @@ export class MenuMusicLoop {
     source.buffer = buffer;
     source.loop = true;
     gain.gain.setValueAtTime(level, now);
-    gain.gain.linearRampToValueAtTime(MENU_GAIN * this._volume, now + FADE_IN_SECONDS);
+    gain.gain.linearRampToValueAtTime(this._targetGain(), now + FADE_IN_SECONDS);
     source.connect(gain).connect(destination);
     const voice = { source, gain, origin: now - offset };
     this._voice = voice;
@@ -73,7 +81,7 @@ export class MenuMusicLoop {
     const ctx = this._getContext();
     if (!ctx || ctx.state === 'closed') return this._volume;
     if (this._voice) {
-      rampLevel(this._voice.gain.gain, ctx.currentTime, MENU_GAIN * volume, VOLUME_RAMP_SECONDS);
+      rampLevel(this._voice.gain.gain, ctx.currentTime, this._targetGain(), VOLUME_RAMP_SECONDS);
     }
     if (this._volume === 0) {
       for (const retiring of this._retiringVoices) {

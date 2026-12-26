@@ -116,6 +116,7 @@ for (const sheet of ['style.css', 'styles/menu-base.css']) {
 
 // ---------------------------------------------------------------- volume per kind of sound
 const { SOUND_CHANNELS, SoundMixPreference, channelBus, soundMix } = await import('../public/js/audio/sound-mix.js');
+const { sliderToGain } = await import('../public/js/audio/volume-curve.js');
 {
   const saved = storage({ 'vb-volume-vehicles': '37', 'vb-volume-voice': 'loud', 'vb-volume-ambience': '900' });
   const mix = new SoundMixPreference(saved), levels = {};
@@ -152,19 +153,19 @@ const { engine } = sfx.objectiveAudio();
 soundMix.set('vehicles', 40);
 assert.equal(engine.ensure(), true);
 const shared = engine.ctx.made.length;
-assert.equal(engine.ctx.made.some(made => made.to.includes(engine.bus) && made.kind === 'Gain' && made.gain.value === 0.4), false,
+assert.equal(engine.ctx.made.some(made => made.to.includes(engine.bus) && made.kind === 'Gain' && made.gain.value === sliderToGain(0.4)), false,
   'the shared graph is built without the kinds');
 for (const { id } of SOUND_CHANNELS) {
   const channel = channelBus(engine, id);
   assert.notEqual(channel, engine.bus);
   assert.equal(channel, engine.channel(id), 'one gain per kind');
   assert.deepEqual(channel.to, [engine.bus], `${id} runs into the master bus, so SOUND EFFECTS still rules it`);
-  assert.equal(channel.gain.value, id === 'vehicles' ? 0.4 : 1);
+  assert.ok(Math.abs(channel.gain.value - (id === 'vehicles' ? sliderToGain(0.4) : 1)) < 1e-9);
 }
 assert.equal(engine.ctx.made.length, shared + SOUND_CHANNELS.length);
 soundMix.set('vehicles', 100);
 soundMix.set('voice', 25);
-assert.deepEqual(SOUND_CHANNELS.map(({ id }) => engine.channel(id).gain.value), [0.25, 1, 1], 'a change is heard at once');
+assert.deepEqual(SOUND_CHANNELS.map(({ id }) => engine.channel(id).gain.value), [sliderToGain(0.25), 1, 1], 'a change is heard at once along the perceptual curve');
 assert.notEqual(engine.musicDestination, engine.bus, 'music keeps its own way past the bus');
 assert.equal(channelBus({ bus: 'plain' }, 'voice'), 'plain');
 {
@@ -213,7 +214,7 @@ assert.equal(root.style.getPropertyValue('--hud-scale'), '0.9');
 input('settings-team-colors', 'red', 'change');
 assert.equal(teamColorPair().id, 'red');
 input('settings-vol-ambience', '30');
-assert.equal(engine.channel('ambience').gain.value, 0.3);
+assert.ok(Math.abs(engine.channel('ambience').gain.value - sliderToGain(0.3)) < 1e-9);
 assert.equal(byId('settings-vol-ambience').getAttribute('aria-valuetext'), '30 percent');
 input('settings-vol-slider', '0.5');
 assert.deepEqual(applied, [0.5], 'the session hears what the menu changes');

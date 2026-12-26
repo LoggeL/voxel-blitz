@@ -1,14 +1,18 @@
 import { signatureEmblem } from '../cosmetics/signature.js';
-import { cosmeticTrim } from '../audio/cosmetics.js';
+import { COSMETIC_AUDIO_CHANNELS, cosmeticTrim } from '../audio/cosmetics.js';
+import { MASTER_OUTPUT_TRIM, sliderToGain } from '../audio/volume-curve.js';
 import { serviceStars, treeNode } from '../../../shared/career.js';
 import { assetUrl } from '../boot/asset-url.js';
 
 const LEGACY_ART = ['amber', 'arctic', 'orchid', 'mint', 'rookie', 'pathfinder', 'vanguard', 'veteran'];
 
+/** Matches in-match cosmetic cue ceiling (0.65 * MASTER_OUTPUT_TRIM) for HTMLAudio armory previews. */
+export const COSMETIC_PREVIEW_GAIN = 0.65 * MASTER_OUTPUT_TRIM;
+
 export const COSMETIC_AUDIO = Object.freeze({
-  kill: { label: 'Your kill sound', defaultVolume: 0.5 },
-  death: { label: 'Enemy death music', defaultVolume: 0.35 },
-  victory: { label: 'Victory music', defaultVolume: 0.5 },
+  kill: { label: 'Your kill sound', defaultVolume: COSMETIC_AUDIO_CHANNELS.kill.volume },
+  death: { label: 'Enemy death music', defaultVolume: COSMETIC_AUDIO_CHANNELS.death.volume },
+  victory: { label: 'Victory music', defaultVolume: COSMETIC_AUDIO_CHANNELS.victory.volume },
 });
 
 export function cosmeticVolume(cue) {
@@ -245,7 +249,7 @@ export class CosmeticAudition {
   constructor(onState = () => {}) { this.onState = onState; this.version = 0; }
 
   setVolume(value) {
-    if (this.audio) this.audio.volume = value * this.trim;
+    if (this.audio) this.audio.volume = Math.min(1, sliderToGain(value) * COSMETIC_PREVIEW_GAIN * this.trim);
   }
 
   stop() {

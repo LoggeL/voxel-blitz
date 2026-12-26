@@ -2,6 +2,12 @@
 import { WorldAcoustics } from '../../../shared/world-acoustics.js';
 import { MC_WATER } from '../../../shared/world/blocks.js';
 import { buildEnvironmentGraph } from './environment.js';
+import {
+  DEFAULT_MASTER_VOLUME,
+  clampUnitVolume,
+  masterOutputGain,
+  sliderToGain,
+} from './volume-curve.js';
 
 const GESTURE_EVENTS = ['pointerdown', 'touchend', 'keydown'];
 const MAX_QUEUED_CUES = 16;
@@ -50,14 +56,23 @@ function safetyCurve() {
   return curve;
 }
 
-/** Build the exact shared master bus/limiter graph for live or offline contexts. */
-export function buildMasterGraph(context, masterGain = 0.9) {
+/**
+ * Build the exact shared master bus/limiter graph for live or offline contexts.
+ *
+ * SFX voices sum into `bus` at unity so the dynamics limiter always sees a
+ * consistent mix regardless of the user's volume slider; `masterGain` sits
+ * *after* the limiter so turning SOUND EFFECTS down attenuates loud gunshots,
+ * explosions, and quiet footsteps equally along the perceptual taper. Menu
+ * music enters through `musicBus` after the SFX limiter/master so SFX mute
+ * leaves music intact and music avoids the SFX compressor's makeup boost.
+ */
+export function buildMasterGraph(context, masterVolume = DEFAULT_MASTER_VOLUME) {
   if (!context || typeof context.createGain !== 'function' ||
       typeof context.createDynamicsCompressor !== 'function') {
     throw new TypeError('buildMasterGraph requires a WebAudio-compatible context');
   }
   const bus = context.createGain();
-  bus.gain.value = Math.max(0, Number(masterGain) || 0);
+  bus.gain.value = 1;
   const limiter = context.createDynamicsCompressor();
   limiter.threshold.value = -12;
   limiter.knee.value = 3;
@@ -71,17 +86,24 @@ export function buildMasterGraph(context, masterGain = 0.9) {
     limiter.release.setValueAtTime(0.005, now);
     limiter.release.linearRampToValueAtTime(0.11, now + 0.06);
   }
-  bus.connect(limiter);
+  const masterGain = context.createGain();
+  masterGain.gain.value = masterOutputGain(masterVolume);
+  const musicBus = context.createGain();
+  musicBus.gain.value = 1;
+  bus.connect(limiter).connect(masterGain);
   if (!context.createWaveShaper) {
-    limiter.connect(context.destination);
-    return { bus, limiter };
+    masterGain.connect(context.destination);
+    musicBus.connect(context.destination);
+    return { bus, limiter, masterGain, musicBus };
   }
   const headroom = context.createGain();
   headroom.gain.value = 0.5;
   const safety = context.createWaveShaper();
   safety.curve = safetyCurve();
-  limiter.connect(headroom).connect(safety).connect(context.destination);
-  return { bus, limiter, headroom, safety };
+  masterGain.connect(headroom);
+  musicBus.connect(headroom);
+  headroom.connect(safety).connect(context.destination);
+  return { bus, limiter, masterGain, musicBus, headroom, safety };
 }
 
 /** Build the exact shared multi-tap echo graph against an injected master bus. */
@@ -126,13 +148,16 @@ export class AudioEngine {
     this._ctx = null;
     this._bus = null;
     this._masterLimiter = null;
+    this._masterGain = null;
+    this._musicBus = null;
     this._masterHeadroom = null;
     this._masterSafety = null;
     this._noiseBuffer = null;
     this._echo = null;
-    this._masterVolume = 0.9;
+    this._masterVolume = DEFAULT_MASTER_VOLUME;
     this._channels = new Map();       // kind -> gain node in front of the bus, made on first use
-    this._channelLevels = new Map();  // kind -> 0..1 (audio/sound-mix.js)
+    this._channelVolumes = new Map(); // kind -> normalized slider 0..1 (audio/sound-mix.js)
+    this._channelLevels = new Map();  // kind -> perceptual amplitude gain 0..1
     this._resumePromise = null;
     this._gestureListenersArmed = false;
     this._visibilityListenerArmed = false;
@@ -157,8 +182,10 @@ export class AudioEngine {
 
   get ctx() { return this._ctx; }
   get bus() { return this._bus; }
-  get musicDestination() { return this._masterLimiter; }
-  get masterOutput() { return this._masterSafety || this._masterLimiter; }
+  get masterVolume() { return this._masterVolume; }
+  get masterGain() { return this._masterGain; }
+  get musicDestination() { return this._musicBus; }
+  get masterOutput() { return this._masterSafety || this._masterGain || this._masterLimiter; }
   get noiseBuffer() { return this._noiseBuffer; }
   // Positional reflection sends must never bypass the obstruction filter.
   // Legacy preview/audit pages without a world retain their existing graph.
@@ -179,9 +206,11 @@ export class AudioEngine {
       this._dropChannels();
       next = new AudioContextCtor();
       this._ctx = next;
-      const master = buildMasterGraph(next, this._audibleMasterGain());
+      const master = buildMasterGraph(next, this._masterVolume);
       this._bus = master.bus;
       this._masterLimiter = master.limiter;
+      this._masterGain = master.masterGain;
+      this._musicBus = master.musicBus;
       this._masterHeadroom = master.headroom;
       this._masterSafety = master.safety;
       this._noiseBuffer = this._makeNoiseBuffer(next);
@@ -198,6 +227,8 @@ export class AudioEngine {
       this._ctx = null;
       this._bus = null;
       this._masterLimiter = null;
+      this._masterGain = null;
+      this._musicBus = null;
       this._masterHeadroom = null;
       this._masterSafety = null;
       this._noiseBuffer = null;
@@ -249,12 +280,22 @@ export class AudioEngine {
   setMasterVolume(value) {
     const next = Number(value);
     if (Number.isFinite(next)) {
-      this._masterVolume = Math.min(1, Math.max(0, next));
+      this._masterVolume = clampUnitVolume(next, this._masterVolume);
     }
     const activeCtx = this._ctx;
-    if (this._bus && activeCtx && activeCtx.state !== 'closed') {
-      this._bus.gain.cancelScheduledValues(activeCtx.currentTime);
-      this._bus.gain.setValueAtTime(this._audibleMasterGain(), activeCtx.currentTime);
+    const target = this._masterGain || this._bus;
+    if (target && activeCtx && activeCtx.state !== 'closed') {
+      const now = activeCtx.currentTime;
+      const gain = this._audibleMasterGain();
+      target.gain.cancelScheduledValues(now);
+      if (now > 0 && activeCtx.state === 'running' && gain > 0
+        && typeof target.gain.linearRampToValueAtTime === 'function') {
+        if (typeof target.gain.cancelAndHoldAtTime === 'function') target.gain.cancelAndHoldAtTime(now);
+        else target.gain.setValueAtTime(target.gain.value, now);
+        target.gain.linearRampToValueAtTime(gain, now + 0.015);
+      } else {
+        target.gain.setValueAtTime(gain, now);
+      }
     }
   }
 
@@ -288,12 +329,17 @@ export class AudioEngine {
   setChannelLevel(id, value) {
     const next = Number(value);
     if (!Number.isFinite(next)) return;
-    this._channelLevels.set(id, Math.min(1, Math.max(0, next)));
+    const slider = clampUnitVolume(next, 1);
+    const gain = sliderToGain(slider);
+    this._channelVolumes.set(id, slider);
+    this._channelLevels.set(id, gain);
     const node = this._channels.get(id);
-    if (!node || !this._ctx || this._ctx.state === 'closed') return;
-    // A drag must not click in a running engine loop.
-    node.gain.cancelScheduledValues(this._ctx.currentTime);
-    node.gain.setTargetAtTime(this.channelLevel(id), this._ctx.currentTime, 0.02);
+    if (node && this._ctx && this._ctx.state !== 'closed') {
+      // A drag must not click in a running engine loop.
+      node.gain.cancelScheduledValues(this._ctx.currentTime);
+      node.gain.setTargetAtTime(gain, this._ctx.currentTime, 0.02);
+    }
+    for (const pool of this._voicePools) pool.updateChannelLevel?.(id);
   }
 
   _dropChannels() {
@@ -406,6 +452,8 @@ export class AudioEngine {
       }
     }
     try { this._masterLimiter?.disconnect(); } catch (_) {}
+    try { this._masterGain?.disconnect(); } catch (_) {}
+    try { this._musicBus?.disconnect(); } catch (_) {}
     try { this._masterHeadroom?.disconnect(); } catch (_) {}
     try { this._masterSafety?.disconnect(); } catch (_) {}
     try { this._bus?.disconnect(); } catch (_) {}
@@ -414,6 +462,8 @@ export class AudioEngine {
     this._ctx = null;
     this._bus = null;
     this._masterLimiter = null;
+    this._masterGain = null;
+    this._musicBus = null;
     this._masterHeadroom = null;
     this._masterSafety = null;
     this._noiseBuffer = null;
@@ -434,7 +484,7 @@ export class AudioEngine {
   }
 
   _audibleMasterGain() {
-    return this._masterVolume <= 0 ? 0 : Math.max(0.025, this._masterVolume);
+    return masterOutputGain(this._masterVolume);
   }
 
   _armGestureUnlock() {

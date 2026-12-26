@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { CAREER_CATALOG, careerView, defaultCosmeticLoadout, reconcileCareerUnlocks, xpForLevel } from '../shared/career.js';
 import { ProgressionTree, ArmoryScreen, progressionActionState, unlockSummary } from '../public/js/ui/progression.js';
 import { careerRequest, careerSaveAttachments } from '../public/js/ui/career-store.js';
-import { CosmeticAudition, cosmeticArtwork, cosmeticVolume } from '../public/js/ui/cosmetic-preview.js';
+import { COSMETIC_AUDIO, COSMETIC_PREVIEW_GAIN, CosmeticAudition, cosmeticArtwork, cosmeticVolume } from '../public/js/ui/cosmetic-preview.js';
+import { sliderToGain } from '../public/js/audio/volume-curve.js';
 
 const profile = (extra = {}) => careerView({
   xp: 19600, kills: 250, pvpKills: 250, wins: 0, matches: 10,
@@ -126,11 +127,11 @@ try {
 
   const storage = new Map();
   globalThis.localStorage = { getItem: key => storage.get(key) ?? null };
-  assert.equal(cosmeticVolume('death'), 0.35);
+  assert.equal(cosmeticVolume('death'), COSMETIC_AUDIO.death.defaultVolume);
   storage.set('vb-cosmetic-kill-volume', '0');
   assert.equal(cosmeticVolume('kill'), 0, 'explicit mute survives reload');
   storage.set('vb-cosmetic-victory-volume', 'NaN');
-  assert.equal(cosmeticVolume('victory'), 0.5, 'invalid stored volume uses its default');
+  assert.equal(cosmeticVolume('victory'), COSMETIC_AUDIO.victory.defaultVolume, 'invalid stored volume uses its default');
   storage.set('vb-cosmetic-kill-volume', '2');
   assert.equal(cosmeticVolume('kill'), 1);
 
@@ -151,7 +152,8 @@ try {
   await firstPlay;
   assert.equal(audition.active, 'arcade:death', 'a canceled play promise cannot clear the new cue');
   audioInstances[1].resolve(); await secondPlay;
-  assert.equal(audioInstances[1].volume, 0.35, 'preview uses that cue volume');
+  assert.ok(Math.abs(audioInstances[1].volume - sliderToGain(COSMETIC_AUDIO.death.defaultVolume) * COSMETIC_PREVIEW_GAIN) < 1e-9,
+    'preview uses that cue volume along the perceptual curve');
   await audition.play(kit, 'death');
   assert.equal(audition.active, null, 'clicking the current preview toggles it off');
   assert.equal(audioInstances.length, 2);

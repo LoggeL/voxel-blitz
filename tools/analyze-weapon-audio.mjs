@@ -13,6 +13,7 @@ import { DEFAULT_MENU_TRACK, MENU_GAIN } from '../public/js/audio/music.js';
 import { fireSampleProfile } from '../public/js/audio/reports.js';
 import { CAREER_CATALOG } from '../shared/career.js';
 import { COSMETIC_AUDIO_CHANNELS, cosmeticSoundUrl, cosmeticTrim } from '../public/js/audio/cosmetics.js';
+import { sliderToGain } from '../public/js/audio/volume-curve.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SAMPLE_RATE = 48_000;
@@ -83,7 +84,7 @@ function bundledAssets() {
     for (const cue of Object.keys(COSMETIC_AUDIO_CHANNELS)) {
       assets.push(Object.freeze({ slot: `cosmetics.${item.id}.${cue}`,
         url: cosmeticSoundUrl(item.id, cue), kind: 'cosmetic', weapon: null,
-        gain: COSMETIC_AUDIO_CHANNELS[cue].volume * 0.65 * cosmeticTrim(item.id, cue), rate: 1 }));
+        gain: sliderToGain(COSMETIC_AUDIO_CHANNELS[cue].volume) * 0.65 * cosmeticTrim(item.id, cue), rate: 1 }));
     }
   }
   return Object.freeze(assets);

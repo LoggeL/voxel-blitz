@@ -1,5 +1,7 @@
+import { DEFAULT_MUSIC_VOLUME } from './volume-curve.js';
+
 export const MUSIC_VOLUME_KEY = 'vb-music-volume';
-export const DEFAULT_MUSIC_VOLUME = 80;
+export { DEFAULT_MUSIC_VOLUME };
 const LEGACY_MUSIC_KEY = 'vb-menu-music';
 
 const normalize = (value, fallback) => {
