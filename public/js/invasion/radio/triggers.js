@@ -318,10 +318,10 @@ export class RadioTriggers {
         this.queue.drop(e => e.id.startsWith('airship.') || e.id === 'sight.evensong');
         this.say('airship.down', { key: 'airship.down', cooldown: 20000 });
         break;
-      // The battleship of the last wave (shared/invasion/extras/flagship.js).
+      // The battleships (shared/invasion/extras/flagship.js).
       case 'x_flagship_come':
+        this.say(this.sighted.has('requiem') ? 'flagship.more' : 'sight.requiem', { key: 'sight:requiem', cooldown: 12000 });
         this.sighted.add('requiem');
-        this.say('sight.requiem', { key: 'sight:requiem', cooldown: 20000 });
         break;
       case 'x_flagship_eye': this.say('flagship.eye', { key: 'flagship.eye', cooldown: 30000 }); break;
       case 'x_flagship_blind': case 'x_flagship_near': case 'x_flagship_lost': {

@@ -801,7 +801,7 @@ export class InvasionPolicy extends ConquestPolicy {
         closed: this.outposts.closedSnapshot(this.lines.front),
         fallback: this.lines.fallbackSnapshot(), reclaim: this.lines.reclaimSnapshot(waves.phase),
         supply: this.economy.supply, ready: [...waves.ready], readyNeeded: this.humanCount(),
-        boss: this.units.bossSnapshot(), calls: this.support.snapshot(), belts: this._belts(),
+        boss: this.units.bossSnapshot(), bosses: this.units.bossesSnapshot(), calls: this.support.snapshot(), belts: this._belts(),
         // orders: [[player id, 'hold' | 'all' | 'follow', x, y, z, bots]], marks: [[unit n, player id]], only while there are any.
         ...this.allies.snapshot(),
         ...(rows ? { structures: rows } : {}),

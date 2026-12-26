@@ -22,11 +22,33 @@ html.vb-touch-mode body[data-invasion] .inv-lines-info { gap: 8px; font-size: 16
 html.vb-touch-mode body[data-invasion] .inv-extra { font-size: 11px; letter-spacing: 0.6px; }
 
 html.vb-touch-mode body[data-invasion] :is(.inv-boss, .inv-front) { position: absolute; top: 30px; box-sizing: border-box; width: 320px; height: 14px; justify-content: center; }
-html.vb-touch-mode body[data-invasion] .inv-boss { gap: 7px; }
+html.vb-touch-mode body[data-invasion] .inv-boss { gap: 0; }
+html.vb-touch-mode body[data-invasion] .inv-boss-row { gap: 7px; }
+html.vb-touch-mode body[data-invasion] .inv-boss-pips { display: none; }
 html.vb-touch-mode body[data-invasion] .inv-boss-name { font-size: 12px; letter-spacing: 0.8px; }
 html.vb-touch-mode body[data-invasion] .inv-boss-bar { width: 120px; height: 5px; }
 html.vb-touch-mode body[data-invasion] .inv-boss-word { font-size: 10px; letter-spacing: 0.4px; }
 html.vb-touch-mode body[data-invasion] .inv-boss-word::after { bottom: -3px; height: 1.5px; }
+/* Multi-boss mobile rail (docs/design/invasion/multi-boss-hud/mobile-portrait-a.jpg): side-by-side in one slim band. */
+html.vb-touch-mode body[data-invasion] .inv-boss[data-multi="true"] {
+  top: 27px; height: auto; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 7px; align-items: end;
+}
+html.vb-touch-mode body[data-invasion] .inv-boss[data-multi="true"] .inv-boss-row {
+  display: flex; flex-direction: column; align-items: stretch; gap: 3px; width: auto; min-width: 0;
+}
+html.vb-touch-mode body[data-invasion] .inv-boss[data-multi="true"] .inv-boss-meta {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 4px; width: 100%; justify-self: stretch;
+}
+html.vb-touch-mode body[data-invasion] .inv-boss[data-multi="true"] .inv-boss-name {
+  font-size: 10px; letter-spacing: 0.5px; overflow: hidden; text-overflow: ellipsis;
+}
+html.vb-touch-mode body[data-invasion] .inv-boss[data-multi="true"] .inv-boss-short {
+  display: inline; flex: none; font-size: 9px; font-weight: 700; letter-spacing: 0.3px; color: #d5dce1; font-variant-numeric: tabular-nums;
+}
+html.vb-touch-mode body[data-invasion] .inv-boss[data-multi="true"] .inv-boss-short[data-open="true"] { color: var(--inv-amber); }
+html.vb-touch-mode body[data-invasion] .inv-boss[data-multi="true"] .inv-boss-word { display: none; }
+html.vb-touch-mode body[data-invasion] .inv-boss[data-multi="true"] .inv-boss-bar { width: 100%; height: 5px; }
+html.vb-touch-mode body[data-invasion] .inv-boss[data-dense="true"] { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; }
 html.vb-touch-mode body[data-invasion] .inv-front { flex-wrap: nowrap; gap: 7px; overflow: hidden; font-size: 11px; line-height: 14px; letter-spacing: 0.6px; }
 html.vb-touch-mode body[data-invasion] .inv-front:has(.inv-front-closed:not(:empty)) .inv-lines-title { display: none; }
 
@@ -53,6 +75,9 @@ html.vb-touch-mode body[data-invasion].has-encore.has-encore .vbi-tut { visibili
 
 @media (orientation: landscape) and (max-height: 500px) {
   html.vb-touch-mode body[data-invasion] :is(.inv-lines, .inv-boss, .inv-front) { left: calc(50% - 160px); }
+  html.vb-touch-mode body[data-invasion] .inv-boss[data-multi="true"] {
+    left: 50%; transform: translateX(-50%); width: min(440px, calc(var(--hud-w) - 240px));
+  }
   html.vb-touch-mode body[data-invasion] :is(.inv-ready, .inv-post) { top: 2px; left: calc(max(12px, env(safe-area-inset-left)) + 50px); max-width: calc(var(--hud-w) / 2 - 232px); }
   html.vb-touch-mode body[data-invasion] .inv-ready-btn { min-height: 36px; }
 

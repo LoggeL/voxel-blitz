@@ -10,22 +10,17 @@ Zahlen: `shared/invasion/extras/flagship.js` und `shared/invasion/units/requiem.
 
 ## Wann es kommt
 
-Welle 12: mit dem vierten Vorstoß, spätestens wenn die CATHEDRAL noch 45 % HP hat oder fällt. In der Zugabe in den Wellen
-17, 23, 29 und so weiter, 40 s nach Beginn des Angriffs. Anflug 17 s, in dieser Zeit schießt es nicht.
+- **Welle 9 (Vorstoß 2)**: Ein einzelnes Vorhut-Schlachtschiff (`hpFactor: 0.78`) löst sich aus der Flotte, damit das Team Geschütze, Flak und den blockschneidenden Augenlaser schon vor dem Finale kennenlernt.
+- **Welle 12 (Finale)**: Eine **Zweier-Staffel (`REQUIEM I` und `REQUIEM II`)** flankiert die CATHEDRAL auf Nord- und Südflanke. Schiff I kommt mit Vorstoß 2, Schiff II mit Vorstoß 4 (spätestens wenn die CATHEDRAL unter 50 % HP fällt oder Schiff I sinkt). Die Partie ist erst gewonnen, wenn die CATHEDRAL und alle Schlachtschiffe liegen.
+- **Zugabe (Encore)**: In Welle 17 einzeln, ab Welle 23 (23, 29, …) als Zweier-Staffel. Anflug 14 s, in dieser Zeit schießt es nicht.
 
 ## Was es tut
 
-- **Drei Geschütze** (alle 9 s, je zwei Granaten, Flugzeit 3,4 s, immer mit Ring; Radius 6,5 m, 92 Schaden, 950 an
-  Bauten). Gut die Hälfte der Schüsse geht auf Bauwerke bis 110 m hinter dem Posten, Mörsergruben, Katapulte und Railguns
-  zuerst. Eine Wand aus Mörsern hält also nicht mehr allein die Welle auf.
-- **Das Auge** (alle 36 s) lädt 6,5 s lang sichtbar und brennt dann in 4,2 s eine 64 m lange Linie quer vor den Posten.
-  Die Linie liegt vorher am Boden. Wer in dieser Zeit 1000 Schaden ins offene Auge bringt, blendet das Schiff: 8 s lang
-  schießt nichts an ihm, und es verliert 7 % HP.
-- **Flak** gegen alles, was in 135 m fliegt. Der Stoß wird enger, je ruhiger man fliegt; Ausweichen macht ihn wieder weit.
-- **Landekapseln** (alle 23 s): 6 + 1 je Mensch (höchstens 10) leichte Gegner, aber nur, wenn das Feld fast leer ist. Eine
-  Atempause gibt es in der letzten Welle damit nicht.
-- **Es kommt näher**: jede Minute 10 m heran und 2,5 m tiefer, viermal. Wer es nicht angreift, hat es am Ende direkt über
-  sich, dafür in Reichweite der Türme.
+- **Drei Geschütze** (alle 7,2 s, je zwei Granaten, Flugzeit 2,9 s, immer mit Ring; Radius 7,0 m, 104 Schaden, 1200 an Bauten). Knapp 60 % der Schüsse gehen auf Bauwerke bis 110 m hinter dem Posten, Mörsergruben, Katapulte und Railguns zuerst.
+- **Das Auge (blockschneidender Laser)** (alle 23 s) lädt 4,8 s lang sichtbar und schneidet dann in 4,6 s eine 68 m lange, brennende Schneise quer über Graben und Befestigungen. Der Strahl schneidet kontinuierlich (1 m Schrittweite) durch Terrain-Blöcke (bis 2 Blöcke tief, Boden verbrannt) sowie durch Spielermauern, Beton-, Stahl-, Ziegel- und Gebäudeblöcke entlang der Strahlbahn. Wer 1000 Schaden ins offene Auge bringt, blendet das Schiff 8 s lang (-7 % HP).
+- **Flak** gegen alles, was in 145 m fliegt. Der Stoß wird enger, je ruhiger man fliegt; Ausweichen macht ihn wieder weit.
+- **Landekapseln** (alle 22 s): 6 + 1 je Mensch (höchstens 10) leichte Gegner, solange das Feld nicht voll ist.
+- **Es kommt näher**: alle 45 s 10 m heran und 2,5 m tiefer, viermal.
 
 ## Wie man es herunterholt
 
@@ -38,9 +33,7 @@ Soldaten, 1400 an Einheiten) und brennt aus.
 
 ## Debug
 
-`inv:debug:x:flagship_go` (kommt), `flagship_run` (sofort in Position), `flagship_eye`, `flagship_salvo`,
-`flagship_pods`, `flagship_near`, `flagship_gun_a` (Geschütz A weg, ebenso `b` und `c`), `flagship_down`.
-`inv:debug:skip` überspringt es mit der Welle.
+`inv:debug:x:flagship_go` (erstes Schiff), `flagship_add` (weiteres Schiff in Formation, bis 3), `flagship_fleet` / `flagship_fleet_3` (Staffel), `flagship_run` (sofort in Position), `flagship_eye` / `flagship_eye_all`, `flagship_salvo`, `flagship_pods`, `flagship_near`, `flagship_gun_a` (ebenso `b` und `c`), `flagship_down`. `inv:debug:skip` überspringt wartende Schiffe mit der Welle.
 
 ## Töne
 

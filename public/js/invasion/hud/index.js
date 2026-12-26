@@ -10,7 +10,7 @@ import { isTypingTarget } from '../../keybindings.js';
 import { Voice } from '../voice.js';
 import { ARROW, aimArrow } from './aim.js';
 import { SIDES, frontModel } from './front.js';
-import { bannersFor, bossModel, linesModel, postAlert, readyModel, retakeModel, retakenBanner, stragglersModel, waveModel } from './model.js';
+import { bannersFor, bossesModel, linesModel, postAlert, readyModel, retakeModel, retakenBanner, stragglersModel, waveModel } from './model.js';
 
 const READY_KEY = 'KeyP';
 const SHEETS = ['/styles/invasion-hud.css', '/styles/invasion-quiet.css', '/styles/invasion-phone.css'];
@@ -50,11 +50,7 @@ function buildDom() {
 
   const boss = el('div', 'inv-boss', top);
   boss.hidden = true;
-  const bossName = el('b', 'inv-boss-name', boss);
-  const bossBar = el('span', 'inv-boss-bar', boss);
-  bossBar.setAttribute('role', 'meter');
-  const bossFill = el('i', '', bossBar);
-  const bossWord = el('span', 'inv-boss-word', boss);
+  boss.setAttribute('aria-label', 'Active bosses');
 
   // Between the waves: where the first push comes from, and which entries a fabricator has lost.
   const front = el('div', 'inv-front', top);
@@ -88,8 +84,24 @@ function buildDom() {
   const pointFill = el('i', '', pointBar);
 
   return { root, top, lines, diamonds, wave, extra, value, info, front, frontSides, frontTitle, frontClosed,
-    ready, readyButton, readyLabel, readyCount, readyWho, boss, bossName, bossBar, bossFill, bossWord,
+    ready, readyButton, readyLabel, readyCount, readyWho, boss,
     point, pointMarks, pointTitle, pointDetail, pointBar, pointFill };
+}
+
+function buildBossRow(id) {
+  const row = el('div', 'inv-boss-row');
+  row.dataset.bossId = id;
+  const meta = el('div', 'inv-boss-meta', row);
+  const pips = el('span', 'inv-boss-pips', meta);
+  const name = el('b', 'inv-boss-name', meta);
+  const short = el('span', 'inv-boss-short', meta);
+  const bar = el('span', 'inv-boss-bar', row);
+  bar.setAttribute('role', 'meter');
+  bar.setAttribute('aria-valuemin', '0');
+  bar.setAttribute('aria-valuemax', '100');
+  const fill = el('i', '', bar);
+  const word = el('span', 'inv-boss-word', row);
+  return { row, meta, pips, pipNodes: [], name, short, bar, fill, word, left: '' };
 }
 
 export function create(ctx) {
@@ -115,6 +127,7 @@ export function create(ctx) {
   let readyWhoKey = '';
   let readySentAt = -Infinity;
   let unitRows = [];
+  const bossRows = new Map();
   // Words and bars are drawn a few times a second, a new phase at once.
   let point = null, drawnPhase = null, drawnAt = 0;
 
@@ -193,19 +206,49 @@ export function create(ctx) {
     }
   }
 
-  /** Name, health, and the one word that matters now: what it is doing, else how its core can be reached. */
+  /** Render every active boss simultaneously, keyed by stable server id (no swapping or flickering). */
   function drawBoss(state) {
-    const model = bossModel(state);
-    show(dom.boss, !!model);
-    if (!model) return;
-    setText(dom.bossName, model.name);
-    const width = `${(model.fraction * 100).toFixed(1)}%`;
-    if (dom.bossFill.style.width !== width) { dom.bossFill.style.width = width; dom.bossBar.title = `${model.title} · ${model.hp}`; }
-    const core = model.phase ? null : model.cores.find(c => c.status === 'exposed') ?? model.cores[0];
-    setText(dom.bossWord, model.phase?.text ?? core?.text ?? '');
-    setData(dom.bossWord, 'open', String(model.phase ? model.phase.open : core?.status === 'exposed'));
-    const left = model.phase ? model.phase.left.toFixed(2) : '0';
-    if (dom.bossWord.left !== left) { dom.bossWord.left = left; dom.bossWord.style.setProperty('--left', left); }
+    const list = bossesModel(state);
+    show(dom.boss, list.length > 0);
+    if (!list.length) {
+      if (bossRows.size) { dom.boss.textContent = ''; bossRows.clear(); }
+      return;
+    }
+    setData(dom.boss, 'count', String(list.length));
+    setData(dom.boss, 'multi', String(list.length > 1));
+    setData(dom.boss, 'dense', String(list.length >= 4));
+    const keep = new Set(list.map(b => b.id));
+    for (const [id, node] of bossRows) {
+      if (!keep.has(id)) { node.row.remove(); bossRows.delete(id); }
+    }
+    list.forEach((model, index) => {
+      let node = bossRows.get(model.id);
+      if (!node) { node = buildBossRow(model.id); bossRows.set(model.id, node); }
+      const at = dom.boss.children[index];
+      if (at !== node.row) dom.boss.insertBefore(node.row, at ?? null);
+      setData(node.row, 'open', String(model.open));
+      setData(node.row, 'urgent', String(model.urgent));
+      setText(node.name, model.displayName);
+      setText(node.short, model.shortWord);
+      setData(node.short, 'open', String(model.open));
+      if (node.pipNodes.length !== model.pips.length) {
+        node.pips.textContent = '';
+        node.pipNodes = model.pips.map(() => el('i', 'inv-boss-pip', node.pips));
+      }
+      model.pips.forEach((pip, i) => setData(node.pipNodes[i], 'alive', String(pip.alive)));
+      const width = `${(model.fraction * 100).toFixed(1)}%`;
+      if (node.fill.style.width !== width) {
+        node.fill.style.width = width;
+        const pctNum = String(Math.round(model.fraction * 100));
+        node.bar.setAttribute('aria-valuenow', pctNum);
+        node.bar.setAttribute('aria-label', `${model.displayName} health ${pctNum}%`);
+        node.bar.title = `${model.displayName} · ${model.title} · ${model.hp}`;
+      }
+      setText(node.word, model.word);
+      setData(node.word, 'open', String(model.open));
+      const left = model.left.toFixed(2);
+      if (node.left !== left) { node.left = left; node.word.style.setProperty('--left', left); }
+    });
   }
 
   /** One thing at a time: the post that is being taken, the post to win back, the last units of the wave. */

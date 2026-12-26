@@ -1,0 +1,14 @@
+In-game mobile portrait (9:19) screenshot of a first-person voxel shooter during Invasion Wave 12 night storm. Ahead is a giant walking cathedral titan and two hovering armoured battleships in the dark sky, one firing an orange laser beam slicing through voxel walls.
+
+Minimalist frameless quiet-HUD mobile portrait layout matching existing phone HUD positions with ZERO overlap:
+- Top left corner: compact square pause button.
+- Top right of pause button: single slim strip with five tiny diamonds (1 cyan) + "WAVE 12 / 12" + orange "94".
+- Directly below the wave strip (within a clean 36px vertical band well ABOVE the HP and ammo row): THREE simultaneous compact boss bars laid out cleanly in a compact 3-column horizontal strip (or 2+1 tight grid) with frameless text-shadow:
+  - "CATHEDRAL" over a thin orange segmented bar (72%)
+  - "REQUIEM I" (amber "EYE!") over a thin glowing orange-red segmented bar (58%)
+  - "REQUIEM II" over a thin orange segmented bar (95%)
+- Below the boss strip, with clean breathing room: left side green "+ HP 100" with slim green bar, right side "30 / 6".
+- Mid left: round minimap and MAP / SPOT / COMMS buttons. Mid right: green "4,850" and 2-column white support icons.
+- Bottom: virtual left thumbstick and right FIRE / AIM / CROUCH / JUMP round touch buttons.
+
+Zero overlapping elements, every boss bar readable at phone scale, central aiming view completely open. Crisp text, no watermark.

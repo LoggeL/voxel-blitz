@@ -1,0 +1,13 @@
+In-game screenshot of a first-person voxel shooter, 16:10, stormy dusk-to-night battlefield of trenches, concrete walls, and smoking craters under dark storm clouds. Chunky voxel art with dramatic lighting. Ahead in the middle distance a giant walking cathedral war machine (dark steel, bone-white ceramic plates, glowing orange knees) marches forward while TWO colossal 90-metre hovering armoured battleships hang broadside in the sky above it; one battleship fires a blazing white-hot orange laser beam downward from its underside eye, slicing straight through a concrete trench wall in a shower of sparks and flying voxel debris. The player holds a dark assault rifle at lower right.
+
+The HUD strictly follows the minimalist quiet-HUD style: at least 85 percent of the screen is open world, no boxes, no borders, no opaque panels. Condensed bold sans-serif capitals sit directly on the world with crisp dark text-shadow. Colours: off-white text, cyan for our side, orange for enemy boss health, amber for active open weak-point windows, crimson for critical laser warning.
+
+Top centre, strictly stacked and aligned:
+1. Topmost single slim row: five small diamonds joined by a thin line (diamond 1 filled cyan), then "WAVE 12 / 12", then orange "94".
+2. Directly below it, ALTERNATIVE A (Stacked Slim Boss Rails): THREE simultaneous, cleanly separated, rock-solid horizontal boss health rows stacked vertically with 5px gaps, NO boxes around them:
+   - Row 1: "CATHEDRAL" left of a slim 360px 8-segment orange health bar (at 72% filled), right side amber label "HEART ARMORED · 2 LEFT".
+   - Row 2: "REQUIEM I" left of a slim 360px 8-segment crimson-orange health bar (at 58% filled) with three tiny glowing square gun pips under/beside it, right side bright amber label "EYE OPEN · SHOOT INTO IT" with a thin amber timer underline.
+   - Row 3: "REQUIEM II" left of a slim 360px 8-segment orange health bar (at 95% filled), right side subtle grey-white label "3 GUNS".
+3. Bottom left: small round minimap. Bottom centre: green "4,850" and seven monochrome white icons with tiny key numbers. Bottom right: ammo "30 / 6" and slim green health line "100".
+
+All three boss bars are clearly legible, evenly aligned, compact in vertical height, leaving the central battlefield and crosshair completely unobstructed. Crisp spelling, no watermark, no extra HUD clutter.

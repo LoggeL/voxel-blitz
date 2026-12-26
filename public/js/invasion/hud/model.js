@@ -75,6 +75,7 @@ export function readyModel(state, players, selfId) {
 }
 
 const BOSS_TITLES = { CATHEDRAL: 'SIEGE TITAN', ABBOT: 'SIEGE TANK', BASILICA: 'MOBILE FORTRESS', REFECTORY: 'WALKING KITCHEN', EVENSONG: 'ORGAN AIRSHIP', REQUIEM: 'BATTLESHIP' };
+const ROMAN = Object.freeze(['I', 'II', 'III', 'IV', 'V', 'VI']);
 
 /** 'kneeFL' -> 'KNEE FL', 'howitzer' -> 'HOWITZER': the part names of the boss panel come from the zone ids. */
 export const partLabel = id => String(id).replace(/([a-z])([A-Z])/g, '$1 $2').toUpperCase();
@@ -91,15 +92,18 @@ const PHASE_TEXT = Object.freeze({
   eye: ['EYE OPEN · SHOOT INTO IT', true], burn: ['BURNING THE LINE', true], blind: ['BLIND · NOTHING FIRES', true],
 });
 
-/**
- * state.boss as bar, part chips and core lines. A part is a weak point when its zone is marked weak and a gun
- * otherwise; `hp` is its health 0..1 (the server's, or whole/gone for a server that sends only `alive`). A core
- * is a weak point that is not always open: ARMORED while parts it `requires` stand, CLOSED outside its window.
- */
-export function bossModel(state) {
-  const boss = state?.boss;
-  if (!boss || !(boss.maxHp > 0)) return null;
-  const def = UNIT_DEFS.find(d => d.name === boss.name) ?? null;
+/** Concise mobile labels for active boss phases. */
+const PHASE_SHORT = Object.freeze({
+  aim: 'AIM', backblast: 'BLAST', vent: 'OPEN', kneel: 'KNEEL', heart: 'HEART', slam: 'SLAM', march: '',
+  gate: 'GATE', furnace: 'OPEN', ovens: 'OVENS', down: 'BOARD', boiler: 'BOILER', bells: 'BELLS',
+  falling: 'DOWN', eye: 'EYE!', burn: 'LASER!', blind: 'BLIND',
+});
+
+const URGENT_PHASES = Object.freeze(new Set(['eye', 'burn', 'slam', 'backblast', 'boiler', 'falling']));
+
+/** Normalize one authoritative boss entry into the HUD model. */
+function formatBoss(boss, { id, displayName }) {
+  const def = (boss.type && UNIT_DEFS.find(d => d.id === boss.type)) || UNIT_DEFS.find(d => d.name === boss.name) || null;
   const zones = new Map((def?.zones || []).map(zone => [zone.id, zone]));
   const parts = [];
   for (const part of boss.parts || []) {
@@ -114,9 +118,57 @@ export function bossModel(state) {
     const left = core.status === 'armored' && core.left > 0 ? ` · ${core.left} PART${core.left > 1 ? 'S' : ''} LEFT` : '';
     cores.push({ id: core.id, label: partLabel(core.id), status: core.status, text: `${partLabel(core.id)} ${word}${left}` });
   }
-  const hp = Math.max(0, boss.hp);
-  return { name: boss.name, title: BOSS_TITLES[boss.name] ?? 'WAR ENGINE', phase: phaseOf(boss.phase), fraction: clamp01(hp / boss.maxHp),
-    hp: `${count(hp)} / ${count(boss.maxHp)}`, parts, cores };
+  const hp = Math.max(0, boss.hp), fraction = clamp01(hp / boss.maxHp), pct = percent(fraction);
+  const phase = phaseOf(boss.phase);
+  const core = phase ? null : cores.find(c => c.status === 'exposed') ?? cores[0] ?? null;
+  // Battleships display their three main gun turrets as compact pips and a concise gun counter when idle.
+  const gunPips = boss.name === 'REQUIEM' ? parts.filter(p => /^gun[A-Z]$/.test(p.id)) : [];
+  const gunsAlive = gunPips.filter(p => p.alive).length;
+  const idleWord = gunPips.length ? `${gunsAlive} GUN${gunsAlive === 1 ? '' : 'S'}` : '';
+  const word = phase?.text ?? (gunPips.length && core?.status === 'closed' ? `${idleWord} · EYE CLOSED` : (core?.text ?? idleWord));
+  const shortWord = (boss.phase?.id && PHASE_SHORT[boss.phase.id])
+    || (core?.status === 'exposed' ? 'OPEN' : '')
+    || (gunPips.length ? `${gunsAlive}G · ${pct}` : pct);
+  const open = phase ? phase.open : core?.status === 'exposed';
+  const urgent = URGENT_PHASES.has(boss.phase?.id);
+  return {
+    id, type: boss.type ?? def?.id ?? '', name: boss.name, displayName: displayName ?? boss.name,
+    title: BOSS_TITLES[boss.name] ?? 'WAR ENGINE', phase, fraction, pct,
+    hp: `${count(hp)} / ${count(boss.maxHp)}`, parts, cores, pips: gunPips,
+    word, shortWord, open: !!open, urgent, left: phase ? phase.left : 0,
+  };
+}
+
+/**
+ * All active bosses from authoritative `state.bosses` (falling back to legacy `state.boss` when absent).
+ * Preserves server order so multiple simultaneous boss bars never flicker or swap places.
+ */
+export function bossesModel(state) {
+  const raw = Array.isArray(state?.bosses) ? state.bosses : (state?.boss ? [state.boss] : []);
+  const valid = raw.filter(boss => boss && boss.maxHp > 0);
+  if (!valid.length) return [];
+  const totals = new Map();
+  for (const boss of valid) totals.set(boss.name, (totals.get(boss.name) ?? 0) + 1);
+  const seen = new Map();
+  return valid.map((boss, index) => {
+    const order = seen.get(boss.name) ?? 0;
+    seen.set(boss.name, order + 1);
+    const dup = (totals.get(boss.name) ?? 0) > 1;
+    const tag = boss.tag || (dup ? (ROMAN[order] ?? String(order + 1)) : '');
+    const showTag = dup || (tag && tag !== 'I');
+    const displayName = showTag ? `${boss.name} ${tag}` : boss.name;
+    const id = boss.id != null ? String(boss.id) : `${boss.name}:${order}:${index}`;
+    return formatBoss(boss, { id, displayName });
+  });
+}
+
+/**
+ * state.boss as bar, part chips and core lines (single-boss compatibility wrapper over `formatBoss`).
+ */
+export function bossModel(state) {
+  const boss = state?.boss;
+  if (!boss || !(boss.maxHp > 0)) return null;
+  return formatBoss(boss, { id: boss.id != null ? String(boss.id) : boss.name, displayName: boss.name });
 }
 
 /** { text, open, left: share of its time still to run }, or null. */
@@ -210,7 +262,7 @@ export function stragglersModel(state, rows, eye) {
 function waveCallout(state, n, planned, mapMeta) {
   const sides = openSides(planned, (state?.closed ?? []).map(c => c.side));
   const what = n > 12 ? (state?.wave === n ? state.waveName : state?.next?.name) || ''
-    : n === 12 ? 'THE CATHEDRAL IS COMING, AND NOT ALONE' : n === 6 ? 'AN ABBOT LEADS IT' : '';
+    : n === 12 ? 'THE CATHEDRAL AND THE FLEET' : n === 9 ? 'A BATTLESHIP DESCENDS' : n === 6 ? 'AN ABBOT LEADS IT' : '';
   return { key: `wave:${n}`, tone: 'enemy', title: `WAVE ${n}${n > 12 ? ' \u00b7 ENCORE' : ''}`,
     detail: [sides.length ? `FROM ${sides.map(sideWord).join(' + ')}` : '', what].filter(Boolean).join(' \u00b7 '),
     ms: 3800, priority: 3, target: sides.length === 1 ? entryOf(mapMeta, state, sides[0]) : null };

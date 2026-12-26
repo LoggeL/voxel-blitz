@@ -21,7 +21,7 @@ export default Object.freeze({
   flyHeight: 33,
   cost: 60,
   unlockWave: 99,
-  maxAlive: 1,
+  maxAlive: 4,
   supply: 900,
   boss: false,
   bar: Object.freeze([...PARTS.guns.map(g => [g.id, [g.id]]), ['flak', PARTS.flaks.map(f => f.id)]]),

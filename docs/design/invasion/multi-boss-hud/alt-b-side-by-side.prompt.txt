@@ -1,0 +1,13 @@
+In-game screenshot of a first-person voxel shooter, 16:10, stormy night battlefield of trenches, concrete fortifications, and smoking craters. Ahead marches a giant walking cathedral war machine while TWO colossal hovering armoured battleships hang broadside in the dark sky; one battleship fires a searing orange-white laser beam downward cutting through voxel walls with sparks and debris. Player holds a dark assault rifle at lower right.
+
+The HUD strictly follows the minimalist frameless quiet-HUD style: no boxes, no cards, condensed bold sans-serif capitals with dark text-shadow directly on the world.
+
+Top centre:
+1. Topmost single slim row: five small diamonds joined by a thin line (diamond 1 filled cyan), then "WAVE 12 / 12", then orange "94".
+2. Directly below it, ALTERNATIVE B (Horizontal Side-by-Side Boss Rail): THREE simultaneous boss health bars arranged SIDE BY SIDE in ONE single horizontal row of three compact columns spanning ~760px total width, keeping vertical HUD height minimal:
+   - Left column: top line "CATHEDRAL" + small "72%" and amber "KNEES 2", directly over a 230px segmented orange health bar.
+   - Middle column: top line "REQUIEM I" + bright amber "EYE OPEN", directly over a 230px segmented crimson-orange health bar (58% full) with an amber pulse glow and thin timer line underneath.
+   - Right column: top line "REQUIEM II" + subtle "3 GUNS", directly over a 230px segmented orange health bar (95% full).
+3. Bottom left: small round minimap. Bottom centre: green "4,850" and monochrome white support icons. Bottom right: ammo "30 / 6" and slim green health line "100".
+
+Ultra-low vertical footprint at the top of the screen so the sky and hovering battleships stay completely uncovered. Crisp, legible, accurately spelled text, no watermark.
