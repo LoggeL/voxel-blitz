@@ -35,10 +35,12 @@ export function provoke(u, s, now) {
   if (u.data) u.data._turret = { s, until: now + PROVOKE_MS * 2 };
   const cache = u.data?._enemy;
   if (!u.alive || !cache || cache.target) return;
+  const mx = s.bounds ? (s.bounds.x0 + s.bounds.x1) / 2 : s.x + 0.5;
+  const mz = s.bounds ? (s.bounds.z0 + s.bounds.z1) / 2 : s.z + 0.5;
   // Behaviors that aim at a wall read its point from here; without one they threw on every tick.
-  u.data.wallPoint = [s.x + 0.5, s.y + 1.2, s.z + 0.5];
+  u.data.wallPoint = [mx, s.y + 1.2, mz];
   u.data._enemy = { ...cache, until: now + PROVOKE_MS,
-    target: { kind: 'structure', id: String(s.id), x: s.x + 0.5, y: s.y, z: s.z + 0.5, ref: s } };
+    target: { kind: 'structure', id: String(s.id), x: mx, y: s.y, z: mz, ref: s } };
 }
 
 /** World points worth aiming at, best first: intact weak points (AT only), the largest plate, the upper body. */

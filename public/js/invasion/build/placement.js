@@ -1,7 +1,10 @@
 // Pure placement logic of the Invasion build mode: where the ghost stands, how a row of segments
 // is laid out, and what a structure row is worth. The verdict itself is the server's predicate
 // (shared/invasion/build.js checkPlacement).
-import { BUILD_CATALOG, HOLLOW, buildFootprint, checkPlacement, inHollow, isGun, snapBuildCell } from '../../../../shared/invasion/build.js';
+import {
+  BUILD_CATALOG, HOLLOW, anchorForEnd, buildFootprint, buildShape, checkPlacement, evaluateWallMount, inHollow, isGun, isWallKind,
+  isWallMountSupport, isWallMountable, snapTurretToWall, snapWallPlacement, wallRunSpan,
+} from '../../../../shared/invasion/build.js';
 import { INVASION_RULES } from '../../../../shared/invasion/rules.js';
 import { TOWER_MODS, structureWorth } from '../../../../shared/invasion/tower-mods.js';
 
@@ -33,8 +36,43 @@ export function groundCell(solid, x, y, z, up = 3, down = 16) {
   return cy;
 }
 
-/** Anchor cell under the crosshair. `hit` is a voxel raycast hit or null. */
-export function anchorFromAim(hit, origin, dir, solid) {
+/** Solid predicate for aim/ground checks: turrets see finished walls as buildable surfaces, other kinds ignore structures. */
+export function solidForKind(kind, cells, solid) {
+  if (!cells?.owned) return solid;
+  if (isWallMountable(kind) && cells.wallHit) {
+    return (x, y, z) => solid(x, y, z) && (!cells.owned.has(cellKey(x, y, z)) || cells.wallHit.has(cellKey(x, y, z)));
+  }
+  return (x, y, z) => solid(x, y, z) && !cells.owned.has(cellKey(x, y, z));
+}
+
+/** Wall-support predicate backed by client `cellMap(rows)` for `checkPlacement` / `snapTurretToWall`. */
+export function wallSupportAt(cells, solid = null) {
+  return (x, y, z) => {
+    const row = cells?.wallTop?.get(cellKey(x, y, z));
+    return row && (!solid || solid(x, y, z)) ? row[0] : null;
+  };
+}
+
+/** Rear-buttress predicate backed by client `cellMap(rows)` so joining walls preview cleanly. */
+export function buttressAt(cells) {
+  return (x, y, z) => !!cells?.buttress?.has(cellKey(x, y, z));
+}
+
+/** Anchor cell under the crosshair or cursor ray. `hit` is a voxel raycast hit or null. `opts`: optional `{ kind, cells, rows }`. */
+export function anchorFromAim(hit, origin, dir, solid, opts = null) {
+  if (hit && opts?.kind && isWallMountable(opts.kind) && opts.cells?.wallHit) {
+    const hx = Number.isInteger(hit.x) ? hit.x : Math.floor(origin.x + dir.x * hit.t);
+    const hy = Number.isInteger(hit.y) ? hit.y : Math.round(origin.y + dir.y * hit.t) - (hit.ny > 0.5 ? 1 : 0);
+    const hz = Number.isInteger(hit.z) ? hit.z : Math.floor(origin.z + dir.z * hit.t);
+    const wallRow = opts.cells.wallHit.get(cellKey(hx, hy, hz))
+      ?? (hit.ny > 0.5 ? opts.cells.wallTop?.get(cellKey(hx, hy - 1, hz)) : null);
+    if (wallRow) {
+      const wallTopY = wallRow[4] + BUILD_CATALOG[wallRow[1]].size[1];
+      if (hit.ny > 0.5 || hy >= wallTopY - 1) {
+        return { x: hx, y: wallTopY, z: hz, onWall: true, wallRow };
+      }
+    }
+  }
   if (hit) {
     // Smoothed ground and shaped cells report sloped normals: anything mostly upward counts as a top face.
     if (hit.ground || hit.ny > 0.5) {
@@ -49,13 +87,34 @@ export function anchorFromAim(hit, origin, dir, solid) {
   return { x, y: groundCell(solid, x, Math.floor(origin.y), z), z };
 }
 
-/** Pull `anchor` flush against a neighbouring segment of the same run (shared snapBuildCell); across a crater it keeps the neighbour's height. */
-export function snapAnchor(kind, anchor, facing, rows, env) {
-  if (!rows?.length) return anchor;
-  const { level, ...cell } = snapBuildCell(kind, anchor, facing, rows, 1.9);
-  if (level === undefined && cell.x === anchor.x && cell.z === anchor.z) return anchor;
-  if (level !== undefined && env && inHollow(cell.x, level, cell.z, env)) cell.y = level;
-  return { ...cell, snapped: true };
+/**
+ * Snap `anchor` onto neighbouring walls (straight runs, 90-degree L-corners and T-junctions) or snap
+ * a wall-mountable turret cleanly onto a wall top / corner bastion. Across a crater a wall keeps its neighbour's height.
+ */
+export function snapAnchor(kind, anchor, facing, rows, env, opts = null) {
+  if (!anchor) return anchor;
+  if (isWallMountable(kind)) {
+    if (anchor.onWall || env?.wallSupport?.(anchor.x, anchor.y - 1, anchor.z)) {
+      const snapped = snapTurretToWall(kind, anchor, facing, env);
+      if (snapped) return { ...snapped, facing };
+    }
+    return anchor;
+  }
+  if (!rows?.length || !BUILD_CATALOG[kind]?.run) return anchor;
+  const res = snapWallPlacement(kind, anchor, facing, rows, {
+    range: opts?.range ?? 2.6,
+    lockFacing: !!opts?.lockFacing,
+    allowTee: opts?.allowTee ?? true,
+    occupied: env?.occupied ?? null,
+    buttress: env?.buttress ?? null,
+  });
+  if (!res.snapped) return anchor;
+  let y = res.y;
+  if (res.level !== undefined && env && inHollow(res.x, res.level, res.z, env)) y = res.level;
+  return {
+    x: res.x, y, z: res.z, facing: res.facing, snapped: res.snapped,
+    ...(res.vertex ? { vertex: res.vertex } : {}),
+  };
 }
 
 /** How far below and above the ground under it a piece can be set by hand. */
@@ -69,39 +128,37 @@ function heightsFor(want, ground) {
   return out;
 }
 
-/**
- * The segments of one click: `count` structures side by side around `anchor`, each judged by the
- * shared predicate with the earlier ones counted as built and paid for.
- * `first` is the place of the first segment relative to the anchor (default: centred on it).
- * `height`: the level the soldier set by hand, or null: every piece on its own ground, and level with the anchor across a crater.
- * env: { block, solid, zones, occupied, bodies, entries, count, price(kind, z), towers: { left } }; the last two only
- * under a doctrine (shared/invasion/extras/encore.js).
- */
-export function planRow({ kind, anchor, facing, count, supply, env, player, height = null, first = -Math.floor((count - 1) / 2) }) {
+/** Evaluate a list of `{ x, z, facing, onWall?, corner? }` placements sequentially as one planRow-shaped result. */
+function planSegments({ kind, anchor, facing, slots, supply, env, player, height = null, corner = null, turnFacing = undefined }) {
   const def = BUILD_CATALOG[kind];
-  const w = def.size[0], [ax, az] = ACROSS[facing];
   const taken = new Set();
   const ctx = { ...env, occupied: (x, y, z) => taken.has(cellKey(x, y, z)) || env.occupied(x, y, z) };
   delete ctx.supply;
-  // A capped kind counts the earlier segments of this click as built.
-  if (env.count) ctx.count = k => env.count(k) + ok;
-  if (env.towers) ctx.towers = { get left() { return env.towers.left - (isGun(kind) ? ok : 0); } };
   const segs = [];
   let budget = supply, ok = 0, reason = null, sum = 0;
-  for (let i = 0; i < count; i++) {
-    const k = first + i, x = anchor.x + ax * w * k, z = anchor.z + az * w * k;
-    // Under the crosshair a standing structure is no ground: the verdict should say what is in the way.
-    const ground = k === 0 ? groundCell((cx, cy, cz) => env.solid(cx, cy, cz) && !env.occupied(cx, cy, cz), x, anchor.y, z, 2, HOLLOW.fill + 2)
-      : groundCell(env.solid, x, anchor.y, z, 2, height === null ? 6 : HOLLOW.fill + 2);
-    const level = height ?? (ground < anchor.y && inHollow(x, anchor.y, z, env) ? anchor.y : ground);
-    // A step in the terrain under the segment: try the neighbouring heights before refusing.
+  if (env.count) ctx.count = k => env.count(k) + ok;
+  if (env.towers) ctx.towers = { get left() { return env.towers.left - (isGun(kind) ? ok : 0); } };
+  for (let i = 0; i < slots.length; i++) {
+    const slot = slots[i], sf = slot.facing ?? facing, x = slot.x, z = slot.z;
     let seg = null;
-    for (const y of heightsFor(level, ground)) {
-      const cell = { x, y, z };
-      const res = checkPlacement(kind, cell, facing, ctx);
-      if (res.ok || !seg) seg = { cell, ground, ok: res.ok, reason: res.reason, cells: res.cells };
-      if (res.ok || (res.reason !== 'support' && res.reason !== 'blocked')) break;
+    if (slot.onWall && isWallMountable(kind)) {
+      const cell = { x, y: slot.y ?? anchor.y, z };
+      const res = checkPlacement(kind, cell, sf, ctx);
+      seg = { cell, ground: cell.y, facing: sf, ok: res.ok, reason: res.reason, cells: res.cells, wallMount: !!res.wallMount };
+    } else {
+      const refY = slot.y ?? anchor.y;
+      const ground = slot.underAim
+        ? groundCell((cx, cy, cz) => env.solid(cx, cy, cz) && !env.occupied(cx, cy, cz), x, refY, z, 2, HOLLOW.fill + 2)
+        : groundCell(env.solid, x, refY, z, 2, height === null ? 6 : HOLLOW.fill + 2);
+      const level = height ?? (ground < refY && inHollow(x, refY, z, env) ? refY : ground);
+      for (const y of heightsFor(level, ground)) {
+        const cell = { x, y, z };
+        const res = checkPlacement(kind, cell, sf, ctx);
+        if (res.ok || !seg) seg = { cell, ground, facing: sf, ok: res.ok, reason: res.reason, cells: res.cells, wallMount: !!res.wallMount };
+        if (res.ok || (res.reason !== 'support' && res.reason !== 'blocked')) break;
+      }
     }
+    if (slot.corner) seg.corner = slot.corner;
     if (seg.ok && player && Math.hypot(player.x - x, player.z - z) > BUILD_REACH) { seg.ok = false; seg.reason = 'reach'; }
     const cost = env.price?.(kind, seg.cell.z) ?? def.cost;
     if (seg.ok && budget < cost) { seg.ok = false; seg.reason = 'supply'; }
@@ -111,10 +168,87 @@ export function planRow({ kind, anchor, facing, count, supply, env, player, heig
       ok++;
       for (const [cx, cy, cz] of seg.cells) taken.add(cellKey(cx, cy, cz));
     } else reason ??= seg.reason;
-    if (!seg.cells.length) seg.cells = buildFootprint(kind, seg.cell, facing);
+    if (!seg.cells.length) seg.cells = buildFootprint(kind, seg.cell, sf);
     segs.push(seg);
   }
-  return { kind, facing, segs, ok, cost: sum, reason: ok ? null : reason };
+  return {
+    kind, facing, segs, ok, cost: sum, reason: ok ? null : reason,
+    ...(corner ? { corner } : {}),
+    ...(turnFacing !== undefined ? { turnFacing } : {}),
+  };
+}
+
+/**
+ * The segments of one click: `count` structures side by side around `anchor`, each judged by the
+ * shared predicate with the earlier ones counted as built and paid for.
+ * `first` is the place of the first segment relative to the anchor (default: centred on it).
+ * `height`: the level the soldier set by hand, or null: every piece on its own ground, and level with the anchor across a crater.
+ * env: { block, solid, zones, occupied, wallSupport?, buttress?, bodies, entries, count, price(kind, z), towers: { left } }.
+ */
+export function planRow({ kind, anchor, facing, count, supply, env, player, height = null, first = -Math.floor((count - 1) / 2) }) {
+  const def = BUILD_CATALOG[kind];
+  const w = def.size[0], [ax, az] = ACROSS[facing];
+  const slots = [];
+  for (let i = 0; i < count; i++) {
+    const k = first + i;
+    slots.push({
+      x: anchor.x + ax * w * k, y: anchor.y, z: anchor.z + az * w * k, facing,
+      underAim: k === 0, onWall: k === 0 && !!anchor.onWall,
+      corner: i === 0 ? anchor.vertex ?? null : null,
+    });
+  }
+  return planSegments({ kind, anchor, facing, slots, supply, env, player, height, corner: anchor.vertex ?? null });
+}
+
+/**
+ * Plan a 1-leg (straight) or 2-leg (L-shaped with exact flush corner vertex) wall chain from `startAnchor`
+ * to `endCell`. `turnSide` (+1 | -1 | null) optionally forces turning past the +across or -across outer
+ * end (used by planDrag so multi-segment drags never reverse over already-placed segments).
+ */
+export function planWallChain(startAnchor, endCell, { kind, facing, supply, env, player, height = null, maxSegs = 12, includeStart = true, turnSide = null }) {
+  const def = BUILD_CATALOG[kind];
+  if (!def || !ACROSS[facing]) return { kind, facing, segs: [], ok: 0, cost: 0, reason: 'kind' };
+  const w = def.size[0], [ax, az] = ACROSS[facing], [lx, lz] = ALONG[facing];
+  const sDist = (endCell.x - startAnchor.x) * ax + (endCell.z - startAnchor.z) * az;
+  const tDist = (endCell.x - startAnchor.x) * lx + (endCell.z - startAnchor.z) * lz;
+  const goRight = turnSide !== null ? turnSide > 0 : (Math.round(sDist / w) !== 0 ? Math.round(sDist / w) > 0 : sDist >= 0);
+  const step1 = goRight ? 1 : -1;
+  // When constrained to an outer drag end, only extend Leg 1 outward in `step1` (never backwards into existing segments).
+  const rawK = Math.round(sDist / w);
+  const outwardK = turnSide !== null ? (rawK * step1 > 0 ? Math.abs(rawK) : 0) : Math.abs(rawK);
+  const leg1Steps = Math.min(maxSegs - (includeStart ? 1 : 0), outwardK);
+  const slots = [];
+  for (let n = includeStart ? 0 : 1; n <= leg1Steps; n++) {
+    const k = n === 0 ? 0 : step1 * n;
+    slots.push({ x: startAnchor.x + ax * w * k, y: startAnchor.y, z: startAnchor.z + az * w * k, facing, underAim: n === 0 && includeStart });
+  }
+  const endLeg1Cell = slots.length
+    ? { x: slots.at(-1).x, y: startAnchor.y, z: slots.at(-1).z }
+    : { x: startAnchor.x, y: startAnchor.y, z: startAnchor.z };
+  let corner = null, turnFacing;
+  const left = maxSegs - slots.length;
+  if (left > 0 && isWallKind(kind) && Math.abs(tDist) >= w * 0.75) {
+    const span = wallRunSpan(kind, endLeg1Cell, facing);
+    const vx = goRight ? span.x1 + ax : span.x0 - ax;
+    const vz = goRight ? span.z1 + az : span.z0 - az;
+    const dir2 = tDist >= 0 ? 1 : -1;
+    const facing2 = goRight ? (facing + 1) % 4 : (facing + 3) % 4;
+    const [a2x, a2z] = ACROSS[facing2];
+    const alongA2 = a2x * lx * dir2 + a2z * lz * dir2 > 0;
+    const first2 = anchorForEnd(kind, facing2, vx, vz, !alongA2);
+    const n2 = Math.max(1, Math.min(left, Math.round(Math.abs(tDist) / w)));
+    const step2 = alongA2 ? 1 : -1;
+    corner = [vx, vz];
+    turnFacing = facing2;
+    for (let j = 0; j < n2; j++) {
+      slots.push({
+        x: first2.x + a2x * w * step2 * j, y: startAnchor.y, z: first2.z + a2z * w * step2 * j,
+        facing: facing2, corner: j === 0 ? corner : null,
+      });
+    }
+  }
+  if (!slots.length && !includeStart) return { kind, facing, segs: [], ok: 0, cost: 0, reason: null };
+  return planSegments({ kind, anchor: startAnchor, facing, slots, supply, env, player, height, corner, turnFacing });
 }
 
 /**
@@ -123,22 +257,48 @@ export function planRow({ kind, anchor, facing, count, supply, env, player, heig
  */
 export function startDrag(plan, anchor) {
   const [ax, az] = ACROSS[plan.facing], w = BUILD_CATALOG[plan.kind].size[0];
-  const ends = plan.segs.filter(seg => seg.ok).map(seg => ({ k: Math.round(((seg.cell.x - anchor.x) * ax + (seg.cell.z - anchor.z) * az) / w), cell: seg.cell }));
+  const ends = plan.segs.filter(seg => seg.ok && (seg.facing ?? plan.facing) === plan.facing)
+    .map(seg => ({ k: Math.round(((seg.cell.x - anchor.x) * ax + (seg.cell.z - anchor.z) * az) / w), cell: seg.cell }));
   return ends.length ? { kind: plan.kind, facing: plan.facing, origin: { ...anchor }, low: ends[0], high: ends.at(-1) } : null;
 }
 
-/** The segments missing between the row and where the view points now, as a planRow result (no segments: nothing to add). */
-export function planDrag(drag, aim, { supply, env, player, height = null }) {
-  const [ax, az] = ACROSS[drag.facing], w = BUILD_CATALOG[drag.kind].size[0];
-  const k = Math.round(((aim.x - drag.origin.x) * ax + (aim.z - drag.origin.z) * az) / w);
+/**
+ * The segments missing between the row and where the view points now, as a planRow result (no segments: nothing to add).
+ * Pass `allowCorner: true` to seamlessly turn a 90-degree corner outward past the nearest free outer end of the dragged wall run.
+ */
+export function planDrag(drag, aim, { supply, env, player, height = null, allowCorner = false }) {
+  const [ax, az] = ACROSS[drag.facing], [lx, lz] = ALONG[drag.facing], w = BUILD_CATALOG[drag.kind].size[0];
+  const sAlong = (aim.x - drag.origin.x) * ax + (aim.z - drag.origin.z) * az;
+  const k = Math.round(sAlong / w);
   const up = k > drag.high.k, count = Math.min(MAX_ROW, up ? k - drag.high.k : drag.low.k - k);
+  const tDist = (aim.x - drag.origin.x) * lx + (aim.z - drag.origin.z) * lz;
+  if (allowCorner && isWallKind(drag.kind) && Math.abs(tDist) >= w * 0.85) {
+    const midS = ((drag.low.k + drag.high.k) / 2) * w;
+    const useHigh = sAlong >= midS;
+    const pivot = useHigh ? drag.high.cell : drag.low.cell;
+    const turnSide = useHigh ? 1 : -1;
+    return planWallChain(pivot, aim, { kind: drag.kind, facing: drag.facing, supply, env, player, height, maxSegs: MAX_ROW * 2, includeStart: false, turnSide });
+  }
   if (count <= 0) return { kind: drag.kind, facing: drag.facing, segs: [], ok: 0, cost: 0, reason: null };
   const plan = planRow({ kind: drag.kind, facing: drag.facing, anchor: up ? drag.high.cell : drag.low.cell, first: up ? 1 : -count, count, supply, env, player, height });
   return plan;
 }
 
-/** Take the segments of `plan` that went up into the row. */
+/** Take the segments of `plan` that went up into the row (pivoting onto the new leg if a corner was turned). */
 export function extendDrag(drag, plan) {
+  if (plan.turnFacing !== undefined) {
+    const turned = plan.segs.filter(seg => seg.ok && seg.facing === plan.turnFacing);
+    if (turned.length) {
+      drag.facing = plan.turnFacing;
+      drag.origin = { ...turned[0].cell };
+      const [ax, az] = ACROSS[drag.facing], w = BUILD_CATALOG[drag.kind].size[0];
+      const ends = turned.map(seg => ({ k: Math.round(((seg.cell.x - drag.origin.x) * ax + (seg.cell.z - drag.origin.z) * az) / w), cell: seg.cell }))
+        .sort((a, b) => a.k - b.k);
+      drag.low = ends[0];
+      drag.high = ends.at(-1);
+      return;
+    }
+  }
   const next = startDrag(plan, drag.origin);
   if (!next) return;
   if (next.low.k < drag.low.k) drag.low = next.low;
@@ -146,22 +306,37 @@ export function extendDrag(drag, plan) {
 }
 
 /**
- * Snapshot rows as two cell indexes: `owned` answers the placement predicate (the voxels themselves),
- * `hit` maps the whole bounding box to its row, so firing slits and gaps still pick the structure.
+ * Snapshot rows as cell indexes: `owned` answers the placement predicate (the voxels themselves),
+ * `hit` maps the whole bounding box to its row, `wallTop`/`wallHit` index finished load-bearing walls
+ * for turret mounting, and `buttress` marks rear wall buttresses that yield to joining walls.
  */
 export function cellMap(rows) {
-  const owned = new Set(), hit = new Map();
+  const owned = new Set(), hit = new Map(), wallTop = new Map(), wallHit = new Map(), buttress = new Set();
   for (const row of rows ?? []) {
-    const cells = buildFootprint(row[1], { x: row[3], y: row[4], z: row[5] }, row[6]);
-    if (!cells.length) continue;
-    for (const [x, y, z] of cells) owned.add(cellKey(x, y, z));
+    const kind = row[1], stage = row[9] ?? 0, building = !!(row[10] > 0);
+    const shape = buildShape(kind, { x: row[3], y: row[4], z: row[5] }, row[6]);
+    if (!shape.length) continue;
+    const isSupportWall = isWallMountSupport(kind) && !building && stage < 3;
+    const wallKind = isWallKind(kind) && stage < 3;
+    const topLevel = BUILD_CATALOG[kind].size[1] - 1;
+    const cells = [];
+    for (const c of shape) {
+      const key = cellKey(c.x, c.y, c.z);
+      owned.add(key);
+      cells.push([c.x, c.y, c.z]);
+      if (wallKind && c.b < 0) buttress.add(key);
+      if (isSupportWall && c.b === 0 && !c.door) {
+        wallHit.set(key, row);
+        if (c.level === topLevel) wallTop.set(key, row);
+      }
+    }
     const b = cellBounds(cells);
     for (let x = b.x0; x < b.x1; x++) for (let y = b.y0; y < b.y1; y++) for (let z = b.z0; z < b.z1; z++) {
       const key = cellKey(x, y, z);
       if (!hit.has(key)) hit.set(key, row);
     }
   }
-  return { owned, hit };
+  return { owned, hit, wallTop, wallHit, buttress };
 }
 
 /** The structure under the crosshair, or null. Flat kinds (wire, mines) are found through the ground below them. */
@@ -200,6 +375,40 @@ export function repairCostOf(row, rate = 1) {
 export function refundOf(row, rate = 1) {
   // Standard issue (row[14]) sells for nothing; a field module (row[13]) counts with the gun.
   return row[14] ? 0 : Math.floor((structureWorth(row[1], row[13] || 0) + (BUILD_CATALOG[row[1]]?.cost ?? 0) * (rate - 1)) * INVASION_RULES.sellRefund * (row[7] / row[8]));
+}
+
+/**
+ * Live wall-mounted turret rows that would lose support and be sold alongside `wallRow`
+ * (mirrors server StructureSystem.dependentsLosingSupport + policy.js sell).
+ */
+export function dependentMountsOf(wallRow, rows, solid = null) {
+  if (!wallRow || !isWallMountSupport(wallRow[1]) || !Array.isArray(rows)) return [];
+  const wallId = wallRow[0], wallTopY = wallRow[4] + BUILD_CATALOG[wallRow[1]].size[1] - 1;
+  const ownTops = new Set(), otherTops = new Map(), ownedAll = new Set();
+  for (const r of rows) {
+    if (r[9] >= 3) continue;
+    const shape = buildShape(r[1], { x: r[3], y: r[4], z: r[5] }, r[6]);
+    for (const c of shape) ownedAll.add(cellKey(c.x, c.y, c.z));
+    if (!isWallMountSupport(r[1]) || r[10] > 0) continue;
+    const topL = BUILD_CATALOG[r[1]].size[1] - 1;
+    for (const c of shape) {
+      if (c.b !== 0 || c.door || c.level !== topL) continue;
+      const key = cellKey(c.x, c.y, c.z);
+      if (r[0] === wallId) ownTops.add(key);
+      else otherTops.set(key, r[0]);
+    }
+  }
+  if (!ownTops.size) return [];
+  const supportWithout = (x, y, z) => otherTops.get(cellKey(x, y, z)) ?? null;
+  const terrainSolid = solid ? (x, y, z) => solid(x, y, z) && !ownedAll.has(cellKey(x, y, z)) : null;
+  const out = [];
+  for (const r of rows) {
+    if (r[0] === wallId || r[9] >= 3 || !isWallMountable(r[1]) || r[4] !== wallTopY + 1) continue;
+    const bottom = buildShape(r[1], { x: r[3], y: r[4], z: r[5] }, r[6]).filter(c => c.level === 0);
+    if (!bottom.some(c => ownTops.has(cellKey(c.x, c.y - 1, c.z)))) continue;
+    if (!evaluateWallMount(r[1], bottom, supportWithout, terrainSolid).ok) out.push(r);
+  }
+  return out;
 }
 
 /** The two field modules of the gun in `row` with what can be done about each, or null for anything else. */

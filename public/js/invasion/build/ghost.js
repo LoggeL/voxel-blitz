@@ -5,7 +5,8 @@ import { BELL, DECOYS, FREIGHT } from '../../../../shared/invasion/extras/calls.
 import { BUILD_CATALOG, buildFootprint } from '../../../../shared/invasion/build.js';
 import { WRECKARM } from '../../../../shared/invasion/extras/contraptions.js';
 
-const OK = 0x3fe8b0, BAD = 0xff4f43, ZONE = 0x4cc4ff, WORK = 0x4cc4ff, SELL = 0xffa53a;
+const OK = 0x3fe8b0, BAD = 0xff4f43, ZONE = 0x4cc4ff, WORK = 0x4cc4ff, SELL = 0xffa53a, CORNER = 0x5be7ff, MOUNT = 0xffd25a;
+const MAX_GHOST_SEGS = 16;
 /** Ground footprint of each support call, as support/calls/<id>.js lays it out. */
 const STRIPS = { airstrike: { marks: 7, spacing: 6, radius: 7 }, napalm: { marks: 7, spacing: 7.25, radius: 4.5 },
   freight: { marks: 7, spacing: FREIGHT.half / 3 - 0.6, radius: FREIGHT.gauge.half + 0.4 } };
@@ -47,7 +48,7 @@ export function createGhost(THREE, root, groundAt) {
   group.add(arrow);
 
   const segments = [];
-  for (let i = 0; i < MAX_ROW; i++) {
+  for (let i = 0; i < MAX_GHOST_SEGS; i++) {
     const holder = new THREE.Group();
     const fill = new THREE.Mesh(box, mats.ok.fill);
     const line = new THREE.LineSegments(edges, mats.ok.line);
@@ -58,6 +59,24 @@ export function createGhost(THREE, root, groundAt) {
     group.add(holder);
     segments.push({ holder, fill, line, through });
   }
+
+  // Corner pillar ("Eckpunkt") highlight when snapping or turning a wall corner.
+  const cornerHolder = new THREE.Group();
+  const cornerFill = new THREE.Mesh(box, fillMat(CORNER, 0.32));
+  const cornerLine = new THREE.LineSegments(edges, lineMat(CORNER, 0.98, false));
+  cornerFill.renderOrder = cornerLine.renderOrder = 6;
+  cornerHolder.add(cornerFill, cornerLine);
+  cornerHolder.visible = false;
+  group.add(cornerHolder);
+
+  // Wall-mount base deck highlight when previewing a turret directly on top of a wall.
+  const mountHolder = new THREE.Group();
+  const mountFill = new THREE.Mesh(box, fillMat(MOUNT, 0.38));
+  const mountLine = new THREE.LineSegments(edges, lineMat(MOUNT, 0.98, false));
+  mountFill.renderOrder = mountLine.renderOrder = 6;
+  mountHolder.add(mountFill, mountLine);
+  mountHolder.visible = false;
+  group.add(mountHolder);
 
   const focusMat = lineMat(WORK, 0.95, false);
   const focus = new THREE.LineSegments(edges, focusMat);
@@ -179,8 +198,10 @@ export function createGhost(THREE, root, groundAt) {
 
   return {
     group,
-    /** plan: placement.planRow result, or null to hide. */
+    /** plan: placement.planRow / planWallChain result, or null to hide. */
     showPlan(plan) {
+      let cornerSpot = null, cornerY0 = Infinity, cornerY1 = -Infinity;
+      let mountSeg = null;
       for (let i = 0; i < segments.length; i++) {
         const seg = plan?.segs[i], slot = segments[i];
         slot.holder.visible = !!seg;
@@ -191,6 +212,30 @@ export function createGhost(THREE, root, groundAt) {
         slot.holder.scale.set(b.x1 - b.x0 + 0.04, height + 0.04, b.z1 - b.z0 + 0.04);
         const set = seg.ok ? mats.ok : mats.bad;
         slot.fill.material = set.fill; slot.line.material = set.line; slot.through.material = set.ghost;
+        if (seg.corner) {
+          cornerSpot = seg.corner;
+          cornerY0 = Math.min(cornerY0, b.y0);
+          cornerY1 = Math.max(cornerY1, b.y0 + height);
+        }
+        if (seg.wallMount && !mountSeg) mountSeg = seg;
+      }
+      if (!cornerSpot && plan?.corner && plan.segs.length) {
+        cornerSpot = plan.corner;
+        const b = cellBounds(plan.segs[0].cells);
+        cornerY0 = b.y0;
+        cornerY1 = b.y0 + (BUILD_CATALOG[plan.kind].block === null ? 0.3 : b.y1 - b.y0);
+      }
+      cornerHolder.visible = !!cornerSpot;
+      if (cornerSpot) {
+        const h = Math.max(0.5, cornerY1 - cornerY0);
+        cornerHolder.position.set(cornerSpot[0] + 0.5, cornerY0 + h / 2, cornerSpot[1] + 0.5);
+        cornerHolder.scale.set(1.26, h + 0.22, 1.26);
+      }
+      mountHolder.visible = !!mountSeg;
+      if (mountSeg) {
+        const b = cellBounds(mountSeg.cells);
+        mountHolder.position.set((b.x0 + b.x1) / 2, b.y0 - 0.08, (b.z0 + b.z1) / 2);
+        mountHolder.scale.set(b.x1 - b.x0 + 0.24, 0.22, b.z1 - b.z0 + 0.24);
       }
       arrow.visible = !!plan?.segs.length;
       const far = arrow.visible ? REACH[plan.kind] : null;
@@ -201,11 +246,12 @@ export function createGhost(THREE, root, groundAt) {
         const b = cellBounds(seg.cells);
         x0 = Math.min(x0, b.x0); x1 = Math.max(x1, b.x1); z0 = Math.min(z0, b.z0); z1 = Math.max(z1, b.z1); y = Math.min(y, b.y0);
       }
-      const [dx, dz] = ALONG[plan.facing];
+      const leadFacing = plan.segs[0]?.facing ?? plan.facing;
+      const [dx, dz] = ALONG[leadFacing];
       x = (x0 + x1) / 2 + dx * ((x1 - x0) / 2 + 1.25);
       z = (z0 + z1) / 2 + dz * ((z1 - z0) / 2 + 1.25);
-      arrow.position.set(x, groundAt(x, y + 3, z) + 0.06, z);
-      arrow.rotation.y = -plan.facing * Math.PI / 2;
+      arrow.position.set(x, mountSeg ? y + 0.08 : groundAt(x, y + 3, z) + 0.06, z);
+      arrow.rotation.y = -leadFacing * Math.PI / 2;
       arrow.material.color.setHex(plan.ok ? OK : BAD);
       if (!far) return;
       const rx = (x0 + x1) / 2 + dx * far.ahead, rz = (z0 + z1) / 2 + dz * far.ahead;
@@ -274,6 +320,7 @@ export function createGhost(THREE, root, groundAt) {
     },
     hide() {
       for (const slot of segments) slot.holder.visible = false;
+      cornerHolder.visible = mountHolder.visible = false;
       arrow.visible = reach.visible = focus.visible = target.visible = earth.visible = false;
       if (fence) fence.visible = false;
     },

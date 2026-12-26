@@ -33,8 +33,9 @@ import { isSolidBlock } from '../../../../shared/world/blocks.js';
 import { bindingLabel, isTypingTarget, keyCodeLabel, matchesBinding, readKeybindings, subscribeKeybindings } from '../../keybindings.js';
 import { fwdFromAngles } from '../../util/look.js';
 import {
-  BUILD_REACH, HEIGHT, MAX_ROW, MEND_REACH, WORK_REACH, anchorFromAim, cellKey, cellMap, extendDrag, facingFromYaw, planDrag, planRow, reasonText,
-  modulesOf, refundOf, repairCostOf, snapAnchor, startDrag, structureAlong, yaw256,
+  BUILD_REACH, HEIGHT, MAX_ROW, MEND_REACH, WORK_REACH, anchorFromAim, buttressAt, cellKey, cellMap, dependentMountsOf,
+  extendDrag, facingFromYaw, planDrag, planRow, reasonText, modulesOf, refundOf, repairCostOf, snapAnchor, solidForKind,
+  startDrag, structureAlong, wallSupportAt, yaw256,
 } from './placement.js';
 import { createGhost } from './ghost.js';
 import { createUi } from './ui.js';
@@ -71,7 +72,7 @@ export function create(ctx) {
   const unsubscribe = subscribeKeybindings(next => { bindings = next; });
 
   let mode = 'idle';                 // idle | build | target
-  let kind = 'wall', rotation = 0, row = 1;
+  let kind = 'wall', rotation = 0, manualRotate = false, row = 1;
   let height = null;                 // the level set by hand; null: on the ground, level with the neighbour across a crater
   let dugAt = -Infinity, digging = false;
   let target = null;                 // { id, center: {x, y, z} | null, turn }
@@ -134,6 +135,7 @@ export function create(ctx) {
     drag = null;
     height = null;
     digging = false;
+    manualRotate = false;
     ghost.hide();
     // Input routes LMB / RT / touch FIRE to a place request and holds fire and grenades while this is on.
     input.setBuildMode(next !== 'idle');
@@ -173,11 +175,12 @@ export function create(ctx) {
     if (!BUILD_CATALOG[id]) return;
     kind = id;
     drag = null;
+    manualRotate = false;
     if (mode !== 'build' && usable) setMode('build');
   }
 
   function rotate() {
-    if (mode === 'build') { rotation = (rotation + 1) % 4; drag = null; }
+    if (mode === 'build') { rotation = (rotation + 1) % 4; manualRotate = true; drag = null; }
     else if (mode === 'target') { target.turn += Math.PI / 12; }
   }
 
@@ -346,6 +349,7 @@ export function create(ctx) {
     const index = BUILD_KINDS.indexOf(kind);
     kind = BUILD_KINDS[(index + step + BUILD_KINDS.length) % BUILD_KINDS.length];
     drag = null;
+    manualRotate = false;
   }
 
   function onBlur() {
@@ -370,6 +374,7 @@ export function create(ctx) {
       const index = BUILD_KINDS.indexOf(kind);
       kind = BUILD_KINDS[(index + (pad.weapon ? 1 : -1) + BUILD_KINDS.length) % BUILD_KINDS.length];
       drag = null;
+      manualRotate = false;
     }
     if (mode === 'target' && (pad.weapon || pad.lastWeapon)) { stepCall(pad.weapon ? 1 : -1); return; }
     if (!pad.grenadePouch) return;
@@ -438,19 +443,26 @@ export function create(ctx) {
 
   function updatePlan(origin, dir) {
     const hit = ctx.worldview?.pickSolidRay?.(origin, dir, AIM_REACH) ?? null;
-    let anchor = anchorFromAim(hit, origin, dir, (x, y, z) => solid(x, y, z) && !cells.owned.has(cellKey(x, y, z)));
+    let anchor = anchorFromAim(hit, origin, dir, solidForKind(kind, cells, solid), { kind, cells, rows });
     const zone = frontZone();
-    const env = { block: ctx.getBlock, solid, zones: zone ? [zone] : [], occupied, bodies: bodies(), reserved: deployPoints(), entries: frontEntries(), count: countOf };
+    const env = {
+      block: ctx.getBlock, solid, zones: zone ? [zone] : [], occupied,
+      wallSupport: wallSupportAt(cells, solid), buttress: buttressAt(cells),
+      bodies: bodies(), reserved: deployPoints(), entries: frontEntries(), count: countOf,
+    };
     if (terms()) {
       env.price = priceOf;
       if (terms().towers) env.towers = { left: terms().towers - rows.reduce((n, r) => n + (r[2] === ctx.state?.front && r[9] < 3 && !r[14] && isGun(r[1]) ? 1 : 0), 0) };
     }
     if (drag) {
-      plan = planDrag(drag, anchor, { supply: supply(), env, player: ctx.player.pos, height });
+      plan = planDrag(drag, anchor, { supply: supply(), env, player: ctx.player.pos, height, allowCorner: true });
       return;
     }
-    const facing = (facingFromYaw(ctx.player.shotYaw) + rotation) % 4;
-    if (row === 1) anchor = snapAnchor(kind, anchor, facing, rows, env);
+    let facing = (facingFromYaw(ctx.player.shotYaw) + rotation) % 4;
+    if (row === 1) {
+      anchor = snapAnchor(kind, anchor, facing, rows, env, { lockFacing: manualRotate });
+      if (anchor?.facing !== undefined) facing = anchor.facing;
+    }
     plan = planRow({ kind, anchor, facing, count: row, supply: supply(), player: ctx.player.pos, env, height });
     plan.anchor = anchor;
   }
@@ -460,10 +472,11 @@ export function create(ctx) {
     if (!plan.ok) { ui.toast(reasonText(plan.reason), t); return false; }
     for (const seg of plan.segs) {
       if (!seg.ok) continue;
-      if (!send({ type: 'build', kind: plan.kind, ...seg.cell, facing: plan.facing })) break;
+      if (!send({ type: 'build', kind: plan.kind, ...seg.cell, facing: seg.facing ?? plan.facing })) break;
       for (const [x, y, z] of seg.cells) pending.set(cellKey(x, y, z), t + PENDING_MS);
     }
     placedAt = t;
+    manualRotate = false;
     if (drag) extendDrag(drag, plan);
     else if (lmbHeld || padHeld) drag = startDrag(plan, plan.anchor);
     return true;
@@ -544,9 +557,13 @@ export function create(ctx) {
     if (mode === 'build') {
       if (focus) {
         const reach = workReach(focus);
-        card = { mods: modulesOf(focus, supply(), reach), standard: !!focus[14], name: BUILD_CATALOG[focus[1]]?.name ?? String(focus[1]).toUpperCase(), stage: focus[9], hp: focus[7], maxHp: focus[8],
+        const deps = dependentMountsOf(focus, rows, solid);
+        const baseName = BUILD_CATALOG[focus[1]]?.name ?? String(focus[1]).toUpperCase();
+        const name = deps.length ? `${baseName} + ${deps.length} TURRET${deps.length > 1 ? 'S' : ''}` : baseName;
+        const totalRefund = refundOf(focus, rateOf(focus)) + deps.reduce((sum, dep) => sum + refundOf(dep, rateOf(dep)), 0);
+        card = { mods: modulesOf(focus, supply(), reach), standard: !!focus[14] && !deps.length, name, stage: focus[9], hp: focus[7], maxHp: focus[8],
           building: focus[10] > 0, mending: focus[12] || 0, slow: ctx.state?.phase === 'assault',
-          cost: repairCostOf(focus, rateOf(focus)), refund: refundOf(focus, rateOf(focus)), reach,
+          cost: repairCostOf(focus, rateOf(focus)), refund: totalRefund, reach,
           sell: sellHold ? Math.min(1, (now() - sellHold.since) / SELL_HOLD_MS) : 0 };
       }
       if (plan) {
@@ -555,7 +572,8 @@ export function create(ctx) {
         else if (!plan.ok && !focus) verdict = { ok: false, text: `${reasonText(plan.reason)}${!touch && (plan.reason === 'support' || plan.reason === 'blocked') ? `   ${bindingLabel('ads', bindings)} LEVELS THE GROUND` : ''}` };
         else if (plan.ok) {
           const partial = plan.ok < count ? `  ${plan.ok} OF ${count}` : count > 1 ? `  ×${count}` : '';
-          verdict = { ok: true, text: `${name}${partial}   −${plan.cost}` };
+          const tag = plan.segs[0]?.wallMount ? ' · ON WALL' : (plan.corner || plan.anchor?.snapped === 'corner') ? ' · CORNER' : plan.anchor?.snapped === 'tee' ? ' · JUNCTION' : '';
+          verdict = { ok: true, text: `${name}${tag}${partial}   −${plan.cost}` };
         }
       }
       const seg = middle(), rise = seg ? seg.cell.y - seg.ground : 0;
