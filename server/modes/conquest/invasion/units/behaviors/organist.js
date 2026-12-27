@@ -305,6 +305,7 @@ export default {
         hold(u, api, dt);
         faceTargets(u, api, dt);
         while (d.fired < d.points.length && api.now >= d.shellAt) {
+          if (api.policy.extras?.get('sortie')?.backfire(u)) return;
           launch(u, api, d.points[d.fired], d.fired);
           d.fired++;
           d.shellAt += C.shellGapMs;

@@ -307,6 +307,14 @@ export function createShip(policy, { rand, slot = 0, hpFactor = 1, tag = '' }) {
       z0 = clamp(mid - dir * E.half, 8, size.sz - 8);
       z1 = clamp(mid + dir * E.half, 8, size.sz - 8);
     }
+    // A defender can use a recovered optic as bait before the charge.
+    // Once the line is published, neither its position nor timing moves.
+    const glass = !customLine && policy.extras?.get('sortie')?.aimLine?.();
+    if (glass) {
+      x0 = x1 = glass.x;
+      z0 = clamp(glass.z - E.half, 8, size.sz - 8);
+      z1 = clamp(glass.z + E.half, 8, size.sz - 8);
+    }
     const length = Math.hypot(x1 - x0, z1 - z0), count = Math.max(2, Math.round(length / E.step)), burnAt = now() + E.chargeMs, bursts = [];
     for (let i = 0; i <= count; i++) {
       const bx = x0 + (x1 - x0) * i / count, bz = z0 + (z1 - z0) * i / count, at = burnAt + E.sweepMs * i / count;
@@ -354,11 +362,14 @@ export function createShip(policy, { rand, slot = 0, hpFactor = 1, tag = '' }) {
       while (eye.lastCut < wantStep) {
         const step = ++eye.lastCut;
         const f = step / eye.cutSteps;
-        carveLaser(eye.x0 + (eye.x1 - eye.x0) * f, eye.z0 + (eye.z1 - eye.z0) * f, t);
+        const bx = eye.x0 + (eye.x1 - eye.x0) * f, bz = eye.z0 + (eye.z1 - eye.z0) * f;
+        if (policy.extras?.get('sortie')?.redirect?.(bx, bz)) eye.reflectedAt = { x: bx, z: bz };
+        if (!eye.reflectedAt || Math.hypot(bx-eye.reflectedAt.x,bz-eye.reflectedAt.z)>4) carveLaser(bx,bz,t);
       }
     }
     while (eye?.bursts.length && t >= eye.bursts[0].at) {
       const b = eye.bursts.shift();
+      if (eye.reflectedAt && Math.hypot(b.x-eye.reflectedAt.x,b.z-eye.reflectedAt.z)<=4) continue;
       api.explode(b.x, api.topY(b.x, b.z), b.z, {
         radius: E.radius, damage: E.damage * k(), structureDamage: E.structureDamage * k(), terrain: E.terrain,
         style: 'requiem_eye', weapon: KEY, owner: u,

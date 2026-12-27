@@ -4,6 +4,7 @@
  * routes shells/rockets/missiles to the projectile system and hitscan guns to
  * combat.fireMountedRay. Every accepted shot emits a `shoot` event.
  */
+import { isFalke, nearKeep } from '../../shared/invasion/flight.js';
 import { VEHICLE_DAMAGE_RULES, VEHICLE_WEAPONS, vehicleDef, mountPose, clampMountAim, seatWeaponList, bombReleaseVelocity } from '../../shared/vehicle-defs.js';
 import { TANK_SUBSYSTEMS } from '../../shared/tank-armor.js';
 import { raycastVoxels } from '../../shared/raycast.js';
@@ -255,7 +256,9 @@ export class VehicleMounts {
         state.held = trigger;
         if (!trigger && state.ripple) state.ripple = null;
       }
-      if (!trigger) continue;
+      // Invasion: a recovered ceramic cannon physically replaces the
+      // ELSTER's pintle until its finite salvage magazine is spent.
+      if (!trigger || (vehicle.sortieCargo && vehicle.id === 'elster' && seat.id === 'gunner')) continue;
       const choice = this.selected(vehicle, seat.id);
       if (choice) this.fire(vehicle, seat, operator, choice.mount, choice.weapon);
     }
@@ -277,7 +280,12 @@ export class VehicleMounts {
       state.reloadT = Math.max(0, state.reloadT - dt);
       if (state.reloadT === 0 && Number.isFinite(weapon.magazine)) state.ammo = magazine;
     }
-    if (state.rearm.length) advanceRearm(state, dt, magazine);
+    if (state.rearm.length) {
+      // The Keep's ground crew refits both pylons together. The cannon
+      // remains available during the return leg and still heats normally.
+      if (!isFalke(vehicle)) advanceRearm(state, dt, magazine);
+      else if (vehicle.grounded && nearKeep(vehicle)) advanceRearm(state, dt * 10, magazine);
+    }
     // Rounds above a shrunk upgraded magazine (server/sim/vehicle-upgrades.js) keep re-arming off the rack.
     if (state.heldRearm) for (let i = 0; i < state.heldRearm.length; i++) state.heldRearm[i] = Math.max(0, state.heldRearm[i] - dt);
   }
@@ -323,6 +331,9 @@ export class VehicleMounts {
       result = fireMountedRay(operator, pose.origin, dir, upgradedHitscan(vehicle, mountId, weapon), this.system.combatContext(), { vehicleId: vehicle.id });
     } else {
       const targetId = weapon.key === 'aaMissile' ? this.system.locks.lockedTarget(operator, 'aaMissile') : null;
+      // FALKE carries only two seekers. A held trigger waits for the
+      // server lock instead of wasting both during its acquisition time.
+      if (isFalke(vehicle) && weapon.key === 'aaMissile' && !targetId) return false;
       // A sight-guided missile rides its gunner's sight: the mount's `sight` mount (the heli's chin gimbal), else the launcher.
       const beam = weapon.beam ? { seatId: seat.id, mountId: mount.sight ?? mountId } : null;
       // A scattering tube (the Support mortar's `spreadDeg`) throws each round a little off the bore.

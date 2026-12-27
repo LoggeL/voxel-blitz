@@ -50,7 +50,8 @@ export function createMarkers(doc) {
     items,
     root,
     /** entries: [{ key, x, y, z, hp, side, dim, down, fade, shield, engine, wreck }]; shield, engine = the text of these lines */
-    update(entries, camera, width, height) {
+    update(entries, camera, width, height, flying = false) {
+      let detail = null, nearest = Infinity;
       for (const it of items.values()) it.seen = false;
       for (const e of entries) {
         const it = item(e.key);
@@ -66,7 +67,11 @@ export function createMarkers(doc) {
         if (off) continue;
         // One that has just gone down says so wherever it is.
         const words = e.down || (Math.abs(sx) < LOOK[0] && Math.abs(sy) < LOOK[1]);
-        if (it.box.hidden === words) it.box.hidden = !words;
+        if (flying && words) {
+          const aim = sx * sx + sy * sy;
+          if (aim < nearest) { detail = it; nearest = aim; }
+        }
+        it.words = words;
         const px = Math.round((sx + 1) / 2 * width), py = Math.round((1 - sy) / 2 * height);
         it.node.style.transform = `translate3d(${px}px,${py}px,0)`;
         it.node.style.opacity = String(((e.dim ? 0.55 : 1) * (e.fade ?? 1)).toFixed(2));
@@ -90,7 +95,11 @@ export function createMarkers(doc) {
         }
       }
       for (const [key, it] of items) {
-        if (it.seen) continue;
+        if (it.seen) {
+          const visible = it.words && (!flying || detail === it);
+          if (it.box.hidden === visible) it.box.hidden = !visible;
+          continue;
+        }
         it.node.remove();
         items.delete(key);
       }

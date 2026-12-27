@@ -11,6 +11,7 @@
  * for gets a missile approach warning (`msl`), and its flares blind the
  * gunner's tracker for a moment (BEAM_JAM_RULES).
  */
+import { FALKE_LOCK } from '../../shared/invasion/flight.js';
 import { LOCK_RULES, COUNTERMEASURE_RULES, BEAM_JAM_RULES, vehicleDef, isAircraftType, vehicleDirection, vehicleLocalPoint } from '../../shared/vehicle-defs.js';
 import { isTitanType } from '../../shared/titan-contract.js';
 import { isPerceivable } from './titanfall/perception.js';
@@ -33,7 +34,7 @@ export class VehicleLocks {
   /** Everything a source may search for a target: hulls, and for the STINGER the Invasion units. */
   *lockable(info) {
     yield* this.system.vehicles.values();
-    if (info.source === 'stinger' && this.choir) yield* this.choir.bodies();
+    if ((info.source === 'stinger' || info.source === 'aaMissile') && this.choir) yield* this.choir.bodies();
   }
   targetFor(id) { return this.system.vehicles.get(id) ?? this.choir?.body(id) ?? null; }
   reset() {
@@ -73,7 +74,7 @@ export class VehicleLocks {
    */
   candidate(p, v, info, rules, now) {
     if (v?.unitBody) {
-      if (info.source !== 'stinger' || !isAirUnit(v)) return null;
+      if ((info.source !== 'stinger' && info.source !== 'aaMissile') || !isAirUnit(v)) return null;
     } else if (info.source === 'archer') {
       if (!v || !(v.hp > 0) || !isTitanType(v.type) || v.dropping || v.id === info.vehicleId) return null;
       if (v.team == null || v.team === this.system.teamOf(p)) return null;
@@ -105,7 +106,7 @@ export class VehicleLocks {
       const info = this.sourceFor(p), id = String(p.id);
       if (!info) { if (this.lockers.delete(id) || p.lockProgress) { p.lockProgress = 0; p.lockTargetId = null; } continue; }
       seen.add(id);
-      const base = LOCK_RULES[info.source];
+      const base = this.choir && info.source === 'aaMissile' ? FALKE_LOCK : LOCK_RULES[info.source];
       const rules = scaled !== 1 && info.source !== 'archer' ? { ...base, range: base.range * scaled } : base;
       let lock = this.lockers.get(id);
       if (!lock || lock.source !== info.source) { lock = { source: info.source, targetId: null, progress: 0, losAt: -Infinity, los: false }; this.lockers.set(id, lock); }

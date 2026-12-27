@@ -277,7 +277,12 @@ function mount() {
   const originalAct = ctx.act;
   const module = create(ctx);
   const frame = now => module.update(0.016, { now, state: ctx.state, self: null });
-  return { ctx, module, frame, originalAct, press: code => key?.({ code }), get bound() { return !!key; } };
+  function press(code) {
+    let prevented = false;
+    key?.({ code, preventDefault() { prevented = true; } });
+    return prevented;
+  }
+  return { ctx, module, frame, originalAct, press, get bound() { return !!key; } };
 }
 
 let m = mount();
@@ -321,7 +326,8 @@ m.ctx.app.killcam = null;
 m.frame(4600);
 ok(!root.hidden, 'back after it');
 
-m.press('KeyO');
+ok(!m.press('KeyW'), 'the field manual leaves throttle and movement alone');
+ok(m.press('KeyO'), 'the field manual consumes the toggle key');
 m.frame(5000);
 ok(root.hidden, 'O hides it');
 eq(loadProgress(storage).dismissed, true, 'and that is remembered');

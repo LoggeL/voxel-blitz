@@ -158,6 +158,7 @@ function gunStep(u, api, dt, gun) {
     d.shots--;
     d.shotAt = now + gun.gapMs;
     if (Math.abs(wrap(yawTo(u, aim[0], aim[2]) - u.yaw)) <= gun.arc) {
+      if (api.policy.extras?.get('sortie')?.backfire(u)) return;
       api.hitscan(u, { from: muzzleOf(u, api), to: aim, damage: gun.damage, spread: gun.spread, style: 'shell', range: gun.range + 25 });
     }
   }

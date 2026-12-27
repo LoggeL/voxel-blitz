@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
+import { UNIT_DEFS } from '../../shared/invasion/units/index.js';
 import { CONQUEST_CONTRACT_VERSION } from '../../shared/conquest-contract.js';
 import { BUILD_CATALOG, buildShape } from '../../shared/invasion/build.js';
 import { INVASION_RULES, SUPPORT_CALLS } from '../../shared/invasion/rules.js';
@@ -28,7 +29,7 @@ const clients = new Set();
 let server = null, serverLog = '', port = 0;
 
 function startServer() {
-  const env = { ...process.env, PORT: '0', INVASION_DEBUG: '1', VB_PERSISTENCE: 'file', VB_DATA_DIR: dataDir, VB_NO_DIST: '1',
+  const env = { ...process.env, PORT: '0', VB_LOOPBACK: '1', INVASION_DEBUG: '1', VB_PERSISTENCE: 'file', VB_DATA_DIR: dataDir, VB_NO_DIST: '1',
     VOXEL_ROOM_WARM: '0', VOXEL_BATTLEFIELD_WARM: '0', VOXEL_STRUCTURE_WARM: '0', VOXEL_NAV_WARM: '0' };
   delete env.DATABASE_URL;
   server = spawn(process.execPath, ['server/index.js'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -127,8 +128,9 @@ class Client {
     this.send({ t: 'input', seq: 1, keys: {}, yaw: 0, pitch: 0 });
   }
 
-  async deploy() {
-    const ask = () => { if (this.row()?.state !== 'alive') this.send({ t: 'conquest', deploy: { spawn: 'hq' } }); };
+  async deploy(vehicle) {
+    const deploy = vehicle ? { spawn: 'vehicle:' + vehicle } : { spawn: 'hq' };
+    const ask = () => { if (this.row()?.state !== 'alive') this.send({ t: 'conquest', deploy }); };
     ask();
     const again = setInterval(ask, 700);
     try { await this.until('a deploy', () => this.row()?.state === 'alive', 12000); } finally { clearInterval(again); }
@@ -299,7 +301,7 @@ async function main() {
 
   section('joining mid-wave');
   A.act('inv:debug:push');
-  await A.until('units on the field', () => A.units.length > 0, 10000);
+  await A.until('units on the field', () => A.units.some(row => !UNIT_DEFS[row[1]].static), 10000);
   const kept = at(0);
   const C = join('Charlie');
   await C.inGame();
@@ -310,7 +312,7 @@ async function main() {
   ok(top.length === 4 && top.every(i => patched.get(i) > 0), 'his map frame already contains the walls');
   await C.until('the structure keyframe', () => C.structures?.some(row => row[0] === kept[0]), 2500);
   ok(C.structures.length === A.structures.length, 'he gets every structure from the keyframe');
-  await C.until('unit rows', () => C.units.length > 0, 4000);
+  await C.until('unit rows', () => C.units.some(row => !UNIT_DEFS[row[1]].static), 4000);
   ok(true, 'he gets the units already marching');
   await A.until('C in the roster', () => A.humans().includes(C.id));
   ok(!A.lobby.members.some(m => m.bot) && C.row()?.team === 'alpha', 'he takes over the allied bot\'s slot on the defending team');
@@ -408,10 +410,31 @@ async function main() {
   ok(true, 'nothing that was built in the first match, on any client');
   await B2.until('the walls to be taken out of the world', () => top.every(i => B2.blocks.get(i) === 0), 3000);
   ok(true, 'the old walls are gone from the voxels');
-  await D.until('no units', () => D.units.length === 0, 3000);
+  await D.until('fresh airstrip only', () => D.units.length === 1 && UNIT_DEFS[D.units[0][1]].id === 'aerodrome', 3000);
+  ok(D.inv.x?.sortie?.air?.[0] === D.units[0][0] && D.units[0][7] === 255 &&
+    !D.inv.x.sortie.field && !D.inv.x.sortie.loot && !D.inv.x.sortie.story && !D.inv.x.sortie.gear, 'new station, no damage, tools or cargo carried over');
   ok(D.inv.hostiles.alive === 0 && D.inv.hostiles.queued === 0, 'no units left over');
-  await Promise.all([D.deploy(), B2.deploy(), E.deploy()]);
+  await Promise.all([D.deploy('falke-1'), B2.deploy(), E.deploy('falke-2')]);
   ok(true, 'everybody deploys into the new match');
+
+  section('simultaneous flight');
+  const pair = [[D, 'falke-1'], [E, 'falke-2']];
+  const bothPilots = (c, airborne) => pair.every(([pilot, id]) => {
+    const jet = c.vehicles.find(v => v.id === id);
+    return jet?.occupantId === pilot.id && (!airborne || (jet.x > 63 && jet.y > 55 && jet.hp > 0));
+  });
+  const allSee = airborne => Promise.all([D, E, B2].map(c => c.until('both FALKE on all clients', () => bothPilots(c, airborne), 8000)));
+  await allSee(false);
+  ok(true, 'both pilots and the foot soldier see the same two occupied jets');
+  let seq = 2;
+  const launch = () => {
+    for (const [pilot] of pair) pilot.send({ t: 'input', seq, keys: { f: true }, yaw: -Math.PI / 2, pitch: 0, vehicleThrottle: 1 });
+    seq++;
+  };
+  launch();
+  const inputs = setInterval(launch, 90);
+  try { await allSee(true); } finally { clearInterval(inputs); }
+  ok(true, 'both jets actually take off in the same multiplayer round');
 
   section('READY and a player who leaves');
   const goneD = D.id, rematchBuild = B2.inv.phaseEndsAt - INVASION_RULES.firstBuildMs;

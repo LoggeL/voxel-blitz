@@ -6,7 +6,7 @@
  *   onUnits(units, { camera, self })  presented UnitView records; detects first sightings
  */
 import { unitDef } from '../../../../shared/invasion/units/index.js';
-import { UNIT_STATE } from '../../../../shared/invasion/wire.js';
+import { UNIT_FLAG, UNIT_STATE } from '../../../../shared/invasion/wire.js';
 import { INVASION_RULES } from '../../../../shared/invasion/rules.js';
 import { DOCTRINE_IDS, askedForEncore, inEncore } from '../../../../shared/invasion/extras/encore.js';
 import { isPosed } from '../../../../shared/invasion/extras/bestiary.js';
@@ -362,6 +362,9 @@ export class RadioTriggers {
       const distance = Math.hypot(unit.x - eye.x, unit.z - eye.z);
       if ((unit.flags & 1) && unit.visible && distance < LEADER_NEAR && !this.sighted.has('leader')
         && this.say('sight.leader', { key: 'sight:leader', onDrop: () => this.sighted.delete('leader') })) this.sighted.add('leader');
+      // A scrambling VESPER only hunts a pilot. Its banner names the jet
+      // under attack. Save the road warning for a real strafing run.
+      if (id === 'vesper' && (unit.flags & UNIT_FLAG.markA)) continue;
       if (this.sighted.has(id)) continue;
       if (!(distance < NEAR || (unit.visible && distance < sightRange(def)))) continue;
       // A line that never made it on air (queue full, too old) may be called at a later sighting.

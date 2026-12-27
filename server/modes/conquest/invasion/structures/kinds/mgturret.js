@@ -165,7 +165,7 @@ export function turretKind(id, base, hooks = {}) {
         for (const r of due) land(s, ctx, r);
       }
     }
-    if (s.building || s.stage >= 3) return;
+    if (s.building || s.stage >= 3 || s.data.gargoyle) return;
     let u = t.target ? ctx.units.get(t.target) : null;
     if (t.chargeUntil && !u?.alive) { t.chargeUntil = 0; ctx.fx('rail_charge', s.id, 0); }
     // A charging gun holds its target until the shot.

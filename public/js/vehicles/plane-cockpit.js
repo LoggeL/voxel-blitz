@@ -6,6 +6,7 @@
 // consoles, and animated HOTAS stick + throttle lever.
 // Built in hull metres around pilot eye [0, 2.14, -1.27]; zero opaque geometry
 // within 0.25 m of eye.
+import { isFalke } from '../../../shared/invasion/flight.js';
 import * as THREE from '../vendor/three.module.js';
 import { vehicleDef } from '../../../shared/vehicle-defs.js';
 import { seatWeaponList } from '../../../shared/conquest-contract.js';
@@ -92,7 +93,7 @@ function drawPlaneAtlas(g, state, now) {
   const stallAngle = finite(rules.stallAngle, 0.3);
   const stallSpeed = finite(rules.stallSpeed, 20);
   const stalled = airborne && row?.stalled === true;
-  const preStall = airborne && !stalled && (Math.abs(aoa) > stallAngle * 0.72 || speed < stallSpeed * 1.25);
+  const preStall = airborne && !isFalke(row) && !stalled && (Math.abs(aoa) > stallAngle * 0.72 || speed < stallSpeed * 1.25);
   const engineOn = row?.engineOn !== false;
   const selIdx = row?.sel?.driver ?? 0;
   const weapons = seatWeaponList('plane', 'driver');
@@ -345,7 +346,7 @@ export function makePlaneCockpit() {
     const aoa = airborne ? rowAoa(row) : 0;
     const aoaFrac = airborne ? Math.abs(aoa) / Math.max(0.05, stallAngle) : 0;
     const stalled = airborne && row?.stalled === true;
-    const preStall = airborne && !stalled && (aoaFrac > 0.72 || speed < stallSpeed * 1.25);
+    const preStall = airborne && !isFalke(row) && !stalled && (aoaFrac > 0.72 || speed < stallSpeed * 1.25);
     const gpws = airborne ? clamp(finite(row?.gpws, 0), 0, 1) : 0;
     const blink = Math.floor(now * 6) % 2 === 0;
     materials.warn.color.setHex((locked || stalled || gpws > 0.2) ? (blink ? 0xff3b2c : 0x6b1410)

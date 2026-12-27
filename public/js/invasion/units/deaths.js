@@ -33,7 +33,7 @@ const _skin = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0 };
 const DEATH_S = {
   mite: 1.05, acolyte: 1.35, scythe: 1.35, moth: 1, hound: 1.25, warden: 1.35, cantor: 1.5, deacon: 1.4,
   bellringer: 1.4, stilt: 1.75, censer: 1.6, sexton: 1.75, plowshare: 1.7, abbot: 1.6, organist: 2.3,
-  seraph: 1.5, ark: 2.4, cathedral: 6, candle: 0.6, zealot: 1.2,
+  matins: 2, pallbearer: 2.2, gargoyle: 1.2, clapper: .8, aerodrome: 3, vesper: 1.6, seraph: 1.5, ark: 2.4, cathedral: 6, candle: 0.6, zealot: 1.2,
 };
 const DEATH_DEFAULT_S = 1;
 /** Deaths animating at once; beyond this a unit breaks apart immediately. */

@@ -21,6 +21,7 @@ import { createDefenceFx } from './fabricator/dome.js';
 import { createMarkers, engineText, shieldText } from './fabricator/markers.js';
 import { createWrecks } from './fabricator/wreck.js';
 import { viewport } from '../../ui/viewport.js';
+import { isFalke } from '../../../../shared/invasion/flight.js';
 
 export const OUTPOST_FX_CAPS = Object.freeze({
   outposts: 12, collapses: 6, markers: 5,
@@ -216,13 +217,19 @@ export function create(ctx) {
     entries.length = 0;
     const state = ctx.state, camera = ctx.camera;
     const over = state?.phase === 'victory' || state?.phase === 'defeat';
-    if (camera && !over && ctx.root?.visible !== false) {
+    const jet = ctx.app?.vehicleController?.vehicle;
+    const flying = isFalke(jet);
+    // Keep the seeker clear. Distant outposts line up on the same pixel
+    // from the Keep, hiding the aircraft behind three overlapping labels.
+    if (camera && !over && ctx.root?.visible !== false && !(flying && jet.sel?.driver === 1)) {
       const now = ctx.serverTime?.();
       for (const v of views.values()) {
         if (v.fade) continue;
+        const d = eyeDistance(v.x, v.y, v.z);
+        if (flying && d > 380) continue;
         entries.push({ key: v.key, x: v.x, y: v.y + MARK_Y, z: v.z, hp: v.shown, side: v.side,
           dim: Number.isFinite(state?.front) && v.line !== state.front, down: false, fade: 1, shield: shieldText(defence.get(v.key), now), engine: engineText(state, v.key),
-          d: eyeDistance(v.x, v.y, v.z) });
+          d });
       }
       entries.sort((a, b) => (a.dim - b.dim) || (a.d - b.d));
       if (entries.length > CAPS.markers) entries.length = CAPS.markers;
@@ -243,7 +250,7 @@ export function create(ctx) {
       if (!doc?.body) return;
       markers = createMarkers(doc);
     }
-    markers.update(entries, camera, viewport.innerWidth || 1280, viewport.innerHeight || 720);
+    markers.update(entries, camera, viewport.innerWidth || 1280, viewport.innerHeight || 720, flying);
   }
 
   /** A fabricator kept for its programs. */

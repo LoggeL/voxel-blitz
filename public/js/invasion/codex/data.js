@@ -89,6 +89,42 @@ const COPY = {
     tip: 'In the air: keep changing course, or stay behind a hill. On the ground: shoot the glowing magazine at its back, or the pipes off its cradle.',
     zones: { core: 'Magazine', pipes: 'Flak pipes', trackL: 'Track', trackR: 'Track' },
   },
+  matins: {
+    role: 'Skip bomber',
+    blurb: 'A brass bell skips across three marks. The fourth impact blows the gate.',
+    tip: 'Cut the glowing sling before release to drop it on the column. A trench can catch the bell.',
+    zones: { rack: 'Bomb sling', eye: 'Pilot eye' },
+  },
+  pallbearer: {
+    role: 'Salvage walker',
+    blurb: 'Recovers the last weapon abandoned in retreat. Otherwise carries a STILT cannon.',
+    tip: 'Break both gold clamps to save the gun. A lethal core shot destroys the cargo.',
+    zones: { clawL: 'Left clamp', clawR: 'Right clamp', core: 'Furnace' },
+  },
+  gargoyle: {
+    role: 'Turret jammer',
+    blurb: 'Seizes a turret or wedges the gate open. Its ceramic wings deflect frontal shots.',
+    tip: 'Shoot the left talon to release the turret or hit its glowing back from the yard.',
+    zones: { clawL: 'Locking talon', back: 'Exposed spine' },
+  },
+  aerodrome: {
+    role: 'Forge airstrip',
+    blurb: 'Radar and fuel for the strike jets. Damaged aircraft return here for repairs.',
+    tip: 'Silence the top gun. Break the orange feed pipe to ground the next wave of VESPERs.',
+    zones: { flak: 'Flak battery', fuel: 'Fuel pipe', valve: 'Pressure valve' },
+  },
+  clapper: {
+    role: 'Live bell',
+    blurb: 'A MATINS bomb trapped in a trench. The fuse is still live.',
+    tip: 'Shoot the orange fuse before it goes off. Recover a disarmed bell for the junk catapult.',
+    zones: { fuse: 'Fuse' },
+  },
+  vesper: {
+    role: 'Strike jet',
+    blurb: 'Sweeps through the line twice. Its cannons follow the marked lane, even when the target moves away.',
+    tip: 'Step sideways. Break one engine to force a retreat, both for a crash. Tag a column with ECHO-9 or call DECOY REGIMENT before the rings appear.',
+    zones: { engineL: 'Left turbine', engineR: 'Right turbine' },
+  },
   seraph: {
     role: 'Gunship',
     blurb: 'Orbits the line on four rotors and fires homing rockets.',

@@ -268,6 +268,7 @@ export class InvasionPolicy extends ConquestPolicy {
   /** A front post fell (Lines has announced the line itself already). */
   onLineLost(line, next) {
     this.setpieces.onLineLost(line, next);
+    this.extras.call('onLineLost', line, next);
     this.tide.onLineLost();
     this.structures.upkeep.onLineLost();
     if (!next) return;
@@ -398,7 +399,7 @@ export class InvasionPolicy extends ConquestPolicy {
     if (this.units.aliveCount) {
       const radius = INVASION_RULES.deploy.squadRadius, near = p => this._unitDistance(p.x, p.z) < radius;
       view.players = view.players.map(p => (p.state === 'alive' && !p.vehicleId && near(p) ? { ...p, state: 'engaged' } : p));
-      view.vehicles = view.vehicles.filter(v => v.type === 'gunship' || v.type === 'helicopter' || !near(v));
+      view.vehicles = view.vehicles.filter(v => v.type === 'gunship' || v.type === 'helicopter' || v.type === 'plane' || !near(v));
     }
     return view;
   }

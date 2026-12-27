@@ -29,6 +29,8 @@ import { DEPOT_EVENT } from '../../../shared/map-events/depot.js';
 import { WEAPON_NAMES } from './hud-support.js';
 import { unitDisplayName } from '../invasion/unit-names.js';
 import { heldOut, waveTag } from '../../../shared/invasion/extras/encore.js';
+import { specialHull } from '../../../shared/invasion/extras/sortie.js';
+import { FALKE_LOCK, isFalke } from '../../../shared/invasion/flight.js';
 import { INVASION_RULES } from '../../../shared/invasion/rules.js';
 import { aaReticleModel } from './conquest/aa-hud.js';
 import { relativeTeam, squadName, teamDisplayName } from './conquest/scoring.js';
@@ -641,8 +643,8 @@ export function flightInstruments(row, { raycast = null, registry = vehicleDefs,
   const airbrake = jet ? (Number.isFinite(row.airbrake) ? clamp01(row.airbrake) : (brakeHeld && airborne ? 1 : 0)) : 0;
   const gLoad = jet && airborne ? Math.round(finite(row.gLoad, 1) * 10) / 10 : null;
   const aoaRatio = jet && airborne ? Math.abs(aoa) / Math.max(0.05, env.stallAngle) : 0;
-  const lowSpd = jet && airborne && !stalled && speed < env.stallSpeed * 1.25;
-  const highAoa = jet && airborne && !stalled && aoaRatio > 0.72;
+  const lowSpd = jet && !isFalke(row) && airborne && !stalled && speed < env.stallSpeed * 1.25;
+  const highAoa = jet && !isFalke(row) && airborne && !stalled && aoaRatio > 0.72;
   const preStall = lowSpd || highAoa;
   const preStallReason = highAoa ? 'aoa' : lowSpd ? 'speed' : null;
   let gpws = 0;
@@ -713,7 +715,8 @@ export function vehiclePanelModel(seated, { selfId, players = [], selfTeam = nul
     ? (Number.isFinite(row.airspeed) ? row.airspeed : Math.hypot(finite(row.vx), finite(row.vy), finite(row.vz)))
     : Math.abs(finite(row.speed));
   return {
-    type: row.type, name: VEHICLE_LABELS[row.type] || String(row.type || 'VEHICLE').toUpperCase(),
+    type: row.type, ...(isFalke(row) ? { needsPad: row.grounded===false } : {}), name: isFalke(row) ? 'FALKE '+row.id.slice(-1) : row.id==='last-haul' ? 'LAST LOAD' :
+      specialHull(row.id)?.name || VEHICLE_LABELS[row.type] || String(row.type || 'VEHICLE').toUpperCase(),
     seatId: seat.id, role: seat.role, drives,
     drive: drives && row.type === 'tank' ? tankDrive(row, hullYaw, driveInput) : null,
     seats: seatStrip(row, selfId, players),
@@ -1072,7 +1075,8 @@ export function reticleModel(seated, { projector = null, players = [], vehicles 
     }
     // The AA missile's box stays inside the server's lock range (weather `lock`, cq.weather).
     const aaScale = Number.isFinite(lockScale) && lockScale > 0 ? lockScale : 1;
-    const target = pickAirTarget(poseRow, dir, nose, vehicles, selfTeam, selected.weapon === 'aaMissile' ? 350 * aaScale : 600);
+    const target = pickAirTarget(poseRow, dir, nose, vehicles, selfTeam, selected.weapon === 'aaMissile' ? 350 * aaScale : 600,
+      isFalke(row) ? FALKE_LOCK.cone : undefined);
     let pipper = null, lockBox = null;
     if (target) {
       const velocity = [finite(target.vx), finite(target.vy), finite(target.vz)];
@@ -1193,7 +1197,7 @@ export function lockerModel(self, { projector = null, vehicles = [], selfTeam = 
   if (!(progress > 0)) return null;
   let target = null;
   if (projector && camera) {
-    const rules = registry?.LOCK_RULES?.[seated?.row?.type === 'plane' ? 'aaMissile' : 'stinger'] ?? { range: 400, cone: 15 * Math.PI / 180 };
+    const rules = isFalke(seated?.row) ? FALKE_LOCK : registry?.LOCK_RULES?.[seated?.row?.type === 'plane' ? 'aaMissile' : 'stinger'] ?? { range: 400, cone: 15 * Math.PI / 180 };
     const dir = forwardFromAngles(camera.yaw, camera.pitch);
     const from = [camera.x, camera.y, camera.z];
     const scale = Number.isFinite(lockScale) && lockScale > 0 ? lockScale : 1;
@@ -1916,7 +1920,14 @@ export function deployModel({ cq, self, players = [], vehicles = [], nowMs = nul
   let options = deployOptions(view, { id: self.id, team, squad: info?.squad | 0 });
   // Invasion: light transport jeeps sit on every held line, so only offer the front line's jeep;
   // stronger vehicles spawn once further back at rear lines and stay selectable with their line tag.
-  if (front) options = options.filter(option => option.kind !== 'vehicle' || option.type !== 'jeep' || nearestLine(cq, option) === front.n);
+  if (front) options = options.filter(option => option.kind !== 'vehicle' || option.type !== 'jeep' || option.id === 'last-haul' || specialHull(option.id) || nearestLine(cq, option) === front.n);
+  // Keep the two single-seat jets in the first visible row of the fleet.
+  // Leave the selected spawn, all non-vehicle groups and other modes alone.
+  if (front) {
+    const hulls = options.filter(o => o.kind === 'vehicle').sort((a,b) => Number(isFalke(b)) - Number(isFalke(a)));
+    let next = 0;
+    options = options.map(o => o.kind === 'vehicle' ? hulls[next++] : o);
+  }
   const names = new Map((players || []).map(p => [String(p.id), p.name || String(p.id)]));
   const decorated = options.map(option => {
     let label, detail, takeoverNames = null;
@@ -1950,6 +1961,19 @@ export function deployModel({ cq, self, players = [], vehicles = [], nowMs = nul
       const lineTag = vLine && vLine !== front.n ? `LINE ${vLine} · ` : '';
       detail = `${lineTag}${option.seats?.length ? `${option.seats.length} FREE SEAT${option.seats.length === 1 ? '' : 'S'}`
         : option.takeover?.length ? `TAKE SEAT · ${takeoverNames[option.takeover[0]]}` : 'FULL'}`;
+      const special = front && specialHull(option.id);
+      if (special) {
+        label = special.name;
+        if (option.seats?.length) detail = special.detail;
+      }
+      if (front && option.id === 'last-haul') {
+        label = 'LAST LOAD';
+        detail = 'RAILGUN TRAILER • NORTH BRIDGE';
+      }
+      if (front && isFalke(option)) {
+        label = 'FALKE ' + option.id.slice(-1);
+        if (option.seats?.length) detail = 'JET · LONGWATCH KEEP';
+      }
     }
     const base = option.kind === 'hq' ? (front ? front.deploy?.[0] ?? front.post : cq.bases?.[team]) : null;
     return { ...option, label, detail, ...(line ? { letter: String(line.n) } : {}), x: option.x ?? base?.x ?? null, z: option.z ?? base?.z ?? null,

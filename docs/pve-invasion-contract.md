@@ -364,6 +364,14 @@ Mac, unit snapshot traffic under 80 KB/s per client uncompressed, client adds at
 most 120 draw calls and under 3 ms CPU per frame for units. Stagger think and
 line-of-sight work across ticks; use a spatial grid for unit queries.
 
+## As built (sorties, contract 20)
+
+Unit indices 35 through 40 append `vesper`, `matins`, `pallbearer`, `gargoyle`, `aerodrome` and `clapper`. Do not reorder them.
+The last two represent the static Forge station and a live bell. A station may be present while the mobile enemy count is zero.
+`invasion.x.sortie` contains the optional field, gear, loot, story and air snapshots. Clients send `inv:x:sortie:<verb>` without coordinates.
+The normal vehicle protocol carries both FALKE fighters, the combat engineers and the railgun jeep. No extra seat or flight messages are required.
+See [sorties](invasion-extras/sortie.md) for the action list, launch controls and checks. Deploy client and server together.
+
 ## As built (carnival, 22 Dec 2026)
 
 Conquest contract 17. Everything on the wire is additive. How to write another extra: [invasion-extras/README.md](invasion-extras/README.md).

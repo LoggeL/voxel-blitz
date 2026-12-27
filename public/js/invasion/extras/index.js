@@ -9,6 +9,7 @@ import * as flagship from './flagship/index.js';
 import * as strider from './strider/index.js';
 import * as bertha from './bertha/index.js';
 import * as relics from './relics/index.js';
+import * as sortie from './sortie/index.js';
 import * as encore from './encore/index.js';
 
-export const EXTRA_MODULES = Object.freeze([['x-litany', litany], ['x-overkill', overkill], ['x-calls', calls], ['x-contraptions', contraptions], ['x-bestiary', bestiary], ['x-airship', airship], ['x-flagship', flagship], ['x-strider', strider], ['x-bertha', bertha], ['x-relics', relics], ['x-encore', encore]]);
+export const EXTRA_MODULES = Object.freeze([['x-litany', litany], ['x-overkill', overkill], ['x-calls', calls], ['x-contraptions', contraptions], ['x-bestiary', bestiary], ['x-airship', airship], ['x-flagship', flagship], ['x-strider', strider], ['x-bertha', bertha], ['x-relics', relics], ['x-encore', encore], ['x-sortie', sortie]]);

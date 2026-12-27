@@ -383,6 +383,15 @@ export class StructureSystem {
     if (changed) this.version++;
   }
 
+  closePassage(s) {
+    if (s.stage >= 3 || !this.items.has(s.id)) return;
+    s.parts.forEach((p, i) => {
+      const key = columnKey(s.cells[i][0], s.cells[i][2]);
+      if (p.door && !this.columns.has(key)) this.columns.set(key, s);
+    });
+    this.version++;
+  }
+
   _setStage(s, stage) {
     if (stage === s.stage) return;
     this.scan(s);

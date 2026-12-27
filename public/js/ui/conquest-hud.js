@@ -36,6 +36,7 @@ import { SquadList } from './conquest/squad-list.js';
 import { TopBar } from './conquest/top-bar.js';
 import { VehiclePanel } from './conquest/vehicle-panel.js';
 import { ViewStrip, viewButtonLabel, viewStripModel } from './conquest/view-strip.js';
+import { isFalke } from '../../../shared/invasion/flight.js';
 import { FlightHint } from './conquest/flight-hint.js';
 import { CommRose } from './conquest/comm-rose.js';
 import { OrderChip, RadioFeed } from './conquest/order-chip.js';
@@ -182,6 +183,10 @@ export class ConquestHud {
     this.orderChip = new OrderChip(this.root);
     this.radio = new RadioFeed(this.root);
     this.vehiclePanel = new VehiclePanel(this.root);
+    this.pickFalkeWeapon = index => {
+      const pilot = this.vehicleController;
+      if (pilot?.isDriver && isFalke(pilot.vehicle)) pilot.queueWeapon(index);
+    };
     // Support mortar fire control (right edge, above the vehicle card) and its in-world impact ring.
     this.mortarSight = new MortarSight(this.root, { hints: `MOUSE AIM · RMB SNAP · LMB FIRE · ${bindingLabel('interact')} LEAVE`, onClusterCue });
     // Engineer FPV drone feed (docs/design/conquest/fpv/): the goggle view while the own drone flies.
@@ -765,8 +770,8 @@ export class ConquestHud {
     // Pilot control hint (desktop): the first few pilot-seat entries per aircraft type and flight mode.
     const pilotSeat = !!seated && !touch && seated.seat?.drives === true && isAircraftType(seated.row.type);
     const flightMode = vc?.flightMode ?? vc?.flight?.mode ?? 'keyboard';
-    this.flightHint.update(pilotSeat ? { type: seated.row.type, vehicleId: seated.row.id, mode: flightMode } : null, clockNow());
-    this.vehiclePanel.update(panel, now);
+    this.flightHint.update(pilotSeat ? { type: isFalke(seated.row) ? 'falke' : seated.row.type, vehicleId: seated.row.id, mode: flightMode } : null, clockNow());
+    this.vehiclePanel.update(panel, now, touch && isFalke(seated?.row) ? this.pickFalkeWeapon : null);
     // V / D-pad down: the seat's camera views, shown briefly after a change.
     this.viewStrip.update(seated ? viewStripModel(this.vehicleController?.viewState?.(), clockNow(), bindingLabel('vehicleView')) : null);
     // An incoming sight-guided missile takes the warning slot (it carries the flare timing).
@@ -789,7 +794,8 @@ export class ConquestHud {
     this.launcherMap.sight = this.launcherMap.row ? mortar : null;
     this.mortarSight.update(mortar, { items, meta: cq.meta, size: cq.size, viewYaw: angles?.yaw ?? null, nowMs: now, clockMs: sightTime,
       overlay: this.bigMap.open || this.rose.open || !this.inputEnabled(), watching: this.vehicleController?.watchingCluster });
-    const reticle = !mortar && seated && projector ? reticleModel(seated, { projector, players, vehicles, selfTeam,
+    const sightTargets = isFalke(seated?.row) && vc?.sortieTargets?.length ? [...(vehicles ?? []), ...vc.sortieTargets] : vehicles;
+    const reticle = !mortar && seated && projector ? reticleModel(seated, { projector, players, vehicles: sightTargets, selfTeam,
       raycast: this.shellRaycast, flightAim: vc?.aimFlight === true, flightAimDir: vc?.flightAim ?? null,
       flightMode, flightStick: vc?.stick ?? null, freeLook: vc?.freeLook === true,
       rollOverride: vc?.rollOverride ?? 0, boostHeld, brakeHeld, presented, cameraEye: eye, sight,
@@ -798,7 +804,7 @@ export class ConquestHud {
     this._setSight(reticle?.sensor ? 'sensor' : reticle?.periscope ? 'periscope' : '');
     // A dive puts the bomb pipper below the aim, where phones keep the exit prompt: it steps above the aim then.
     setData(this.root, 'bombSight', String(!!reticle && reticle.ccip !== undefined));
-    const locker = projector ? lockerModel(self, { projector, vehicles, selfTeam, seated, lockScale: cq?.weather?.lock ?? 1,
+    const locker = projector ? lockerModel(self, { projector, vehicles: sightTargets, selfTeam, seated, lockScale: cq?.weather?.lock ?? 1,
       camera: angles && eye ? { ...eye, yaw: angles.yaw, pitch: angles.pitch } : null }) : null;
     // Pilot tapes keep between the thumb columns; while they show, a short phone's vehicle card drops its duplicate telemetry.
     setData(this.root, 'flightTapes', String(!!reticle?.flight));

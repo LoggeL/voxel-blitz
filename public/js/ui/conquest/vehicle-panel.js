@@ -154,12 +154,12 @@ export class VehiclePanel {
     for (const zone of zonePaths(flash.zone)) this._flash.set(zone, { until: nowMs + ZONE_FLASH_MS, effective: flash.effective });
   }
 
-  update(model, nowMs = 0) {
+  update(model, nowMs = 0, pickWeapon = null) {
     if (!model) { if (!this.root.hidden) this.root.hidden = true; this._sigs.clear(); return; }
     this.root.hidden = false;
     this.root.dataset.type = model.type;
     this.root.dataset.role = model.role;
-    if (this._type !== model.type) {
+    if (this._type !== model.type || this.name.textContent !== model.name) {
       this._type = model.type;
       this.hull.textContent = '';
       const { svg, zones } = hullSvg(globalThis.document, model.aircraft ? 'air' : 'ground');
@@ -217,16 +217,31 @@ export class VehiclePanel {
     this.telemetry.dataset.ab = String(ab);
     this.telemetry.dataset.airbrake = String(brk);
     if (!model.drive && this._changed('tele', tele)) this.telemetry.textContent = tele;
-    const weaponSig = model.weapons.map(w => `${w.weapon}:${w.selected}`).join('|');
+    const weaponSig = (pickWeapon ? 'tap|' : '') + model.weapons.map(w => `${w.weapon}:${w.selected}`).join('|');
     if (this._changed('weapons', weaponSig)) {
       this.weapons.textContent = '';
+      this.weapons.classList.toggle('is-falke', !!pickWeapon);
       this._weaponRows = model.weapons.map((w, index) => {
-        const row = el('div', 'cq-weapon', this.weapons);
+        const row = el(pickWeapon ? 'button' : 'div', 'cq-weapon', this.weapons);
+        if (pickWeapon) {
+          row.type = 'button';
+          row.setAttribute('aria-label', w.label);
+          row.setAttribute('aria-pressed', String(w.selected));
+          row.addEventListener('pointerdown', e => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.button === 0) pickWeapon(index);
+          });
+          row.addEventListener('click', e => {
+            e.stopPropagation();
+            if (e.detail === 0) pickWeapon(index);
+          });
+        }
         row.classList.toggle('is-selected', w.selected);
         // In the jet Q is the rudder, so its weapons are picked with the slot keys (1, 2, 3).
         el('kbd', 'cq-weapon-key', row).textContent = model.weapons.length > 1
           ? (model.type === 'plane' || model.type === 'gunship' || model.type === 'artillery' ? bindingLabel(`slot${index + 1}`) : bindingLabel('vehicleWeaponNext')) : '';
-        el('span', 'cq-weapon-name', row).textContent = w.label;
+        el('span', 'cq-weapon-name', row).textContent = pickWeapon ? ['GUN', 'AA', 'BOMB'][index] ?? w.label : w.label;
         const meter = el('span', 'cq-weapon-meter', row);
         const fill = el('i', '', meter);
         const ammo = el('span', 'cq-weapon-ammo', row);
@@ -242,6 +257,7 @@ export class VehiclePanel {
       dom.fill.style.width = `${(Math.max(0, Math.min(1, value)) * 100).toFixed(0)}%`;
       dom.row.dataset.state = w.overheated ? 'overheated' : heatWeapon ? (w.heat > 0.75 ? 'hot' : 'ok') : w.reload > 0 ? 'reloading' : 'ready';
       let ammoText = w.overheated ? 'OVERHEAT' : w.reload > 0 && !heatWeapon ? 'RELOAD' : Number.isFinite(w.ammo) && w.ammo >= 0 ? String(w.ammo) : '∞';
+      if (model.needsPad && w.ammo === 0) ammoText = 'KEEP';
       if (model.type === 'artillery' && w.mount === 'pod') {
         const rack = ARTILLERY_RULES.rack;
         if (w.selected && w.ammo === 0) {

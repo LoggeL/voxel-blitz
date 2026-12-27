@@ -1,3 +1,4 @@
+import { isFalke, nearKeep } from '../../../shared/invasion/flight.js';
 import { CONQUEST_RULES, COUNTERMEASURES, seatWeaponList, vehicleMountOrder } from '../../../shared/conquest-contract.js';
 import { vehicleEnterDistance } from '../../../shared/vehicles.js';
 import { vehicleSeats, vehicleSeatDefinition, vehicleSeatOccupantId, vehicleHasFreeSeat, vehicleBoardable } from '../../../shared/vehicle-seats.js';
@@ -137,6 +138,7 @@ export class VehicleController {
     this.inputBlocked = inputBlocked;
     this.conquestMeta = conquestMeta;
     this.onPresent = onPresent; this.enabled = false; this.self = null; this.rows = [];
+    this.sortieGun = null; this.falkeDock = null;
     this.vehicle = null; this.seat = null; this.nearest = null; this.renderRow = null; this._actions = [];
     // Local stick / brake intent for the driving display. Speed and heading
     // always come from the presented hull, never from dead reckoning here.
@@ -262,9 +264,12 @@ export class VehicleController {
    */
   get sightActive() { return this.active && this.view.sightFor(this.type, this.seatId, this.opticHeld); }
   /** Every seat that owns a mount fires its own selected weapon; personal-weapon seats fire infantry guns. */
-  get canFire() { return !!this.vehicle && (!!this.seat?.weapons || !!this.seat?.personalWeapons); }
+  get soloSalvage() {
+    return this.vehicle?.id === 'elster' && !!this.sortieGun && this.isDriver && vehicleSeatOccupantId(this.vehicle, 'gunner') == null;
+  }
+  get canFire() { return !!this.vehicle && (!!this.seat?.weapons || !!this.seat?.personalWeapons || this.soloSalvage); }
   /** True when the seat's own mounts fire (not a passenger's personal weapon). */
-  get mountedFire() { return !!this.vehicle && !!this.seat?.weapons; }
+  get mountedFire() { return !!this.vehicle && (!!this.seat?.weapons || this.soloSalvage); }
 
   /** Milliseconds T has been held (0 when released); WP7/WP8 use it for repair holds. */
   interactHeldMs() {
@@ -609,7 +614,9 @@ export class VehicleController {
     const driveKey = Number(!!(keys.forward ?? keys.f)) - Number(!!(keys.back ?? keys.b));
     // Preserve signed analog stick travel for all drivable vehicles (gamepad/touch).
     const steer = clamp(finite(keys.vehicleSteer, steerKey), -1, 1);
-    const drive = clamp(finite(keys.vehicleThrottle, driveKey), -1, 1);
+    // Touch and keyboard recovery send the same normal controls as holding S + brake.
+    if (this.falkeDock && (this.vehicle.id !== this.falkeDock || !isFalke(this.vehicle) || !nearKeep(this.vehicle) || this.vehicle.grounded !== false)) this.falkeDock = null;
+    const drive = this.falkeDock ? -1 : clamp(finite(keys.vehicleThrottle, driveKey), -1, 1);
     if (isTitanType(type)) {
       // Walker (§3.6): throttle = forward/back, steer = strafe, yaw/pitch = aim; the hull
       // turns 1:1 with the aim on the server. Sprint and reload ride titanHold (titan-ui).
@@ -638,7 +645,7 @@ export class VehicleController {
     // Mouse-stick helicopters put the collective on W/S as well as Space/Shift.
     const keyLift = Number(up) - Number(down) + (mouseFlight && rotor ? drive : 0);
     const lift = Number.isFinite(keys.vehicleLift) ? clamp(keys.vehicleLift, -1, 1) : clamp(keyLift, -1, 1);
-    const brake = Number(flying ? !!(keys.flightBrake || keys.brake || keys.crouch || (plane && keys.flightPadBrake)) : !!(keys.jump || keys.brake));
+    const brake = Number(flying ? !!(this.falkeDock || keys.flightBrake || keys.brake || keys.crouch || (plane && keys.flightPadBrake)) : !!(keys.jump || keys.brake));
     const keyRudder = Number(!!(keys.flightYawRight ?? keys.leanRight)) - Number(!!(keys.flightYawLeft ?? keys.leanLeft));
     const padRudder = plane && padActive ? flightAxis(keys.flightPadRudder, { deadzone: 0.02, expo: 1.3 }) : 0;
     const rudder = keyRudder !== 0 ? keyRudder : padRudder;
@@ -684,13 +691,24 @@ export class VehicleController {
           this._aim.pitch = clamp(this._aim.pitch + (clampedHullPitch - this._aim.pitch) * k, low, high);
         }
         if (overrideRoll || overridePitch) {
-          const k = 1 - Math.exp(-frameStep * MOUSE_AIM.overrideSlaveRate);
+          // Longwatch's fast coordinated turns need the sight on the nose
+          // when the pilot lets go, even with a delayed hull snapshot.
+          const k = isFalke(this.vehicle) ? 1 : 1 - Math.exp(-frameStep * MOUSE_AIM.overrideSlaveRate);
           if (overrideRoll) this._aim.yaw = wrap(this._aim.yaw + wrap(hullYaw - this._aim.yaw) * k);
           if (overridePitch) this._aim.pitch = clamp(this._aim.pitch + (clampedHullPitch - this._aim.pitch) * k, low, high);
         }
         this._wasAutopilot = autopilot;
       }
       if (rudder) this._aim.yaw = wrap(this._aim.yaw - rudder * MOUSE_AIM.nudge * frameStep);
+      // The ground crew points the nose back down the launch lane. A
+      // previous return bearing must never turn a second takeoff around.
+      if (isFalke(this.vehicle)) {
+        if (this.vehicle.grounded !== false || this.falkeDock || (brake && drive < -.5 && nearKeep(this.vehicle))) {
+          this._aim.yaw = hullYaw;
+          this._aim.pitch = 0;
+        } else if (this._falkeLift && !overridePitch && Math.abs(dy) < .001) this._aim.pitch = 0;
+        this._falkeLift = overridePitch;
+      }
       this.yaw = this._aim.yaw; this.pitch = this._aim.pitch;
       // Rotors: W/S and A/D are the assisted cyclic (a tilt while held, the
       // auto-hover once released); the omitted yaw axis lets the nose follow
@@ -772,7 +790,7 @@ export class VehicleController {
       this._wasAutopilot = false;
       // In the jeep's first-person view the look rides the hull: it turns with
       // the jeep and the mouse turns the head relative to it.
-      const ride = this.view.hullLook;
+      const ride = this.view.hullLook && !this.soloSalvage;
       const hullYaw = wrap(finite(this.vehicle.yaw));
       if (ride && Number.isFinite(this._rideYaw)) this.yaw = wrap(finite(this.yaw) + wrap(hullYaw - this._rideYaw));
       this._rideYaw = ride ? hullYaw : NaN;
@@ -875,7 +893,7 @@ export class VehicleController {
   /** Chase focus of the last camera pose (tests and HUD projections). */
   get _focus() { return this.view.focus; }
 
-  reset() { this.sync({ enabled: false }); this._seeded = false; this.view.end(); }
+  reset() { this.falkeDock = this.sortieGun = null; this.sync({ enabled: false }); this._seeded = false; this.view.end(); }
 
   dispose() {
     this.eventTarget?.removeEventListener('keydown', this._key, true);

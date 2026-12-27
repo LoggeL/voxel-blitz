@@ -63,10 +63,14 @@ export default voxelKind('gate', {
     if (s.building || now < (d.checkAt ?? 0)) return;
     d.checkAt = now + CHECK_MS;
     // OPEN HOUSE (extras/encore): it stands open for everybody, and the Choir knows the way in.
-    if (ctx.policy.terms?.openGates) {
+    if (ctx.policy.terms?.openGates || d.gargoyle) {
       if (!d.open) setOpen(s, ctx, true);
       if (!d.passage) { d.passage = true; ctx.system.openPassage(s); }
       return;
+    }
+    if (d.passage) {
+      d.passage = false;
+      ctx.system.closePassage(s);
     }
     const { friend, threat } = scan(s, ctx);
     if (friend && !threat) {

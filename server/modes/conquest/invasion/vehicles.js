@@ -6,6 +6,8 @@
 // while stronger vehicles spawn further back at the rear lines so fetching heavy
 // armour or air support requires a real drive/flight forward. Contact between
 // hulls and units lives in server/sim/vehicles-invasion.js.
+import { FALKE_PADS } from '../../../../shared/invasion/flight.js';
+import { SPECIAL_HULLS, SPECIAL_IDS, isHomeMap } from '../../../../shared/invasion/extras/sortie.js';
 import { DEFENDER_TEAM } from '../../../../shared/invasion/rules.js';
 import { UNIT_DEFS } from '../../../../shared/invasion/units/index.js';
 import { isSolidBlock } from '../../../../shared/worlddata.js';
@@ -163,6 +165,35 @@ function stepFlak(policy, track) {
   }
 }
 
+// Clear, east-facing motor positions on Longwatch, by front. These are
+// independent of the captured flag pads. Occupied hulls always drive back.
+const FIELD_PADS = [
+  [[753,34,179],[765,33,135],[738,34,179]],
+  [[607,32,185],[607,32,135],[625,32,149]],
+  [[437,33,185],[452,32,160],[419,33,215]],
+  [[290,47,171],[290,47,149],[284,47,135]],
+  [[103,43,194],[109,43,141],[106,43,171]],
+];
+function fieldPad(id, n) {
+  const [x,y,z] = FIELD_PADS[n-1][SPECIAL_IDS.indexOf(id)];
+  return { x:x+.5, y:y+.02, z:z+.5, yaw:-Math.PI/2 };
+}
+function serveSpecials(policy, system, front, wave) {
+  if (!FIELD_PADS[front-1]) return;
+  for (const id of SPECIAL_IDS) {
+    const v = system.vehicles.get(id);
+    if (!v) continue;
+    const dest = fieldPad(id,front);
+    if (v.spawn.x !== dest.x || v.spawn.z !== dest.z) {
+      const idle = hullAtPad(system,v) && !system.crew(v).length && !v.sortieCargo;
+      Object.assign(v.spawn,dest);
+      if (idle) retireHull(system,id);
+    }
+    const serve = wave >= SPECIAL_HULLS[id].wave;
+    if (v.padHeld === serve || (serve && v.padInactive)) setPadServing(system,id,serve);
+  }
+}
+
 // --- the pool -----------------------------------------------------------------
 
 export function createVehicles(policy) {
@@ -190,6 +221,13 @@ export function createVehicles(policy) {
           }
         }
       }
+      // Keep's two HQ aprons serve the interceptors throughout a siege.
+      if (rows.length && isHomeMap(meta)) {
+        rows.push({id:'last-haul',type:'jeep',team:DEFENDER_TEAM,held:true,x:546.5,y:31.02,z:156.5,yaw:Math.PI/2});
+        for (const id of SPECIAL_IDS) rows.push({ id, type:SPECIAL_HULLS[id].type, team:DEFENDER_TEAM,
+          held:SPECIAL_HULLS[id].wave>1, ...fieldPad(id,1) });
+        for (const [id,pad] of Object.entries(FALKE_PADS)) rows.push({ id, type:'plane', team:DEFENDER_TEAM, ...pad });
+      }
       if (rows.length) return rows;
       return (meta?.conquest?.vehicleSpawns ?? []).filter(s => s.team === DEFENDER_TEAM);
     },
@@ -209,6 +247,7 @@ export function createVehicles(policy) {
       const step = Number.isFinite(clock) ? clock : 0;
       clock = 0;
       const front = policy.lines.front, wave = poolWave(policy.waves), allLines = policy.lines.lines;
+      if (isHomeMap(policy.mapMeta)) serveSpecials(policy, system, front, wave);
       if (wave > announced) {
         // `['motor', type, line]`: a new hull type has arrived at its designated rear (or front) line.
         for (const [type, rule] of Object.entries(MOTOR_POOL)) {

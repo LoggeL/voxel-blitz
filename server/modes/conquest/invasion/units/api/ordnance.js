@@ -115,7 +115,12 @@ export function installOrdnance(kit) {
         }
         const length = o.speed * dt;
         const hit = raycastVoxels(engine.solidAt, o.x, o.y, o.z, o.dx, o.dy, o.dz, length);
-        const t = hit ? hit.t : length;
+        let t = hit ? hit.t : length;
+        // A KEILER is directional cover, including for a missile already
+        // in flight when the plates opened. High indirect fire can clear it.
+        const shield = kit.policy.extras?.get('sortie')?.covers(o.x,o.y,o.z,
+          o.x+o.dx*t,o.y+o.dy*t,o.z+o.dz*t) ?? null;
+        if (shield !== null) t *= shield;
         // Closest approach of this step to the aim point; a seeker goes off where it is nearest to the hull.
         const ax = o.to[0] - o.x, ay = o.to[1] - o.y, az = o.to[2] - o.z;
         const along = Math.max(0, Math.min(t, ax * o.dx + ay * o.dy + az * o.dz));
@@ -125,7 +130,7 @@ export function installOrdnance(kit) {
         if (pass && !near && pass.t === 0) { o.tracked = null; o.expires = Math.min(o.expires, now + SPENT_MS); }
         const k = near ? along : t;
         o.x += o.dx * k; o.y += o.dy * k; o.z += o.dz * k;
-        boom = near || !!hit || now >= o.expires;
+        boom = near || shield !== null || !!hit || now >= o.expires;
         if (hit && !near) { o.x -= o.dx * 0.1; o.y -= o.dy * 0.1; o.z -= o.dz * 0.1; }
         if (boom) api.fx('mend', o.id);
         else if ((o.seek || o.homing > 0) && now - o.sent >= 120) {

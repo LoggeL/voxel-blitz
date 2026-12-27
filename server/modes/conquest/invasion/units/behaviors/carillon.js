@@ -106,6 +106,7 @@ function streamAt(u, api, dt, lock) {
 }
 
 function burst(u, api, lock, at) {
+  if (api.policy.extras?.get('sortie')?.backfire(u)) return;
   const gun = lock.air ? C.air : C.ground, i = lock.shots++;
   api.hitscan(u, { from: muzzle(u, i), to: at, damage: gun.damage, spread: gun.spread, style: 'flak', range: (lock.air ? C.air.range : C.ground.range) + 40, suppress: !lock.air });
   const F = C.air.fuse;

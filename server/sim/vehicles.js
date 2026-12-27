@@ -1,3 +1,4 @@
+import { falkeTurnRate, isFalke, stepFalkeFlight } from '../../shared/invasion/flight.js';
 import { hullFootprint, footprintCells, footprintsOverlap, footprintContact, vehicleHullParts, vehicleSupportOffset, hullBoxesOverlap, voxelHullBox, rayHullPartSpan, nearestHullPoint, solidHull, solidWreck, blocksHulls } from '../../shared/vehicle-collision.js';
 import { isSolidBlock } from '../../shared/worlddata.js';
 import { RAM_CLASS, RAM_HARDNESS, BLOCK_HARDNESS, MC_WATER } from '../../shared/world/blocks.js';
@@ -1199,6 +1200,8 @@ export class VehicleSystem {
    * apron less its margin, so bots never run the out-of-bounds timer. */
   flightArea(v, driver = this.momentumDriver(v)) {
     const apron = this.engine.world.apron;
+    // Start the assisted turn well inside Longwatch's combat airspace.
+    if (apron && isFalke(v)) return this.mapRect(Math.min(apron.combat - 40, 260));
     return this.mapRect(!apron ? 0 : driver?.bot ? Math.max(0, apron.combat - apron.botMargin) : apron.limit);
   }
   /** Pose a resting or scraping aircraft at `pose` (attitude fields). Where
@@ -1248,6 +1251,24 @@ export class VehicleSystem {
       // hijacking strafing passes.
       groundClearance=clearance;
       if(clearance<Infinity) groundSinkLimit=(clearance-10)/1.5;
+      // The Keep and Staustufe have narrow towers. The ordinary half-second
+      // centreline samples can skip an entire tower between two frames.
+      // Sweep a forward fan over the wing span, including the next turn.
+      if (isFalke(v) && controls.allowed && !v.grounded && v.y < dataHeight + 15) {
+        const speed = Math.max(12, Math.hypot(v.vx, v.vz)), reach = speed * 1.15 + 7;
+        for (let d = 5; d <= reach; d += 2.5) {
+          const t = d / speed;
+          const a = v.yaw + v.yawRate * Math.min(.38, t * .5), sn = Math.sin(a), cs = Math.cos(a);
+          for (const wing of [-4.5, 0, 4.5]) {
+            const x = v.x - sn * d + cs * wing, z = v.z - cs * d - sn * wing;
+            const top = this.columnTop(x, z);
+            if (top < v.y - 14) continue;
+            const h = this.ground(x, z, top, 0, top - v.y + 14);
+            if (h == null || h < v.y - 10) continue;
+            groundSinkLimit = Math.min(groundSinkLimit, (v.y - h - 10) / Math.max(.22, t - .3));
+          }
+        }
+      }
       for(const t of [0.5,1,1.5,2,2.5,3]) {
         const x=v.x+v.vx*t,z=v.z+v.vz*t,top=this.engine.world.dimensions?this.columnTop(x,z):180,h=this.ground(x,z,top,0,top);
         if(h==null)continue;
@@ -1290,7 +1311,7 @@ export class VehicleSystem {
     const dimensions = this.engine.world.dimensions, area = dimensions && this.flightArea(v, driver);
     if (dimensions && !v.grounded && controls.allowed) {
       const horizontal=Math.hypot(v.vx,v.vz), bank=Math.min(def.maxBank,1.28), size=Math.min(area.maxX-area.minX,area.maxZ-area.minZ);
-      const rate=fixedWing?Math.min(def.turn,def.gravity*Math.tan(bank)/Math.max(def.takeoffSpeed,horizontal)):def.turn;
+      const rate=isFalke(v)?falkeTurnRate(horizontal):fixedWing?Math.min(def.turn,def.gravity*Math.tan(bank)/Math.max(def.takeoffSpeed,horizontal)):def.turn;
       const radius=horizontal/Math.max(.1,rate);
       let pressure=0,steep=0,threatened=false,tight=false;
       for (const [position,velocity,low,high] of [[v.x,v.vx,area.minX,area.maxX],[v.z,v.vz,area.minZ,area.maxZ]]) {
@@ -1489,7 +1510,8 @@ export class VehicleSystem {
     // taxi and take off again.
     const lean=slope?.roll??0;
     const tipping=fixedWing&&Math.hypot(v.vx,v.vy,v.vz)<4&&(v.grounded?Math.abs(v.roll-lean)>.02:!this.clearHull(v,v.x,v.y-2,v.z));
-    FLIGHT_STEPPERS[handling](v, flightInput, dt, vehicleDef(v));
+    if (isFalke(v) && controls.allowed && !v.disabled) stepFalkeFlight(v, flightInput, dt);
+    else FLIGHT_STEPPERS[handling](v, flightInput, dt, vehicleDef(v));
     // The tip itself is posed after the attitude sweep below. The dug-in
     // wingtip or nose holds the airframe in place until it is on its gear,
     // and it settles there rather than dropping onto it.
@@ -1712,6 +1734,7 @@ export class VehicleSystem {
     GROUND_STEPPERS[handling](v, { throttle: controls.throttle * (flooded ? 0 : drive), steer: tracks ? 0 : controls.steer, brake: controls.brake }, dt, def, handling === 'wheeled' ? groundTune(v) : null);
     if (flooded && Math.abs(controls.throttle) > 0.05 && !tracks) v.speed = Math.sign(controls.throttle) * Math.min(WADE_RULES.crawl, Math.abs(controls.throttle) * WADE_RULES.crawl);
     else if (flooded) v.speed = clamp(v.speed, -WADE_RULES.crawl, WADE_RULES.crawl);
+    if (v.sortieLimit > 0) v.speed = clamp(v.speed, -v.sortieLimit, v.sortieLimit);
     v.flooded = flooded;
     // A driverless hull at rest with no body in reach: its collision pass is a
     // pure function of the fields, terrain and nearby hulls it reads, so when

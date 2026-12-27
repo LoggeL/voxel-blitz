@@ -1,3 +1,4 @@
+import { isFalke } from '../../../shared/invasion/flight.js';
 import { vehicleOccupiedSeats } from '../../../shared/vehicle-seats.js';
 import { VEHICLE_WEAPONS, vehicleDef, vehicleMaxHp, mountAim } from '../../../shared/vehicle-defs.js';
 import { vehicleStatus, vehicleMountOrder, decodeConquestPlayer, vehicleHullType } from '../../../shared/conquest-contract.js';
@@ -1534,7 +1535,7 @@ class JetCockpitAudio {
     tune(loop.rumble.mix.gain, Math.min(1, buffet * 0.78 + ab * 0.42 + runwayRoll), 0.06);
 
     // 3. Soft sine cockpit warning tone (GPWS pull-up > stall chime > pre-stall pip).
-    const preStall = airborne && !stalled && (aoa > 0.22 || (speed > 2 && speed < 24.5));
+    const preStall = airborne && !isFalke(row) && !stalled && (aoa > 0.22 || (speed > 2 && speed < 24.5));
     const tClock = Number.isFinite(now) ? now : at;
     let alertHz = 520, alertLevel = 0;
     if (gpws > 0.3) {

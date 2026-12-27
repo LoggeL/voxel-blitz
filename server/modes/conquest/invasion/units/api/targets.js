@@ -72,7 +72,11 @@ export function installTargets(kit) {
   };
 
   /** The hall of a walking REFECTORY in the way (extras/strider): where the segment enters it, 0..1, or null. */
-  const hall = (...segment) => policy.extras?.get('strider')?.covers(...segment) ?? null;
+  const hall = (...segment) => {
+    const hallT = policy.extras?.get('strider')?.covers(...segment) ?? null;
+    const shieldT = policy.extras?.get('sortie')?.covers?.(...segment) ?? null;
+    return shieldT === null ? hallT : hallT === null ? shieldT : Math.min(hallT,shieldT);
+  };
 
   Object.assign(kit, { hall, soldierTarget, structureTarget, hostiles, aimHeight, alive, LOS_CANDIDATES });
 

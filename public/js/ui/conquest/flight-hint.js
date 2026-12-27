@@ -27,6 +27,11 @@ function cap(action, bindings) {
 export function flightHintItems(type, mode, bindings = readKeybindings()) {
   const k = action => cap(action, bindings);
   const jet = type === 'plane';
+  if (type === 'falke') return [
+    { keys: [k('forward')], text: 'LAUNCH' }, { keys: [k('left'), k('right')], text: 'TURN' },
+    { keys: [k('back')], text: 'TIGHT TURN' }, { keys: [k('slot1'), k('slot2'), k('slot3')], text: 'GUN / AA / BOMBS' },
+    { keys: [k('back'), '+', k('crouch')], text: 'LAND AT KEEP' },
+  ];
   if (type === 'gunship') return [...flightHintItems('helicopter', mode, bindings).slice(0, 3),
     { keys: [k('slot1'), k('slot2'), k('slot3')], text: '30MM / ROCKETS / HELLFIRE' }];
   if (mode === 'aim') {

@@ -387,6 +387,15 @@ export const LINES = Object.freeze({
     'CENSER. It mortars over the wall. Get out of the rings, then hit the core on its back.',
     'Mortar unit. Flank it and shoot the orange censer core.',
   ]),
+  'sight.matins': heavy(['MATINS. Three skips, then it blows. Shoot the sling before the drop.', 'Bomber. Open a trench in its path.']),
+  'sight.pallbearer': heavy(['PALLBEARER. Take both gold claws and we get the gun.', 'Hit the furnace to kill it or the clamps to save the gun.']),
+  'sight.gargoyle': heavy(['GARGOYLE on the wall. Take its left claw.', 'Get behind it and aim for the glowing spine.']),
+  'sight.aerodrome': heavy(['Flak over the Forge. Cut the fuel line to ground the jets.', 'Airstrip ahead. Aim for the orange pipes.']),
+  'sight.clapper': heavy(['Live bell in the ditch. Shoot the fuse.', 'That bell is still ticking.']),
+  'sight.vesper': heavy([
+    'VESPER! Clear the line of rings. Take out one turbine and it turns for home.',
+    'Jet coming in low. Move sideways. One engine stops the run, two bring it down.',
+  ]),
   'sight.seraph': heavy([
     'SERAPH gunship. Shoot the rotors. Take two and it falls out of the sky.',
     'Gunship! Go for the fans. Two rotors gone and it crashes.',

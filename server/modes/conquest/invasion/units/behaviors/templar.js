@@ -234,6 +234,7 @@ function burst(u, api, dt) {
     const braced = !has(u, api, 'shield');
     for (let i = 0; i < 2 && now >= d.shotAt; i++) {
       d.shotAt += g.gapMs;
+      if (api.policy.extras?.get('sortie')?.backfire(u)) return;
       api.hitscan(u, { from: muzzleOf(u, api), to: aim, damage: t?.kind === 'structure' ? g.structureDamage : g.damage,
         spread: braced ? T.braced.spread : g.spread, style: 'bolt', range: g.range + 20, suppress: true });
     }

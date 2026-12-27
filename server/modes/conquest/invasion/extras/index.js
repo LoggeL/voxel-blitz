@@ -6,6 +6,7 @@
  *   reset()                               a new match (the policy's other systems are already reset)
  *   tick(seconds)                         every live tick, after the other systems
  *   onWave(n, phase)                      phase 'build' (n = the wave to come) or 'assault' (n has begun)
+ *   onLineLost(line, next)                the front fell and the previous line can be evacuated
  *   onWaveCleared(n, held)                before the wave bonus is paid
  *   onPlan(plan)                          director.js planWave() has written the plan of plan.wave: change it in place. Asked
  *                                         for the forecast of the build phase and again when the assault begins, so the same
@@ -39,8 +40,9 @@ import * as strider from './strider/index.js';
 import * as bertha from './bertha/index.js';
 import * as relics from './relics/index.js';
 import * as encore from './encore/index.js';
+import * as sortie from './sortie/index.js';
 
-const MODULES = Object.freeze({ litany, overkill, calls, contraptions, bestiary, airship, flagship, strider, bertha, relics, encore });
+const MODULES = Object.freeze({ litany, overkill, calls, contraptions, bestiary, airship, flagship, strider, bertha, relics, encore, sortie });
 export const EXTRA_IDS = Object.freeze(Object.keys(MODULES));
 
 export function createExtras(policy) {

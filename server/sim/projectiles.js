@@ -1257,6 +1257,9 @@ export class ProjectileSystem {
       blastRules: vehicleWeaponBlast(rules), chaosLevel: 0, chaosHoming: false,
       raycast: (ox, oy, oz, dx, dy, dz, max) => raycastVoxels(raySolid(ctx), ox, oy, oz, dx, dy, dz, max),
     };
+    if (weapon === 'aaMissile' && targetId && airUnitFor(ctx, targetId)) {
+      projectile.unitDirect = { damage: 785, cls: 'aa', airOnly: true };
+    }
     if (targetId) projectile.guidance = { targetId, turnRate: rules.turnRate, navConstant: rules.navConstant, proximity: rules.proximity };
     if (rules.infantrySplashScale != null) projectile.infantrySplashScale = rules.infantrySplashScale;
     // A cluster carrier's burst fuse (cluster-fuse.js); its bomblets share one salvo.

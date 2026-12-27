@@ -27,7 +27,7 @@ console.error = (...args) => { errors.push(args.map(String).join(' ')); };
 const onlyAt = process.argv.indexOf('--only');
 const ONLY = onlyAt >= 0 ? process.argv[onlyAt + 1] : null;
 if (ONLY && !UNIT_IDS.includes(ONLY)) throw new Error(`unknown unit ${ONLY}`);
-assert.equal(UNIT_IDS.length, 35);
+assert.equal(UNIT_IDS.length, 41);
 assert.deepEqual(Object.keys(UNIT_MODELS).sort(), [...UNIT_IDS].sort(), 'one model per unit def');
 const { material } = createUnitMaterial();
 const poser = new Poser();
@@ -524,5 +524,5 @@ assert.equal(reportModel({ waves: 12 }).best, null);
 
 console.error = realError;
 assert.deepEqual(errors, [], errors.join('\n'));
-console.log(`invasion client: 18 models, view, fx router, entry and seams ok ` +
+console.log(`invasion client: ${UNIT_IDS.length} models, view, fx router, entry and seams ok ` +
   `(120 units: ${perFrame.toFixed(2)} ms/frame CPU, ${stats.draws} draw calls; ${Math.round(performance.now() - started)} ms)`);

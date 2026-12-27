@@ -79,6 +79,9 @@ export function create(ctx) {
 
   const offKey = ctx.onKey?.(event => {
     if (!isTipsKey(event) || !ctx.state || tracker.ended || ctx.input?.uiCaptured) return;
+    // This keystroke belongs to the field manual. As with the vote keys,
+    // don't let the browser start a second action while the pilot flies.
+    event.preventDefault?.();
     if (wanted()) dismiss();
     else recall();
   });

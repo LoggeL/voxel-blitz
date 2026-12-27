@@ -70,7 +70,7 @@
   "label": "READY starts wave 1"
  },
  {
-  "waitFor": "inv.units.filter(u => u.type !== \"aegis\").length >= 5",
+  "waitFor": "inv.units.filter(u => u.type !== \"aegis\" && u.type !== \"aerodrome\").length >= 5",
   "timeout": 40,
   "label": "units spawn"
  },
@@ -104,7 +104,7 @@
   "label": "wave 2 starts"
  },
  {
-  "waitFor": "inv.units.length > 0",
+  "waitFor": "inv.units.some(u => u.type !== \"aerodrome\")",
   "timeout": 40,
   "label": "wave 2 units"
  },
@@ -112,7 +112,7 @@
   "debug": "skip"
  },
  {
-  "waitFor": "st.phase === \"build\" && st.wave === 2 && inv.units.length === 0",
+  "waitFor": "st.phase === \"build\" && st.wave === 2 && inv.units.every(u => u.type === \"aerodrome\")",
   "timeout": 30,
   "label": "wave 2 beaten"
  },
@@ -295,7 +295,7 @@
   "debug": "spawnat:scythe_795_103"
  },
  {
-  "waitFor": "inv.units.length >= 5",
+  "waitFor": "inv.units.filter(u => u.type !== \"aerodrome\").length >= 5",
   "timeout": 10,
   "label": "units inside the walls"
  },
@@ -310,7 +310,7 @@
   "wait": 5
  },
  {
-  "expect": "inv.units.every(u => u.x > 790 && u.x < 806 && u.z > 90 && u.z < 109.5)",
+  "expect": "inv.units.filter(u => u.type !== \"aerodrome\").every(u => u.x > 790 && u.x < 806 && u.z > 90 && u.z < 109.5)",
   "label": "walls block the units"
  },
  {

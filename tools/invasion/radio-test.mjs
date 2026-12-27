@@ -3,7 +3,7 @@
 // match state / inv_fx / sightings trigger the right lines, and the card fits desktop and a 390 px phone.
 import assert from 'node:assert/strict';
 import { UNIT_DEFS, UNIT_IDS, unitCode } from '../../shared/invasion/units/index.js';
-import { UNIT_STATE } from '../../shared/invasion/wire.js';
+import { UNIT_FLAG, UNIT_STATE } from '../../shared/invasion/wire.js';
 import { LINES, usableVariants, fillLine } from '../../public/js/invasion/radio/lines.js';
 import { RadioQueue, TIMING } from '../../public/js/invasion/radio/queue.js';
 import { RadioTriggers, sightRange } from '../../public/js/invasion/radio/triggers.js';
@@ -181,6 +181,8 @@ assert.deepEqual(said(() => {
 // First sightings: every type once, only when recognisable, only while alive.
 const unit = (id, extra = {}) => ({ def: UNIT_DEFS[unitCode(id)], present: true, visible: true, state: UNIT_STATE.MOVE, x: 30, z: 0, ...extra });
 const eye = { camera: { position: { x: 0, z: 0 } }, self: { state: 'alive' } };
+assert.deepEqual(said(() => t.onUnits([unit('vesper', { flags: UNIT_FLAG.markA })], eye)), [], 'an interceptor has no strafing lane');
+assert.ok(!t.sighted.has('vesper'), 'the later ground attack still has its warning');
 assert.deepEqual(said(() => t.onUnits([unit('mite', { visible: false, x: 80 })], eye)), [], 'off screen and not close');
 assert.deepEqual(said(() => t.onUnits([unit('mite', { x: 400 })], eye)), [], 'too far to recognise');
 assert.deepEqual(said(() => t.onUnits([unit('mite', { present: false }), unit('mite', { state: UNIT_STATE.DYING })], eye)), []);

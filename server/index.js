@@ -726,7 +726,8 @@ async function main() {
     }
     return onDemand.get(id);
   }
-  server.listen(port, () => {
+  // Opt-in local play and isolated captures must not expose a debug room on the LAN.
+  server.listen(port, process.env.VB_LOOPBACK === '1' ? '127.0.0.1' : undefined, () => {
     const address = server.address();
     const boundPort = address && typeof address === 'object' ? address.port : port;
     console.log(`voxel-blitz listening on :${boundPort}`);

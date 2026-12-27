@@ -157,6 +157,11 @@ export function salvage(ctx, u, rich) {
     if (s.kind !== 'trebuchet' || s.building || s.stage >= 3) continue;
     const t = s.data.gun;
     if ((u.x - t.x) ** 2 + (u.z - t.z) ** 2 > J.gather ** 2 || t.pile.length >= J.pile) continue;
+    // A disarmed MATINS bell is already a complete heavy load.
+    if (u.type === 'clapper' && u.lastHit?.zone === 'fuse' && !u.data.spent) {
+      stock(s, t, ctx, 2, u.x, u.y + .5, u.z);
+      return;
+    }
     const big = u.def.armor === 'heavy' || u.def.armor === 'siege';
     t.scrap += (J.worth[u.def.armor] ?? 0.34) * (rich ? J.thresherFactor : 1);
     if (t.scrap < 1 - 1e-6) continue;
