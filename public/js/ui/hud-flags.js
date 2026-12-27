@@ -32,6 +32,7 @@ const FLAGS = {
   'has-conquest': ['.vb-conquest-hud', SHOWN],
   'has-driver': ['.vb-conquest-hud', `[data-vehicle-view="driver"]${SHOWN}`],
   'has-tank': ['.vb-conquest-hud', `[data-seated="tank"]${SHOWN}`],
+  'has-plane': ['.vb-conquest-hud', `[data-seated="plane"]${SHOWN}`],
   'has-artillery': ['.vb-conquest-hud', '[data-seated="artillery"]'],
   'has-fpv': ['.vb-conquest-hud', '[data-fpv="true"]'],
   'has-banner': shown('banner'),

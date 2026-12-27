@@ -47,7 +47,7 @@
 @media (orientation: landscape) {
   .vb-touch-mode .inv-sortie.ivs-vehicle { left: auto; right: calc(50% + 63px); transform: none; }
   .vb-touch-mode .inv-sortie.ivs-vehicle .ivs-tip { max-width: 190px; }
-  .vb-touch-mode body:has(.inv-x-encore:not([hidden])) .ivs-tip { bottom: auto; top: calc(100% + 4px); }
+  .vb-touch-mode body.has-encore .ivs-tip { bottom: auto; top: calc(100% + 4px); }
 }
 @media (orientation: portrait) {
   .vb-touch-mode .inv-sortie { bottom: calc(env(safe-area-inset-bottom) + 243px); left: 39%; }
@@ -75,4 +75,4 @@
 }
 .vb-touch-mode .cq-vehicle-weapons.is-falke .cq-weapon-meter { display:block; width: 76%; height: 3px; }
 .vb-touch-mode .cq-vehicle-weapons.is-falke .cq-weapon-ammo { font-size: 9px; }
-.vb-touch-mode body:has(.cq-vehicle:not([hidden]) .cq-vehicle-weapons.is-falke) .vbi-tut { display: none; }
+.vb-touch-mode body.has-plane .vbi-tut { display: none; }
