@@ -33,7 +33,7 @@ export function actionsFor(v, driver, pos, s, gun) {
 export function flightCue(v,air,targets,front,marks,units,opening=false) {
   if (!isFalke(v) || v.grounded!==false || nearKeep(v)) return null;
   const slot=v.sel?.driver??0;
-  if (slot>0 && v.mounts?.[slot]?.[2]===0) return {at:FALKE_PADS[v.id],label:'KEEP',note:'Return to the Keep to rearm'};
+  if (slot===1 && v.mounts?.[slot]?.[2]===0) return {at:FALKE_PADS[v.id],label:'KEEP',note:'Return to the Keep for missiles'};
   // A spotter can steer a friendly pilot onto a priority target. A mark
   // is a bearing only. The weapon still needs its usual aim or lock.
   let marked, proximity=Infinity;

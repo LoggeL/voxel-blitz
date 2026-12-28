@@ -257,7 +257,7 @@ export class VehiclePanel {
       dom.fill.style.width = `${(Math.max(0, Math.min(1, value)) * 100).toFixed(0)}%`;
       dom.row.dataset.state = w.overheated ? 'overheated' : heatWeapon ? (w.heat > 0.75 ? 'hot' : 'ok') : w.reload > 0 ? 'reloading' : 'ready';
       let ammoText = w.overheated ? 'OVERHEAT' : w.reload > 0 && !heatWeapon ? 'RELOAD' : Number.isFinite(w.ammo) && w.ammo >= 0 ? String(w.ammo) : '∞';
-      if (model.needsPad && w.ammo === 0) ammoText = 'KEEP';
+      if (w.needsPad && w.ammo === 0) ammoText = 'KEEP';
       if (model.type === 'artillery' && w.mount === 'pod') {
         const rack = ARTILLERY_RULES.rack;
         if (w.selected && w.ammo === 0) {

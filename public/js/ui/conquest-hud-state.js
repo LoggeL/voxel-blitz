@@ -14,6 +14,7 @@ import {
   decodeConquestMatch, deployOptions, deployViewFromSnapshot, isBotId, oppositeTeam, parseSpawnChoice, resolveDeployChoice, teamSign,
 } from '../../../shared/conquest.js';
 import * as vehicleDefs from '../../../shared/vehicle-defs.js';
+import { upgradeMountScale } from '../../../shared/vehicle-upgrades.js';
 import { ARTILLERY_RULES, artilleryRackAmmo, artilleryRackPending } from '../../../shared/artillery-rules.js';
 import { WEATHER_STATES } from '../../../shared/conquest-weather.js';
 import { breakthroughFront, outsideFront, sectorRole } from '../../../shared/breakthrough.js';
@@ -522,6 +523,7 @@ export function seatWeapons(row, seatId) {
       index, mount, weapon, label: row.rail && weapon === 'tankAP' ? 'RAILGUN' : meta.label || weapon,
       kind: row.rail && weapon === 'tankAP' ? 'rail' : meta.kind || null, cls: meta.cls || null,
       selected: index === selected, ammo, heat, overheated: heat >= 0.999,
+      ...(weapon === 'aaMissile' && isFalke(row) && row.grounded === false ? { needsPad: true } : {}),
       reload, ready: reload <= 0 && heat < 0.999 && ammo !== 0,
       key: `${index + 1}`,
     };
@@ -715,7 +717,7 @@ export function vehiclePanelModel(seated, { selfId, players = [], selfTeam = nul
     ? (Number.isFinite(row.airspeed) ? row.airspeed : Math.hypot(finite(row.vx), finite(row.vy), finite(row.vz)))
     : Math.abs(finite(row.speed));
   return {
-    type: row.type, ...(isFalke(row) ? { needsPad: row.grounded===false } : {}), name: isFalke(row) ? 'FALKE '+row.id.slice(-1) : row.id==='last-haul' ? 'LAST LOAD' :
+    type: row.type, name: isFalke(row) ? 'FALKE '+row.id.slice(-1) : row.id==='last-haul' ? 'LAST LOAD' :
       specialHull(row.id)?.name || VEHICLE_LABELS[row.type] || String(row.type || 'VEHICLE').toUpperCase(),
     seatId: seat.id, role: seat.role, drives,
     drive: drives && row.type === 'tank' ? tankDrive(row, hullYaw, driveInput) : null,
@@ -1110,6 +1112,10 @@ export function bombImpactCue(row, seatId, weapon, { registry = vehicleDefs, ray
   const meta = VEHICLE_WEAPON_META[weapon.weapon] || {};
   const base = { ammo: Number.isFinite(weapon.ammo) && weapon.ammo >= 0 ? weapon.ammo : null, ready: weapon.ready === true,
     reload: weapon.reload ?? 0, airborne, solution: false };
+  if (airborne && base.ammo === 0 && isFalke(row)) {
+    // The snapshot reports the fraction left on the next bomb's timer.
+    base.rearmSeconds = base.reload * rules.rearmSeconds * upgradeMountScale(row, 'rearm', weapon.mount);
+  }
   const pose = mountPoseOf(row, seatId, weapon.mount, registry);
   if (!pose || !airborne) return base;
   const velocity = vehicleDefs.bombReleaseVelocity(row), speed = Math.hypot(...velocity);

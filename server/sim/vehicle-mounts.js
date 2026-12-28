@@ -281,10 +281,11 @@ export class VehicleMounts {
       if (state.reloadT === 0 && Number.isFinite(weapon.magazine)) state.ammo = magazine;
     }
     if (state.rearm.length) {
-      // The Keep's ground crew refits both pylons together. The cannon
-      // remains available during the return leg and still heats normally.
-      if (!isFalke(vehicle)) advanceRearm(state, dt, magazine);
-      else if (vehicle.grounded && nearKeep(vehicle)) advanceRearm(state, dt * 10, magazine);
+      // Only FALKE missiles need the ground crew. Bombs keep their own
+      // timers in flight and get the same fast service as missiles on the pad.
+      const falke = isFalke(vehicle);
+      if (falke && vehicle.grounded && nearKeep(vehicle)) advanceRearm(state, dt * 10, magazine);
+      else if (!falke || state.weapon !== 'aaMissile') advanceRearm(state, dt, magazine);
     }
     // Rounds above a shrunk upgraded magazine (server/sim/vehicle-upgrades.js) keep re-arming off the rack.
     if (state.heldRearm) for (let i = 0; i < state.heldRearm.length; i++) state.heldRearm[i] = Math.max(0, state.heldRearm[i] - dt);

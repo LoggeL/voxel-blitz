@@ -1224,7 +1224,9 @@ export class Reticles {
   _ccip(ctx, m, b, width, height) {
     const c = m.ccip, ready = !!c?.ready, tone = ready ? GREEN : AMBER;
     const stores = c?.ammo == null ? '' : `${c.ammo} BOMB${c.ammo === 1 ? '' : 'S'}`;
-    const status = ready ? stores : c?.ammo === 0 || (c?.reload ?? 0) > 0 ? `${stores} \u00B7 REARM` : stores;
+    let status = stores;
+    if (Number.isFinite(c?.rearmSeconds)) status = `BOMB IN ${c.rearmSeconds.toFixed(1)}S`;
+    else if (!ready && (c?.ammo === 0 || c?.reload > 0)) status = `${stores} \u00B7 REARM`;
     if (!c?.solution) {
       const why = c && !c.airborne ? 'BOMBS \u00B7 AIRBORNE ONLY' : 'BOMBS \u00B7 NO SOLUTION';
       this._text(ctx, why, b.x, b.y + 46, AMBER);

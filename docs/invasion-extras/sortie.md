@@ -14,9 +14,11 @@ On the Invasion deploy screen, choose FALKE 1 or FALKE 2 under Vehicles. Both ai
 | 1, 2 and 3 | Nose cannon, two air-to-air missiles and two free-fall bombs. |
 | Fire | Hold for a gun burst or a seeker lock. Drop a bomb when the impact marker reaches the target. |
 | X | Flares break pursuit and interrupt the airstrip's flak. |
-| 9 near the Keep, or hold S and brake | Recover to the original pad. Wait on the ground for the ordnance to refill. |
+| 9 near the Keep, or hold S and brake | Return to your pad to refill missiles and speed up bomb reloads. |
 
-The pilot sees the bearing to an air contact, the front, the airstrip with bombs selected or the home pad with empty stores. A squad focus mark takes priority when the selected weapon can attack that target. The FORGE arrow during the opening build and with AA selected shows how close to fly to trigger a VESPER. The server reports the active alarm radius in `air[10]`, or zero once spent. The arrow shows horizontal distance. It cannot grant a lock. Existing Conquest jets use their own flight model.
+Each bomb reloads 10 seconds after you drop it, even if you switch weapons. When both are gone, the bomb sight counts down to the next one and keeps the bearing to your ground target. Select AA with no missiles left to get directions back to the Keep.
+
+The pilot sees the bearing to an air contact, the front or the airstrip. A squad focus mark takes priority when the selected weapon can attack that target. The FORGE arrow during the opening build and with AA selected shows how close to fly to trigger a VESPER. The server reports the active alarm radius in `air[10]`, or zero once spent. The arrow shows horizontal distance. It cannot grant a lock. Existing Conquest jets use their own flight model.
 
 For an immediate dogfight, take off in FALKE 1, head east and select 2. A pilot entering the 310 m alert area before wave 7 draws one interceptor per match if the station and flak are intact. The pilot can also lead a [VESPER](vesper.md) away from a later ground attack. If the team blows up the Forge station the next scheduled wave is protected. An early raid suppresses VESPER through wave 7. A station in the build phase does not hold a wave open.
 

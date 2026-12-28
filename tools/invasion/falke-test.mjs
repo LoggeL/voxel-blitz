@@ -193,8 +193,41 @@ for (const slot of [0, 1]) {
     assert.equal(target.hp, 0, 'paired missiles bring down a VESPER');
     assert.equal(jet.mounts[1].ammo, 0);
     fly(15500, { vehicleThrottle: -1, vehicleSteer: 1 });
-    assert.equal(jet.mounts[1].ammo, 0, 'no rearm in mid-air');
+    assert.equal(jet.mounts[1].ammo, 0, 'missiles still require a landing');
   }
+}
+
+// Drop a pair outside the Keep. Each bomb has its own ten-second timer,
+// including while the pilot is using the gun.
+for (const id of ['falke-1', 'falke-2']) {
+  const { game, jet, p, pick, fly, run } = flight(id);
+  const bombs = jet.mounts[2];
+  const orbit = { vehicleThrottle: -1, vehicleSteer: 1 };
+  fly(4300, { vehicleThrottle: 1 });
+  pick(2);
+  run(100);
+  fly(100, { ...orbit, wantFire: true });
+  assert.equal(bombs.ammo, 1);
+  fly(1400, orbit);
+  fly(100, { ...orbit, wantFire: true });
+  assert.equal(bombs.ammo, 0);
+  pick(0);
+  run(100);
+  assert.equal(jet.sel.driver, 0);
+  fly(3300, orbit);
+  const remaining = game.vehicles.mounts.rows(jet)[2][4];
+  assert.ok(remaining >= 49 && remaining <= 51, 'HUD shows halfway to the first bomb');
+  fly(4700, orbit);
+  assert.equal(bombs.ammo, 0);
+  fly(500, orbit);
+  assert.equal(bombs.ammo, 1);
+  fly(1500, orbit);
+  assert.equal(bombs.ammo, 2);
+  assert.ok(!jet.grounded && jet.x > 152 && p.vehicleId === id);
+  pick(2);
+  run(100);
+  fly(100, { ...orbit, wantFire: true });
+  assert.equal(bombs.ammo, 1, 'a replenished bomb fires on the same sortie');
 }
 
 {
@@ -210,8 +243,15 @@ for (const slot of [0, 1]) {
   assert.equal(jet.mounts[2].ammo, 1);
   fly(5200, { yaw: Math.PI / 2, vehicleThrottle: 1 });
   assert.ok(jet.x < 152 && !jet.grounded);
-  fly(12500, { vehicleThrottle: -1, vehicleBrake: 1 });
+  // Spend the second bomb on approach so the ordinary timer cannot
+  // finish before we measure the faster ground service.
+  const land = { vehicleThrottle: -1, vehicleBrake: 1 };
+  fly(100, { ...land, wantFire: true });
+  assert.equal(jet.mounts[2].ammo, 0);
+  for (let i = 0; i < 90 && !jet.grounded; i++) fly(100, land);
   assert.ok(jet.grounded && Math.hypot(jet.x - jet.spawn.x, jet.z - jet.spawn.z) < 1);
+  assert.equal(jet.mounts[2].ammo, 1, 'first bomb reloaded on approach');
+  fly(500, land);
   assert.equal(jet.mounts[2].ammo, 2, 'ground crew refits stores');
   fly(2400, { vehicleLift: 1 });
   assert.ok(!jet.grounded && jet.hp > 0, 'pull up also launches');

@@ -12,6 +12,8 @@ import { UNIT_DEFS } from '../../shared/invasion/units/index.js';
 import { AIR, PALE, METAL } from '../../shared/world/blocks.js';
 import { FIELD_TOOLS, STRIP } from '../../shared/invasion/extras/sortie.js';
 import { actionsFor, describe, flightCue } from '../../public/js/invasion/extras/sortie/actions.js';
+import { bombImpactCue, seatWeapons } from '../../public/js/ui/conquest-hud-state.js';
+import { upgradeCode } from '../../shared/vehicle-upgrades.js';
 
 let checks=0;
 function ok(value,message) { assert.ok(value,message); checks++; }
@@ -84,8 +86,18 @@ const cannon={...jetRow,sel:{driver:0}};
 eq(flightCue(cannon,stripCue,[],null,null,null,true).label,'FORGE');
 eq(flightCue(cannon,stripCue,[]),null,'gun points to the front in later waves');
 const bomber={...jetRow,sel:{driver:2}};
+const reloading={...bomber,mounts:[null,[0,0,0],[0,0,0,0,80]]};
+const [,missiles,bombs]=seatWeapons(reloading,'driver');
+ok(missiles.needsPad && !bombs.needsPad,'only the missile row should point to the Keep');
+eq(bombs.reload,.8,'show the server timer on the bomb row');
+const countdown=row=>bombImpactCue(row,'driver',bombs,{projector:{}}).rearmSeconds;
+eq(countdown(reloading),8,'empty bomb sight shows seconds until the next drop');
+eq(countdown({...reloading,upg:upgradeCode('plane','quick_rearm')}).toFixed(1),'4.8','countdown uses the active upgrade');
+eq(countdown({...reloading,id:'alpha-plane'}),undefined,'keep the standard Conquest sight');
+eq(flightCue(reloading,stripCue).label,'AIRSTRIP','stay on course while bombs reload');
 const tagged=new Map([[4,{present:true,x:622,z:164,hp:1,def:{name:'STILT',nav:'heavy'}}]]);
 const marks=[[4,'scout']];
+eq(flightCue(reloading,stripCue,[],null,marks,tagged).label,'STILT','keep the marked ground target during reload');
 eq(flightCue(bomber,[1,953.5,33,64.5],[],null,marks,tagged).label,'STILT');
 eq(flightCue(jetRow,null,[],null,marks,tagged),null,'ground marks do not distract an AA pilot');
 tagged.get(4).hp=0;
